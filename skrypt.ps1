@@ -1,424 +1,190 @@
 <#
 =====================================================================
-  BellHub SS Checker  (wersja 1.2 - skan stringow w pamieci)
-  Autor / serwer: Dark_Bobas / BellHub
+  BellHub SS Checker  v2.0
+  Serwer: BellHub.pl   |   https://github.com/Mateoonaw123/bellhub-ss
 ---------------------------------------------------------------------
-  CO ROBI TEN SKRYPT:
-  Tylko ODCZYTUJE informacje, ktore i tak sa w systemie, i zapisuje
-  je do czytelnego raportu .txt. Admin czyta raport i ocenia sam.
-
-  Sekcja 13 przeszukuje (tylko odczyt) pamiec procesow javaw/java,
-  explorer oraz uslug DPS i PcaSvc - tak jak admin robi to recznie
-  w System Informer (Memory -> Strings). Do raportu trafiaja tylko
-  stringi zawierajace nazwy cheatow z listy $memHints.
+  CO ROBI:
+  Zbiera slady z systemu, tak jak admin robi to recznie przy SS
+  (System Informer -> Memory -> Strings, USN Journal, BAM, Prefetch,
+  pliki .jar, uslugi, logi zdarzen) i zapisuje czytelny raport .txt
+  na Pulpicie. Na gorze raportu jest PODSUMOWANIE trafien:
+     [MOCNE]  - konkretny slad cheata lub zacierania sladow
+     [SLABE]  - podpowiedz do sprawdzenia, moze byc niewinna
+  Werdykt zawsze wydaje admin. Zaden skrypt nie jest nieomylny.
 
   CZEGO NIE ROBI:
   - nie zapisuje niczego do pamieci innych procesow (tylko odczyt)
-  - nie wstrzykuje sie nigdzie, nie hookuje, nie modyfikuje plikow
-  - nie usuwa ani nie zmienia niczego
-  - sam skrypt nie wysyla niczego do internetu (raport zostaje na Pulpicie)
-  - nie jest spakowany ani zaciemniony (caly kod jest jawny)
+  - nie usuwa ani nie zmienia plikow, rejestru ani ustawien
+  - nie wysyla niczego do internetu (raport zostaje na Pulpicie)
+  - nie czyta hasel, ciasteczek ani plikow kont
+  - z pamieci do raportu trafiaja tylko trafienia z list sygnatur
+    oraz sciezki uruchamianych programow (jak w System Informer)
+  - nie jest spakowany ani zaciemniony
 
-  JAK URUCHOMIC JEDNA KOMENDA (na komputerze sprawdzanego gracza):
-  Otworz PowerShell (najlepiej jako administrator) i wklej:
-
+  URUCHOMIENIE (PowerShell, najlepiej jako administrator):
      irm https://raw.githubusercontent.com/Mateoonaw123/bellhub-ss/main/skrypt.ps1 | iex
-
-  Jesli PowerShell nie jest uruchomiony jako administrator, skrypt sam
-  poprosi o uprawnienia (okno UAC) - sekcje 6, 10 i 12 tego wymagaja.
-
-  Mozna tez uruchomic z pliku:
-     powershell -NoProfile -ExecutionPolicy Bypass -File .\BellHub-SS-Checker.ps1
+  albo z pliku:
+     powershell -NoProfile -ExecutionPolicy Bypass -File .\skrypt.ps1
 =====================================================================
 #>
 
-# >>> USTAW TO RAZ: adres "Raw" tego pliku na GitHubie (potrzebny do auto-admina) <<<
-$BellHubUrl = 'https://raw.githubusercontent.com/Mateoonaw123/bellhub-ss/main/skrypt.ps1'
+$BellHubUrl  = 'https://raw.githubusercontent.com/Mateoonaw123/bellhub-ss/main/skrypt.ps1'
 $BellHubPlik = $PSCommandPath
 
 & {
-# ---- Uprawnienia administratora (zastepuje plik .bat) ----
+$ErrorActionPreference = 'Continue'
+$ProgressPreference    = 'SilentlyContinue'
+
+# =====================================================================
+#  0. INTEGRALNOSC SESJI I UPRAWNIENIA
+# =====================================================================
+# Gracz moze w tym samym oknie podmienic komendy (funkcja/alias o tej samej
+# nazwie). Sprawdzamy, czy kluczowe komendy to prawdziwe cmdlety.
+$podmienione = @()
+foreach ($k in 'Get-Process','Get-ChildItem','Get-ItemProperty','Get-CimInstance','Get-WinEvent',
+               'Get-AuthenticodeSignature','Write-Host','Out-File','Select-String','Test-Path','Add-Type','Get-Item') {
+    $c = Get-Command $k -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $c -or $c.CommandType -ne 'Cmdlet') { $podmienione += $k }
+}
+if ($podmienione) {
+    Write-Host ""
+    Write-Host " SESJA POWERSHELL ZOSTALA ZMODYFIKOWANA: $($podmienione -join ', ')" -ForegroundColor White -BackgroundColor Red
+    Write-Host " Zamknij WSZYSTKIE okna PowerShell, otworz nowe i wklej komende jeszcze raz." -ForegroundColor Red
+    Write-Host " (Admin: to samo w sobie jest powodem do dalszego sprawdzania.)" -ForegroundColor Red
+    [void](Read-Host "Enter, aby zamknac")
+    return
+}
+
+if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSystem) {
+    Write-Host "UWAGA: to jest 32-bitowy PowerShell. Otworz zwykly (64-bit) PowerShell, inaczej skan pamieci nie zadziala." -ForegroundColor Red
+}
+
 $jestAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $jestAdmin) {
     $arg = $null
-    if ($BellHubPlik) {
-        $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$BellHubPlik`""
-    } elseif ($BellHubUrl -notmatch 'TWOJ_LOGIN') {
-        $arg = "-NoProfile -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm '$BellHubUrl' | iex`""
-    }
-    if ($arg) {
-        Write-Host "Brak uprawnien administratora. Potwierdz okno 'Czy chcesz zezwolic...' - skrypt otworzy sie w nowym oknie." -ForegroundColor Yellow
-        try {
-            Start-Process powershell -Verb RunAs -ArgumentList $arg -ErrorAction Stop
-            return
-        } catch {
-            Write-Host "Nie uzyskano administratora - kontynuuje bez niego (sekcje 6, 10, 12 beda niepelne)." -ForegroundColor Red
-        }
-    } else {
-        Write-Host "UWAGA: brak administratora. Uruchom PowerShell jako administrator, inaczej sekcje 6, 10, 12 beda puste." -ForegroundColor Red
-    }
+    if ($BellHubPlik) { $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$BellHubPlik`"" }
+    else { $arg = "-NoProfile -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm '$BellHubUrl' | iex`"" }
+    Write-Host "Potrzebne uprawnienia administratora. Potwierdz okno 'Czy chcesz zezwolic...' - skrypt otworzy sie w nowym oknie." -ForegroundColor Yellow
+    try { Start-Process powershell -Verb RunAs -ArgumentList $arg -ErrorAction Stop; return }
+    catch { Write-Host "Brak administratora - raport bedzie NIEPELNY (pamiec uslug, USN, BAM, logi)." -ForegroundColor Red }
 }
 
-# ---- LISTA PODEJRZANYCH NAZW (do podswietlania, NIE do oskarzania) ----
-# To tylko podpowiedzi. Admin ocenia calosc, nie tylko trafienia.
-$cheatHints = @(
-    'doomsday','vape','impact','liquidbounce','wurst','meteor','novoline',
-    'rise','moon','entropy','augustus','prestige','sigma','future','flux',
-    'injector','inject','attach','javaagent','autoclick','autoclicker',
-    'clicker','macro','ahk','autohotkey','bloody','xbutton','cheat','hack'
+# =====================================================================
+#  SYGNATURY
+#  $sygMocne  - unikalne identyfikatory klientow (nazwy pakietow, domeny).
+#               Praktycznie nie wystepuja w czystym Minecrafcie.
+#  $sygSlabe  - nazwy modulow i ogolne slowa. Same w sobie NIC nie dowodza.
+#  Dopisuj male litery. Unikaj krotkich i ogolnych slow (np. "rise", "moon").
+# =====================================================================
+$sygMocne = @(
+    'net.ccbluex.liquidbounce','net/ccbluex/liquidbounce','liquidbounce',
+    'net.wurstclient','net/wurstclient','wurstclient',
+    'meteordevelopment.meteorclient','meteordevelopment/meteorclient','meteorclient',
+    'net.futureclient','net/futureclient','futureclient.net',
+    'org.rusherhack','org/rusherhack','rusherhack',
+    'thunderhack','nursultan','aristois','impactclient','sigmaclient','novoline',
+    'vape.gg','vapeclient','vape v4','vape lite','vapelite','manthe.dev',
+    'doomsdayclient','doomsday client','doomsday.jar',
+    'ravenb+','raven b+','raven b4','ravenclient',
+    'slinkyclient','slinky.gg','dripclient','drip lite','whiteout client','breeze client',
+    'entropy.club','prestigeclient','augustus client','koid client','skilled client',
+    'autoclicker.exe','clicker.exe','opautoclicker','op auto clicker','gs auto clicker',
+    'cheatengine','cheat engine',
+    'extreme injector','xenos injector','dllinjector','javainjector','javaagent injector'
+)
+$sygSlabe = @(
+    'killaura','kill aura','aimassist','aim assist','aimbot','triggerbot','trigger bot',
+    'autoclicker','auto clicker','autoclick','rightclicker','leftclicker','jitterclick',
+    'reach hack','hitbox expand','velocity hack','antiknockback','anti knockback',
+    'noslowdown','fastplace','nofall','scaffold walk','tower module','blink module',
+    'baritone','freecam','xray','x-ray','esp module','chestesp','tracers','jnativehook',
+    'inject dll','manual map','manualmap','selfdestruct','self destruct','self-destruct',
+    'cheat','hacked client','ghost client','ghostclient'
+)
+# Moduly - jesli w pamieci javaw jest ich >= 3 roznych, to traktujemy jako MOCNE
+$sygModuly = @('killaura','aimassist','triggerbot','autoclicker','antiknockback','noslowdown','fastplace','nofall','scaffold walk','hitbox expand','reach hack','velocity hack','chestesp','tracers','freecam')
+
+# Pakiety w srodku plikow .jar (wykrywa cheaty o zmienionej nazwie pliku)
+$sygJar = @(
+    'net/ccbluex/liquidbounce','net/wurstclient','meteordevelopment/meteorclient',
+    'net/futureclient','org/rusherhack','thunderhack','nursultan','me/zero/aristois','aristois',
+    'impactclient','sigmaclient','novoline','vape','doomsday','raven','slinky','killaura','aimassist',
+    'autoclicker','triggerbot'
 )
 
-# ---- Przygotowanie raportu ----
+$wszystkieSyg = @($sygMocne + $sygSlabe | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique)
+
+# =====================================================================
+#  RAPORT
+# =====================================================================
 $czas   = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
 $pulpit = [Environment]::GetFolderPath('Desktop')
 $plik   = Join-Path $pulpit "BellHub-SS-raport-$czas.txt"
 $raport = [System.Collections.Generic.List[string]]::new()
+$trafienia = [System.Collections.Generic.List[object]]::new()
+$script:sekcja = ''
 
-function Dodaj($tekst) { $raport.Add($tekst); Write-Host $tekst }
-function Naglowek($t) {
-    Dodaj ""
-    Dodaj ("=" * 65)
-    Dodaj "  $t"
-    Dodaj ("=" * 65)
+function Dodaj([string]$t) { $raport.Add($t); Write-Host $t }
+function Naglowek([string]$t) {
+    $script:sekcja = $t
+    Dodaj ""; Dodaj ("=" * 70); Dodaj "  $t"; Dodaj ("=" * 70)
 }
-function Oznacz($tekst) {
-    # zwraca " <<< SPRAWDZ" jesli tekst pasuje do podpowiedzi
-    foreach ($h in $cheatHints) {
-        if ($tekst -match [regex]::Escape($h)) { return "   <<< SPRAWDZ ($h)" }
-    }
-    return ""
+function Trafienie([string]$poziom, [string]$opis) {
+    # poziom: MOCNE / SLABE
+    $trafienia.Add([pscustomobject]@{ Poziom = $poziom; Sekcja = $script:sekcja; Opis = $opis })
+    $kolor = 'Yellow'; if ($poziom -eq 'MOCNE') { $kolor = 'Red' }
+    $linia = "  [$poziom] $opis"
+    $raport.Add($linia); Write-Host $linia -ForegroundColor $kolor
+}
+function Sygnatura([string]$tekst) {
+    # zwraca @('MOCNE'|'SLABE', 'sygnatura') albo $null
+    if (-not $tekst) { return $null }
+    $l = $tekst.ToLowerInvariant()
+    foreach ($s in $sygMocne) { if ($l.Contains($s)) { return @('MOCNE', $s) } }
+    foreach ($s in $sygSlabe) { if ($l.Contains($s)) { return @('SLABE', $s) } }
+    return $null
 }
 
-# ---- Kod sesji: gracz podaje go adminowi, admin widzi ten sam kod w raporcie ----
 $kodSesji = -join ((48..57) + (65..90) | Get-Random -Count 8 | ForEach-Object { [char]$_ })
 $kodSesji = $kodSesji.Substring(0,4) + '-' + $kodSesji.Substring(4)
 Write-Host ""
-Write-Host "  KOD SESJI: $kodSesji   (podaj go adminowi na kanale SS)" -ForegroundColor Black -BackgroundColor Yellow
+Write-Host "  KOD SESJI: $kodSesji   (podaj go adminowi na kanale SS)  " -ForegroundColor Black -BackgroundColor Yellow
 Write-Host ""
 
-Naglowek "BellHub SS Checker - raport"
+$os = Get-CimInstance Win32_OperatingSystem
+$boot = $os.LastBootUpTime
+Naglowek "BellHub SS Checker v2.0 - raport"
 Dodaj "Kod sesji      : $kodSesji"
 Dodaj "Data i godzina : $(Get-Date)"
 Dodaj "Komputer       : $env:COMPUTERNAME"
 Dodaj "Uzytkownik     : $env:USERNAME"
-Dodaj "System         : $((Get-CimInstance Win32_OperatingSystem).Caption)"
-try {
-    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
-    Dodaj "Wlaczony od    : $boot"
-} catch {}
-
-# ---- 1. Procesy Java (cheaty czesto wstrzykuja sie przez -javaagent) ----
-Naglowek "1. Procesy JAVA i ich argumenty"
-try {
-    $java = Get-CimInstance Win32_Process -ErrorAction Stop |
-            Where-Object { $_.Name -match 'java' }
-    if (-not $java) { Dodaj "Brak uruchomionych procesow java." }
-    foreach ($p in $java) {
-        Dodaj ""
-        Dodaj "PID $($p.ProcessId) : $($p.Name)"
-        $cmd = $p.CommandLine
-        if ($cmd) {
-            Dodaj "  Linia polecen:"
-            Dodaj "  $cmd"
-            if ($cmd -match '-javaagent' -or $cmd -match 'attach') {
-                Dodaj "  !!! UWAGA: argument moze wskazywac na wstrzykniety klient !!!"
-            }
-            Dodaj ("  " + (Oznacz $cmd))
-        }
-    }
-} catch { Dodaj "Nie udalo sie odczytac procesow java: $($_.Exception.Message)" }
-
-# ---- 2. Wszystkie procesy ----
-Naglowek "2. Wszystkie uruchomione procesy"
-try {
-    Get-Process | Sort-Object Name | ForEach-Object {
-        $linia = "{0,-30} PID {1}" -f $_.ProcessName, $_.Id
-        Dodaj ($linia + (Oznacz $_.ProcessName))
-    }
-} catch { Dodaj "Blad: $($_.Exception.Message)" }
-
-# ---- 3. Pliki .jar zmienione w ostatnich 14 dniach ----
-Naglowek "3. Pliki .jar zmienione w ostatnich 14 dniach"
-$szukajW = @(
-    "$env:APPDATA\.minecraft",
-    "$env:USERPROFILE\Downloads",
-    "$env:USERPROFILE\Desktop",
-    "$env:USERPROFILE\Documents",
-    "$env:TEMP"
-)
-$odkad = (Get-Date).AddDays(-14)
-foreach ($folder in $szukajW) {
-    if (Test-Path $folder) {
-        try {
-            Get-ChildItem $folder -Recurse -Filter *.jar -ErrorAction SilentlyContinue |
-                Where-Object { $_.LastWriteTime -gt $odkad } |
-                ForEach-Object {
-                    Dodaj ("{0}  |  {1}" -f $_.LastWriteTime, $_.FullName)
-                    $o = Oznacz $_.Name
-                    if ($o) { Dodaj $o }
-                }
-        } catch {}
-    }
+Dodaj "System         : $($os.Caption) $($os.Version)"
+Dodaj "Wlaczony od    : $boot  ($([int]((Get-Date) - $boot).TotalMinutes) min temu)"
+Dodaj "Administrator  : $jestAdmin"
+if (((Get-Date) - $boot).TotalMinutes -lt 15) {
+    Trafienie 'SLABE' "Komputer wlaczony mniej niz 15 min temu - restart czysci pamiec (slady w DPS/PcaSvc/explorer)."
 }
 
-# ---- 4. Kosz (usuniete pliki - cheaty czesto kasuja przed SS) ----
-Naglowek "4. Zawartosc Kosza (ostatnio usuniete)"
-try {
-    $shell = New-Object -ComObject Shell.Application
-    $kosz  = $shell.Namespace(0xA)
-    if ($kosz.Items().Count -eq 0) { Dodaj "Kosz jest pusty (to tez bywa podejrzane tuz przed SS)." }
-    foreach ($i in $kosz.Items()) {
-        $nazwa = $i.Name
-        $skad  = $kosz.GetDetailsOf($i, 1)   # oryginalna lokalizacja
-        $kiedy = $kosz.GetDetailsOf($i, 2)   # data usuniecia
-        Dodaj ("{0}  |  usunieto: {1}  |  z: {2}" -f $nazwa, $kiedy, $skad)
-        $o = Oznacz $nazwa
-        if ($o) { Dodaj $o }
-    }
-} catch { Dodaj "Nie udalo sie odczytac Kosza: $($_.Exception.Message)" }
-
-# ---- 5. Ostatnio uzywane elementy (skroty w folderze Recent) ----
-Naglowek "5. Ostatnio otwierane pliki (folder Recent)"
-$recent = "$env:APPDATA\Microsoft\Windows\Recent"
-if (Test-Path $recent) {
-    try {
-        Get-ChildItem $recent -Filter *.lnk -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 60 |
-            ForEach-Object {
-                Dodaj ("{0}  |  {1}" -f $_.LastWriteTime, $_.BaseName)
-                $o = Oznacz $_.BaseName
-                if ($o) { Dodaj $o }
-            }
-    } catch {}
-}
-
-# ---- 6. Prefetch (slady uruchomionych programow, nawet usunietych) ----
-Naglowek "6. Prefetch - slady uruchamianych programow"
-Dodaj "(wymaga uprawnien administratora; jesli pusto - uruchom jako admin)"
-$pf = "C:\Windows\Prefetch"
-if (Test-Path $pf) {
-    try {
-        Get-ChildItem $pf -Filter *.pf -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending |
-            ForEach-Object {
-                $nazwa = $_.Name -replace '-.*',''
-                Dodaj ("{0}  |  {1}" -f $_.LastWriteTime, $nazwa)
-                $o = Oznacz $nazwa
-                if ($o) { Dodaj $o }
-            }
-    } catch { Dodaj "Brak dostepu do Prefetch (uruchom jako administrator)." }
-} else { Dodaj "Folder Prefetch niedostepny." }
-
-# ---- 7. Logi i crash-raporty Minecraft (czasy) ----
-Naglowek "7. Logi Minecrafta (ostatnie)"
-$mclogs = "$env:APPDATA\.minecraft\logs"
-if (Test-Path $mclogs) {
-    Get-ChildItem $mclogs -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 15 |
-        ForEach-Object { Dodaj ("{0}  |  {1}" -f $_.LastWriteTime, $_.Name) }
-} else { Dodaj "Nie znaleziono folderu .minecraft\logs." }
-
-# ---- 8. Zaladowane moduly/DLL procesow Java (natywne wstrzykniecia) ----
-Naglowek "8. Zaladowane moduly (DLL) procesow Java"
-Dodaj "(szukamy podejrzanych bibliotek wstrzyknietych do javy)"
-try {
-    $javaProc = Get-Process | Where-Object { $_.ProcessName -match 'java' }
-    if (-not $javaProc) { Dodaj "Brak procesow java." }
-    foreach ($jp in $javaProc) {
-        Dodaj ""
-        Dodaj "Proces $($jp.ProcessName) PID $($jp.Id):"
-        try {
-            $jp.Modules | ForEach-Object {
-                $m = $_.FileName
-                $linia = "  $m"
-                Dodaj ($linia + (Oznacz $m))
-            }
-        } catch {
-            Dodaj "  Nie udalo sie odczytac modulow (uruchom jako administrator, lub proces jest 64/32-bit inny niz PowerShell)."
-        }
-    }
-} catch { Dodaj "Blad: $($_.Exception.Message)" }
-
-# ---- 9. jcmd - nazwy zaladowanych klas (tylko jesli jest JDK) ----
-Naglowek "9. jcmd - zaladowane klasy Javy (jesli dostepne JDK)"
-$jcmd = $null
-# szukamy jcmd: w JAVA_HOME, w PATH, obok dzialajacego java.exe
-$kandydaci = @()
-if ($env:JAVA_HOME) { $kandydaci += (Join-Path $env:JAVA_HOME "bin\jcmd.exe") }
-$kandydaci += "jcmd.exe"
-try {
-    Get-Process | Where-Object { $_.ProcessName -match 'java' } | ForEach-Object {
-        try {
-            $dir = Split-Path $_.Path -Parent
-            $kandydaci += (Join-Path $dir "jcmd.exe")
-        } catch {}
-    }
-} catch {}
-foreach ($k in $kandydaci) {
-    $found = Get-Command $k -ErrorAction SilentlyContinue
-    if ($found) { $jcmd = $found.Source; break }
-}
-if (-not $jcmd) {
-    Dodaj "Nie znaleziono jcmd (gracz ma prawdopodobnie samo JRE, nie JDK). Pomijam."
-} else {
-    Dodaj "Uzywam: $jcmd"
-    try {
-        $javaPidy = (Get-Process | Where-Object { $_.ProcessName -match 'java' }).Id
-        foreach ($pid2 in $javaPidy) {
-            Dodaj ""
-            Dodaj "--- Klasy w procesie PID $pid2 (szukam podejrzanych) ---"
-            $wynik = & $jcmd $pid2 "GC.class_histogram" 2>&1
-            # pokazujemy tylko linie pasujace do podpowiedzi, zeby nie zalac raportu
-            $trafienia = $wynik | Where-Object {
-                $l = $_.ToString().ToLower()
-                ($cheatHints | Where-Object { $l -match [regex]::Escape($_) }).Count -gt 0
-            }
-            if ($trafienia) {
-                $trafienia | ForEach-Object { Dodaj ("  " + $_) }
-            } else {
-                Dodaj "  Brak trafien wsrod nazw klas (to NIE jest dowod czystosci - sprawdz reszte)."
-            }
-        }
-    } catch { Dodaj "jcmd nie zadzialal: $($_.Exception.Message)" }
-}
-
-# ---- 10. BAM - co i kiedy bylo uruchamiane (lapie injectory, ktore zniknely) ----
-Naglowek "10. BAM - uruchamiane programy i ich czasy (wymaga administratora)"
-Dodaj "(widac ze cos ODPALONO i KIEDY, nawet jesli plik potem usunieto - kluczowe na self-destruct)"
-$bamPaths = @(
-    "HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings",
-    "HKLM:\SYSTEM\CurrentControlSet\Services\bam\UserSettings"
-)
-$bamFound = $false
-foreach ($bp in $bamPaths) {
-    if (Test-Path $bp) {
-        $bamFound = $true
-        Get-ChildItem $bp -ErrorAction SilentlyContinue | ForEach-Object {
-            $sid = $_.PSChildName
-            Dodaj ""
-            Dodaj "Uzytkownik (SID): $sid"
-            $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-            if ($props) {
-                foreach ($name in $props.PSObject.Properties.Name) {
-                    if ($name -in @('SequenceNumber','Version') -or $name -like 'PS*') { continue }
-                    $val = $props.$name
-                    if ($val -is [byte[]] -and $val.Length -ge 8) {
-                        try {
-                            $ft = [BitConverter]::ToInt64($val, 0)
-                            $t  = [DateTime]::FromFileTime($ft)
-                            $linia = "{0}  |  {1}" -f $t, $name
-                            Dodaj ($linia + (Oznacz $name))
-                        } catch {}
-                    }
-                }
-            }
-        }
-    }
-}
-if (-not $bamFound) { Dodaj "Nie znaleziono kluczy BAM (uruchom przez .bat jako administrator)." }
-
-# ---- 11. Slady czyszczenia / anty-SS (self-destruct i reczne sprzatanie) ----
-Naglowek "11. Slady czyszczenia (czy ktos sprzatal tuz przed SS)"
-$cleanerHints = @('ccleaner','bleachbit','privazer','wise','wipe','eraser',
-                  'antiss','anti-ss','cleaner','privacy','bcwipe','sdelete')
-
-# a) Prefetch: ile plikow i jak stary najstarszy
-$pf = "C:\Windows\Prefetch"
-if (Test-Path $pf) {
-    $pfFiles = Get-ChildItem $pf -Filter *.pf -ErrorAction SilentlyContinue
-    $cnt = ($pfFiles | Measure-Object).Count
-    Dodaj "Prefetch: $cnt plikow .pf"
-    if ($cnt -lt 20) { Dodaj "  !!! Prefetch podejrzanie pusty - mogl byc wyczyszczony." }
-    if ($pfFiles) {
-        $najstarszy = ($pfFiles | Sort-Object CreationTime | Select-Object -First 1).CreationTime
-        Dodaj "  Najstarszy wpis Prefetch: $najstarszy"
-        Dodaj "  (jesli to sprzed kilku minut, a komputer dziala dluzej - Prefetch wyczyszczono)"
-    }
-} else { Dodaj "Prefetch niedostepny (uruchom jako administrator)." }
-
-# b) Recent: ile elementow
-$recent = "$env:APPDATA\Microsoft\Windows\Recent"
-if (Test-Path $recent) {
-    $rcnt = (Get-ChildItem $recent -Filter *.lnk -ErrorAction SilentlyContinue | Measure-Object).Count
-    Dodaj "Ostatnio uzywane (Recent): $rcnt skrotow"
-    if ($rcnt -lt 3) { Dodaj "  !!! Recent prawie pusty - mogl byc wyczyszczony." }
-}
-
-# c) znane czyszczarki w Prefetch i procesach
-Dodaj ""
-Dodaj "Szukam znanych narzedzi czyszczacych..."
-$znaleziono = $false
-if (Test-Path $pf) {
-    Get-ChildItem $pf -Filter *.pf -ErrorAction SilentlyContinue | ForEach-Object {
-        $n = $_.Name.ToLower()
-        foreach ($c in $cleanerHints) {
-            if ($n -match [regex]::Escape($c)) { Dodaj "  Prefetch: $($_.Name) (pasuje: $c)"; $znaleziono = $true }
-        }
-    }
-}
-Get-Process -ErrorAction SilentlyContinue | ForEach-Object {
-    $n = $_.ProcessName.ToLower()
-    foreach ($c in $cleanerHints) {
-        if ($n -match [regex]::Escape($c)) { Dodaj "  Proces: $($_.ProcessName) (pasuje: $c)"; $znaleziono = $true }
-    }
-}
-if (-not $znaleziono) { Dodaj "  Nie znaleziono typowych czyszczarek (to NIE wyklucza recznego czyszczenia)." }
-
-# ---- 12. USN Journal - slady plikow .jar (nawet trwale usunietych) ----
-Naglowek "12. USN Journal - slady plikow (lapie .jar usuniete NA TRWALE)"
-Dodaj "(wymaga administratora; moze chwile potrwac; przeszukuje dysk C:)"
-Dodaj "(jesli .minecraft jest na innym dysku, zmien litere w skrypcie)"
-# wzorzec: wszystko z .jar oraz nazwy podejrzanych klientow
-$usnWzor = '\.jar'
-foreach ($h in $cheatHints) { $usnWzor += '|' + [regex]::Escape($h) }
-try {
-    $trafienia = & fsutil usn readjournal C: 2>$null |
-                 Select-String -Pattern $usnWzor |
-                 Select-Object -First 300
-    if ($trafienia) {
-        Dodaj "Znalezione wpisy (nazwa pliku pojawila sie w dzienniku NTFS):"
-        $trafienia | ForEach-Object {
-            $linia = $_.ToString().Trim()
-            Dodaj ("  " + $linia + (Oznacz $linia))
-        }
-        Dodaj ""
-        Dodaj "UWAGA: wpis w USN = plik ISTNIAL na dysku. Jesli teraz go nie ma,"
-        Dodaj "a nie ma go tez w Koszu - zostal usuniety na trwale (podejrzane tuz przed SS)."
-    } else {
-        Dodaj "Brak trafien w USN (albo dziennik wyczyszczony/wylaczony - to tez sygnal)."
-    }
-} catch {
-    Dodaj "Nie udalo sie odczytac USN Journal: $($_.Exception.Message)"
-    Dodaj "(uruchom jako administrator; czasem dziennik jest wylaczony)"
-}
-
-# ---- 13. Stringi w pamieci procesow (jak System Informer -> Memory -> Strings) ----
-# Tylko ODCZYT pamieci (PROCESS_QUERY_INFORMATION + PROCESS_VM_READ). Niczego nie zapisuje
-# do procesow. Do raportu trafiaja WYLACZNIE stringi zawierajace nazwy z listy $memHints,
-# a nie cala pamiec (zeby nie zbierac prywatnych danych gracza).
-Naglowek "13. Stringi w pamieci (javaw, explorer, DPS, PcaSvc) - jak w System Informer"
-
-# Nazwy szukane w pamieci. Dopisuj wlasne (male litery). Unikaj krotkich/ogolnych slow.
-$memHints = @(
-    'doomsday','vape.gg','vapeclient','vape v4','vape lite','liquidbounce','net.ccbluex',
-    'wurst','meteorclient','meteordevelopment','novoline','aristois','impactclient',
-    'sigmaclient','augustus','prestige client','thunderhack','nursultan',
-    'rusherhack','futureclient','konas','baritone','freecam',
-    'killaura','aimassist','aimbot','triggerbot','autoclicker','auto clicker','autoclick',
-    'reach hack','velocity hack','xray','x-ray','esp mod','cheat','injector',
-    'dllinject','manualmap','manual map'
-)
-
-if (-not ('BellHubMem' -as [type])) {
+# =====================================================================
+#  SILNIK: odczyt pamieci + pomocnicze funkcje systemowe (C#)
+# =====================================================================
+if (-not ('BellHubSS2' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
-public static class BellHubMem {
+public class BellHubWynik {
+    public List<string> Trafienia = new List<string>();
+    public List<string> Sciezki = new List<string>();
+    public List<string> Dps = new List<string>();
+    public long Przeczytane;
+    public string Blad;
+}
+
+public static class BellHubSS2 {
     [StructLayout(LayoutKind.Sequential)]
     struct MBI {
         public IntPtr BaseAddress; public IntPtr AllocationBase; public uint AllocationProtect;
@@ -428,138 +194,526 @@ public static class BellHubMem {
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr VirtualQueryEx(IntPtr h, IntPtr a, out MBI m, IntPtr len);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool ReadProcessMemory(IntPtr h, IntPtr a, byte[] b, IntPtr size, out IntPtr read);
+    [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] static extern uint QueryDosDevice(string dev, StringBuilder target, int max);
 
     const uint QUERY_INFO = 0x0400, VM_READ = 0x0010;
     const uint MEM_COMMIT = 0x1000, MEM_IMAGE = 0x1000000;
     const uint PAGE_NOACCESS = 0x01, PAGE_GUARD = 0x100;
     const int CHUNK = 16 * 1024 * 1024;
+    const int OVERLAP = 512;
 
-    // Zwraca unikalne stringi (ASCII i UTF-16, min. dlugosc minLen) zawierajace ktores z hints.
-    public static List<string> Scan(int pid, string[] hints, int minLen, int maxResults, long maxBytes, bool includeImage, out string error) {
-        error = null;
-        var found = new List<string>();
-        var seen = new HashSet<string>();
+    static readonly Regex ReSciezka = new Regex(@"[a-zA-Z]:\\(?:[^\\/:*?""<>|\r\n]{1,120}\\){0,20}[^\\/:*?""<>|\r\n]{1,120}?\.(?:exe|jar|dll|ahk|bat|cmd|ps1|vbs|py|zip|rar)(?![a-zA-Z0-9])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex ReDps = new Regex(@"!!([^!\\/]{1,200}?\.(?:exe|jar|dll|ahk|bat|cmd))!(\d{4}/\d{2}/\d{2}:\d{2}:\d{2}:\d{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // hints: male litery. sciezki: czy zbierac sciezki plikow wykonywalnych. dps: czy szukac wpisow !!nazwa.exe!data
+    public static BellHubWynik Skanuj(int pid, string[] hints, bool obrazy, bool sciezki, bool dps, int maxTraf, int maxSciezek, long maxBajtow) {
+        var w = new BellHubWynik();
+        var widziane = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IntPtr h = OpenProcess(QUERY_INFO | VM_READ, false, pid);
-        if (h == IntPtr.Zero) { error = "OpenProcess blad " + Marshal.GetLastWin32Error() + " (uruchom jako administrator)"; return found; }
+        if (h == IntPtr.Zero) { w.Blad = "OpenProcess blad " + Marshal.GetLastWin32Error() + " (brak administratora albo proces chroniony)"; return w; }
         try {
-            long addr = 0, total = 0;
+            long addr = 0;
             byte[] buf = new byte[CHUNK];
             MBI m;
             int mbiSize = Marshal.SizeOf(typeof(MBI));
-            while (total < maxBytes && found.Count < maxResults &&
-                   VirtualQueryEx(h, new IntPtr(addr), out m, new IntPtr(mbiSize)) != IntPtr.Zero) {
+            while (w.Przeczytane < maxBajtow && VirtualQueryEx(h, new IntPtr(addr), out m, new IntPtr(mbiSize)) != IntPtr.Zero) {
                 long baseA = m.BaseAddress.ToInt64(), size = m.RegionSize.ToInt64();
                 if (size <= 0) break;
                 bool ok = m.State == MEM_COMMIT && (m.Protect & PAGE_NOACCESS) == 0 && (m.Protect & PAGE_GUARD) == 0
-                          && (includeImage || m.Type != MEM_IMAGE);
+                          && (obrazy || m.Type != MEM_IMAGE);
                 if (ok) {
-                    for (long off = 0; off < size && total < maxBytes && found.Count < maxResults; off += CHUNK) {
+                    for (long off = 0; off < size && w.Przeczytane < maxBajtow; off += CHUNK - OVERLAP) {
                         int want = (int)Math.Min(CHUNK, size - off);
                         IntPtr read;
-                        if (!ReadProcessMemory(h, new IntPtr(baseA + off), buf, new IntPtr(want), out read)) continue;
+                        if (!ReadProcessMemory(h, new IntPtr(baseA + off), buf, new IntPtr(want), out read)) break;
                         int n = read.ToInt32();
-                        total += n;
-                        Extract(buf, n, hints, minLen, maxResults, found, seen);
+                        if (n <= 0) break;
+                        w.Przeczytane += n;
+                        Wyciagnij(buf, n, hints, sciezki, dps, maxTraf, maxSciezek, w, widziane);
+                        if (want < CHUNK) break;
                     }
                 }
                 addr = baseA + size;
             }
         } finally { CloseHandle(h); }
-        return found;
+        return w;
     }
 
-    static bool Printable(int c) { return c >= 0x20 && c < 0x7F; }
+    static bool Druk(int c) { return c >= 0x20 && c < 0x7F; }
 
-    static void Check(StringBuilder sb, string[] hints, int maxResults, List<string> found, HashSet<string> seen) {
-        if (found.Count >= maxResults) return;
-        string s = sb.ToString();
+    static void Sprawdz(string s, string[] hints, bool sciezki, bool dps, int maxTraf, int maxSciezek, BellHubWynik w, HashSet<string> widziane) {
         string low = s.ToLowerInvariant();
-        foreach (var hint in hints) {
-            if (low.IndexOf(hint, StringComparison.Ordinal) >= 0) {
-                if (s.Length > 200) s = s.Substring(0, 200) + "...";
-                if (seen.Add(s)) found.Add("[" + hint + "] " + s);
-                return;
+        if (w.Trafienia.Count < maxTraf) {
+            foreach (var hint in hints) {
+                if (low.IndexOf(hint, StringComparison.Ordinal) >= 0) {
+                    string t = s.Length > 220 ? s.Substring(0, 220) + "..." : s;
+                    if (widziane.Add("T|" + t)) w.Trafienia.Add(hint + "\t" + t);
+                    break;
+                }
+            }
+        }
+        if (dps && low.IndexOf("!!", StringComparison.Ordinal) >= 0 && w.Dps.Count < maxSciezek) {
+            foreach (Match mm in ReDps.Matches(s)) {
+                string t = mm.Groups[1].Value + "\t" + mm.Groups[2].Value;
+                if (widziane.Add("D|" + t)) w.Dps.Add(t);
+            }
+        }
+        if (sciezki && w.Sciezki.Count < maxSciezek && low.IndexOf(":\\", StringComparison.Ordinal) >= 0 &&
+            (low.Contains(".exe") || low.Contains(".jar") || low.Contains(".dll") || low.Contains(".ahk") || low.Contains(".bat") ||
+             low.Contains(".cmd") || low.Contains(".ps1") || low.Contains(".vbs") || low.Contains(".py") || low.Contains(".zip") || low.Contains(".rar"))) {
+            foreach (Match mm in ReSciezka.Matches(s)) {
+                if (widziane.Add("S|" + mm.Value)) w.Sciezki.Add(mm.Value);
             }
         }
     }
 
-    static void Extract(byte[] b, int n, string[] hints, int minLen, int maxResults, List<string> found, HashSet<string> seen) {
+    static void Wyciagnij(byte[] b, int n, string[] hints, bool sciezki, bool dps, int maxTraf, int maxSciezek, BellHubWynik w, HashSet<string> widziane) {
+        const int MIN = 5;
         var sb = new StringBuilder();
-        // ASCII
         for (int i = 0; i < n; i++) {
-            if (Printable(b[i])) { sb.Append((char)b[i]); }
-            else { if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen); sb.Clear(); }
+            if (Druk(b[i])) { sb.Append((char)b[i]); if (sb.Length > 4096) { Sprawdz(sb.ToString(), hints, sciezki, dps, maxTraf, maxSciezek, w, widziane); sb.Clear(); } }
+            else { if (sb.Length >= MIN) Sprawdz(sb.ToString(), hints, sciezki, dps, maxTraf, maxSciezek, w, widziane); sb.Clear(); }
         }
-        if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen);
-        // UTF-16 LE (oba wyrownania)
+        if (sb.Length >= MIN) Sprawdz(sb.ToString(), hints, sciezki, dps, maxTraf, maxSciezek, w, widziane);
         for (int start = 0; start < 2; start++) {
             sb.Clear();
             for (int i = start; i + 1 < n; i += 2) {
-                if (b[i + 1] == 0 && Printable(b[i])) { sb.Append((char)b[i]); }
-                else { if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen); sb.Clear(); }
+                if (b[i + 1] == 0 && Druk(b[i])) { sb.Append((char)b[i]); if (sb.Length > 4096) { Sprawdz(sb.ToString(), hints, sciezki, dps, maxTraf, maxSciezek, w, widziane); sb.Clear(); } }
+                else { if (sb.Length >= MIN) Sprawdz(sb.ToString(), hints, sciezki, dps, maxTraf, maxSciezek, w, widziane); sb.Clear(); }
             }
-            if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen);
+            if (sb.Length >= MIN) Sprawdz(sb.ToString(), hints, sciezki, dps, maxTraf, maxSciezek, w, widziane);
         }
+    }
+
+    // \Device\HarddiskVolume3\Windows\x.exe -> C:\Windows\x.exe
+    static Dictionary<string,string> mapa;
+    public static string NaDysk(string sciezka) {
+        if (sciezka == null || !sciezka.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)) return sciezka;
+        if (mapa == null) {
+            mapa = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            for (char c = 'A'; c <= 'Z'; c++) {
+                var sb = new StringBuilder(512);
+                if (QueryDosDevice(c + ":", sb, 512) > 0) { string d = sb.ToString(); if (!mapa.ContainsKey(d)) mapa[d] = c + ":"; }
+            }
+        }
+        foreach (var kv in mapa) {
+            if (sciezka.StartsWith(kv.Key + @"\", StringComparison.OrdinalIgnoreCase)) return kv.Value + sciezka.Substring(kv.Key.Length);
+        }
+        return sciezka;
     }
 }
 '@
 }
 
-try { [System.Diagnostics.Process]::EnterDebugMode() } catch {}
+try { [void][System.Diagnostics.Process]::EnterDebugMode() } catch {}
+try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop } catch {}
 
-# Lista procesow do przeszukania: java/javaw + explorer + svchost z uslugami DPS i PcaSvc
-$celeMem = @()
-Get-Process -Name javaw, java -ErrorAction SilentlyContinue | ForEach-Object {
-    $celeMem += [pscustomobject]@{ Nazwa = "$($_.ProcessName).exe"; PID = $_.Id; Obrazy = $false }
+# Pamiec podpisow (Authenticode) - zeby nie sprawdzac dwa razy tego samego pliku
+$cachePodpis = @{}
+function Podpis([string]$p) {
+    if ($cachePodpis.ContainsKey($p)) { return $cachePodpis[$p] }
+    $r = 'brak pliku'
+    if (Test-Path -LiteralPath $p -PathType Leaf) {
+        try {
+            $s = Get-AuthenticodeSignature -LiteralPath $p -ErrorAction Stop
+            if ($s.Status -eq 'Valid') { $r = 'podpisany: ' + ($s.SignerCertificate.GetNameInfo('SimpleName', $false)) }
+            else { $r = 'NIEPODPISANY' }
+        } catch { $r = 'nie sprawdzono' }
+    }
+    $cachePodpis[$p] = $r
+    return $r
 }
-Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object {
-    $celeMem += [pscustomobject]@{ Nazwa = 'explorer.exe'; PID = $_.Id; Obrazy = $false }
+function JestSystemowa([string]$p) {
+    $l = $p.ToLowerInvariant()
+    return ($l.StartsWith(($env:windir).ToLowerInvariant()) -or $l.StartsWith(($env:ProgramFiles).ToLowerInvariant()) -or
+            ($env:ProgramW6432 -and $l.StartsWith(($env:ProgramW6432).ToLowerInvariant())) -or
+            (${env:ProgramFiles(x86)} -and $l.StartsWith((${env:ProgramFiles(x86)}).ToLowerInvariant())))
 }
-foreach ($usl in 'DPS', 'PcaSvc') {
-    try {
-        $s = Get-CimInstance Win32_Service -Filter "Name='$usl'" -ErrorAction Stop
-        if ($s -and $s.ProcessId -gt 0) {
-            $celeMem += [pscustomobject]@{ Nazwa = "svchost.exe ($usl)"; PID = [int]$s.ProcessId; Obrazy = $false }
-        } else { Dodaj "Usluga $usl nie dziala (sama w sobie moze byc poszlaka - ktos ja wylaczyl?)" }
-    } catch { Dodaj "Nie udalo sie odczytac uslugi ${usl}: $($_.Exception.Message)" }
-}
-
-if (-not $celeMem) { Dodaj "Brak procesow do przeszukania (Minecraft nie jest uruchomiony?)" }
-$hintsArr = [string[]]($memHints | ForEach-Object { $_.ToLowerInvariant() })
-foreach ($c in $celeMem) {
-    Dodaj ""
-    Dodaj "--- $($c.Nazwa)  PID $($c.PID) ---"
-    Write-Host "  Skanuje pamiec $($c.Nazwa) (moze potrwac do kilku minut)..." -ForegroundColor DarkGray
-    $err = $null
-    $sw = [Diagnostics.Stopwatch]::StartNew()
-    # min. 5 znakow, max 300 wynikow na proces, max 4 GB czytania na proces
-    $wyn = [BellHubMem]::Scan($c.PID, $hintsArr, 5, 300, 4GB, [bool]$c.Obrazy, [ref]$err)
-    $sw.Stop()
-    if ($err) { Dodaj "  $err"; continue }
-    if ($wyn.Count -eq 0) { Dodaj "  Brak trafien ($([int]$sw.Elapsed.TotalSeconds) s)" }
-    else {
-        Dodaj "  Trafien: $($wyn.Count) ($([int]$sw.Elapsed.TotalSeconds) s)   <<< SPRAWDZ"
-        foreach ($w in $wyn) { Dodaj "  $w" }
+# Ocena sciezki programu: usuniety po uruchomieniu / niepodpisany spoza systemu / sygnatura
+function OcenSciezke([string]$p, [string]$skad) {
+    $sy = Sygnatura $p
+    if ($sy) { Trafienie $sy[0] "$skad : $p   (sygnatura: $($sy[1]))"; return }
+    if (-not (Test-Path -LiteralPath $p)) {
+        if ($p -match '\.(exe|jar|dll|ahk|bat|cmd|ps1|vbs)$' -and -not (JestSystemowa $p)) {
+            Trafienie 'SLABE' "$skad : $p   (plik juz NIE ISTNIEJE - usuniety po uruchomieniu?)"
+        }
+        return
+    }
+    if ($p -match '\.(exe|dll)$' -and -not (JestSystemowa $p)) {
+        $pd = Podpis $p
+        if ($pd -eq 'NIEPODPISANY') { Dodaj "  [info] $skad : $p   (niepodpisany)" }
     }
 }
-Dodaj ""
-Dodaj "Uwaga: trafienie to podpowiedz, nie dowod. Np. 'xray' moze byc paczka tekstur, a nazwa"
-Dodaj "klienta moze byc w historii przegladarki/Discorda. Admin ocenia kontekst."
 
-
-# ---- Zapis raportu ----
-Naglowek "KONIEC RAPORTU"
-try {
-    $raport | Out-File -FilePath $plik -Encoding UTF8
-    Write-Host ""
-    Write-Host "Raport zapisany: $plik" -ForegroundColor Green
-} catch {
-    Write-Host "Nie udalo sie zapisac pliku: $($_.Exception.Message)" -ForegroundColor Red
+# Sprawdza zawartosc .jar (nazwy klas w srodku) - lapie cheaty ze zmieniona nazwa pliku
+function SprawdzJar([string]$p) {
+    try {
+        $fi = Get-Item -LiteralPath $p -ErrorAction Stop
+        if ($fi.Length -gt 150MB) { return }
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($p)
+        try {
+            $znalezione = @{}
+            foreach ($e in $zip.Entries) {
+                $n = $e.FullName.ToLowerInvariant()
+                foreach ($s in $sygJar) { if ($n.Contains($s)) { $znalezione[$s] = $e.FullName } }
+            }
+            foreach ($k in $znalezione.Keys) {
+                $poziom = 'SLABE'
+                if ($k -match '/' -or $k -in @('thunderhack','nursultan','aristois','impactclient','sigmaclient','novoline','doomsday','vape')) { $poziom = 'MOCNE' }
+                Trafienie $poziom "Plik .jar zawiera '$k' : $p  (np. $($znalezione[$k]))"
+            }
+            $agent = $zip.Entries | Where-Object { $_.FullName -eq 'META-INF/MANIFEST.MF' } | Select-Object -First 1
+            if ($agent) {
+                $sr = New-Object IO.StreamReader($agent.Open())
+                $txt = $sr.ReadToEnd(); $sr.Close()
+                if ($txt -match '(?im)^(Premain-Class|Agent-Class|Launcher-Agent-Class)\s*:\s*(.+)$') {
+                    Trafienie 'SLABE' "Plik .jar jest JAVA AGENTEM ($($Matches[1]): $($Matches[2].Trim())) : $p"
+                }
+            }
+        } finally { $zip.Dispose() }
+    } catch {}
 }
 
+# =====================================================================
+#  1. PROCESY JAVA
+# =====================================================================
+Naglowek "1. Procesy Java (Minecraft)"
+$javy = @(Get-CimInstance Win32_Process -Filter "Name='javaw.exe' OR Name='java.exe'" -ErrorAction SilentlyContinue)
+if (-not $javy) { Trafienie 'SLABE' "Minecraft (javaw/java) NIE jest uruchomiony - skan pamieci gry niemozliwy." }
+foreach ($j in $javy) {
+    $start = $null; try { $start = (Get-Process -Id $j.ProcessId -ErrorAction Stop).StartTime } catch {}
+    Dodaj "PID $($j.ProcessId)  start: $start  sciezka: $($j.ExecutablePath)"
+    Dodaj "  Komenda: $($j.CommandLine)"
+    if ($j.CommandLine -match '-javaagent:("[^"]+"|\S+)') {
+        $ag = $Matches[1].Trim('"')
+        Trafienie 'SLABE' "javaagent w komendzie: $ag (niektore launchery uzywaja agentow legalnie - sprawdz plik)"
+        if (Test-Path -LiteralPath $ag) { SprawdzJar $ag }
+    }
+    if ($j.CommandLine -match '-agentpath:|-agentlib:(?!jdwp)') { Trafienie 'MOCNE' "Natywny agent JVM (-agentpath/-agentlib) w komendzie gry." }
+    if ($j.CommandLine -match 'jdwp') { Trafienie 'SLABE' "Debugger JDWP wlaczony w komendzie gry (pozwala zmieniac gre w locie)." }
+    # moduly DLL zaladowane do javaw spoza Windows/Javy
+    try {
+        $mods = (Get-Process -Id $j.ProcessId -ErrorAction Stop).Modules
+        foreach ($m in $mods) {
+            $p = $m.FileName
+            if (-not $p) { continue }
+            $l = $p.ToLowerInvariant()
+            if (JestSystemowa $p) { continue }
+            $javaDir = Split-Path (Split-Path $j.ExecutablePath -Parent) -Parent
+            if ($javaDir -and $l.StartsWith($javaDir.ToLowerInvariant())) { continue }
+            if ($l -match '\\(temp|tmp)\\' ) { $poz = 'SLABE' } else { $poz = $null }
+            $pd = Podpis $p
+            $sy = Sygnatura $p
+            if ($sy) { Trafienie 'MOCNE' "DLL w grze: $p ($pd, sygnatura $($sy[1]))" }
+            elseif ($pd -eq 'NIEPODPISANY') { Trafienie 'SLABE' "Niepodpisany DLL spoza systemu zaladowany do gry: $p" }
+            elseif ($poz) { Trafienie $poz "DLL w grze z folderu TEMP: $p ($pd)" }
+            else { Dodaj "  [info] DLL: $p ($pd)" }
+        }
+    } catch { Dodaj "  Nie udalo sie odczytac modulow: $($_.Exception.Message)" }
+}
+
+# =====================================================================
+#  2. USLUGI SYSTEMOWE (czy ktos nie wylaczyl/zrestartowal zrodel sladow)
+# =====================================================================
+Naglowek "2. Uslugi przechowujace slady (DPS, PcaSvc, SysMain, EventLog, BAM)"
+$uslugiPid = @{}
+foreach ($u in 'DPS','PcaSvc','SysMain','EventLog','DusmSvc','Appinfo') {
+    $s = Get-CimInstance Win32_Service -Filter "Name='$u'" -ErrorAction SilentlyContinue
+    if (-not $s) { Dodaj "$u : nie znaleziono"; continue }
+    $opis = "$u : $($s.State), start: $($s.StartMode), PID $($s.ProcessId)"
+    if ($s.State -ne 'Running') {
+        if ($u -in 'DPS','PcaSvc','EventLog','SysMain') { Trafienie 'MOCNE' "Usluga $u NIE DZIALA ($($s.State), $($s.StartMode)) - czesty sposob na ukrycie sladow." }
+        else { Dodaj $opis }
+        continue
+    }
+    $uslugiPid[$u] = [int]$s.ProcessId
+    $st = $null; try { $st = (Get-Process -Id $s.ProcessId -ErrorAction Stop).StartTime } catch {}
+    if ($st) {
+        $opis += ", proces od: $st"
+        if ($u -in 'DPS','PcaSvc','SysMain','EventLog' -and ($st - $boot).TotalMinutes -gt 10) {
+            Trafienie 'MOCNE' "Usluga $u zostala ZRESTARTOWANA $st (system wlaczony $boot) - restart czysci jej pamiec."
+            continue
+        }
+    }
+    Dodaj $opis
+}
+$bam = sc.exe query bam 2>$null | Out-String
+if ($bam -and $bam -notmatch 'RUNNING') { Trafienie 'MOCNE' "Sterownik BAM nie dziala." }
+$exp = Get-Process explorer -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -First 1
+if ($exp -and ($exp.StartTime - $boot).TotalMinutes -gt 10) {
+    Trafienie 'SLABE' "Explorer uruchomiony ponownie $($exp.StartTime) (restart explorera czysci jego pamiec)."
+}
+
+# =====================================================================
+#  3. STRINGI W PAMIECI (jak System Informer -> Memory -> Strings)
+# =====================================================================
+Naglowek "3. Stringi w pamieci procesow (javaw, explorer, DPS, PcaSvc)"
+$hintsArr = [string[]]$wszystkieSyg
+$cele = @()
+foreach ($j in $javy) { $cele += [pscustomobject]@{ Nazwa = "$($j.Name)"; Id = [int]$j.ProcessId; Sciezki = $true; Dps = $false; Gra = $true } }
+if ($exp) { $cele += [pscustomobject]@{ Nazwa = 'explorer.exe'; Id = $exp.Id; Sciezki = $true; Dps = $false; Gra = $false } }
+if ($uslugiPid['DPS'])    { $cele += [pscustomobject]@{ Nazwa = 'svchost.exe (DPS)';    Id = $uslugiPid['DPS'];    Sciezki = $true; Dps = $true;  Gra = $false } }
+if ($uslugiPid['PcaSvc']) { $cele += [pscustomobject]@{ Nazwa = 'svchost.exe (PcaSvc)'; Id = $uslugiPid['PcaSvc']; Sciezki = $true; Dps = $false; Gra = $false } }
+
+$sciezkiZPamieci = @{}
+foreach ($c in $cele) {
+    Dodaj ""
+    Dodaj "--- $($c.Nazwa)  PID $($c.Id) ---"
+    Write-Host "  Skanuje pamiec (moze potrwac 1-3 min)..." -ForegroundColor DarkGray
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $w = [BellHubSS2]::Skanuj($c.Id, $hintsArr, $false, [bool]$c.Sciezki, [bool]$c.Dps, 150, 3000, 6GB)
+    $sw.Stop()
+    if ($w.Blad) { Trafienie 'SLABE' "Nie udalo sie odczytac pamieci $($c.Nazwa): $($w.Blad)"; continue }
+    Dodaj "  Przeczytano $([math]::Round($w.Przeczytane/1MB)) MB w $([int]$sw.Elapsed.TotalSeconds) s"
+
+    $moduly = @{}
+    foreach ($t in $w.Trafienia) {
+        $h, $s = $t -split "`t", 2
+        $poz = 'SLABE'; if ($sygMocne -contains $h) { $poz = 'MOCNE' }
+        if ($c.Gra -and $sygModuly -contains $h) { $moduly[$h] = $true }
+        # w explorer/uslugach sama nazwa w sciezce pliku tez jest wazna
+        Trafienie $poz "[$($c.Nazwa)] '$h' : $s"
+    }
+    if ($c.Gra -and $moduly.Count -ge 3) {
+        Trafienie 'MOCNE' "[$($c.Nazwa)] W pamieci gry jest $($moduly.Count) roznych nazw modulow cheatow: $($moduly.Keys -join ', ')"
+    }
+    if ($c.Dps -and $w.Dps.Count) {
+        Dodaj "  Programy uruchomione od startu systemu (wpisy DPS !!nazwa!czas):"
+        foreach ($d in $w.Dps) {
+            $n, $t = $d -split "`t", 2
+            $sy = Sygnatura $n
+            if ($sy) { Trafienie $sy[0] "DPS: $n uruchomiony $t (sygnatura $($sy[1]))" }
+            else { Dodaj "    $t  $n" }
+        }
+    }
+    foreach ($p in $w.Sciezki) { $sciezkiZPamieci[$p] = $c.Nazwa }
+}
+if ($sciezkiZPamieci.Count) {
+    Dodaj ""
+    Dodaj "Sciezki programow znalezione w pamieci ($($sciezkiZPamieci.Count)) - sprawdzam czy istnieja i czy sa podpisane:"
+    $i = 0
+    foreach ($p in $sciezkiZPamieci.Keys) {
+        if ($i++ -gt 1500) { Dodaj "  (limit 1500 sciezek)"; break }
+        if ($p -match '\.(zip|rar)$') { $sy = Sygnatura $p; if ($sy) { Trafienie $sy[0] "Archiwum w pamieci $($sciezkiZPamieci[$p]): $p" }; continue }
+        OcenSciezke $p "pamiec $($sciezkiZPamieci[$p])"
+    }
+}
+
+# =====================================================================
+#  4. BAM - uruchamiane programy i godziny (rejestr)
+# =====================================================================
+Naglowek "4. BAM - programy uruchomione od startu systemu"
+$bamKlucze = @('HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings','HKLM:\SYSTEM\CurrentControlSet\Services\bam\UserSettings')
+$bamIle = 0
+foreach ($bk in $bamKlucze) {
+    if (-not (Test-Path $bk)) { continue }
+    foreach ($sid in Get-ChildItem $bk -ErrorAction SilentlyContinue) {
+        $props = Get-ItemProperty -LiteralPath $sid.PSPath -ErrorAction SilentlyContinue
+        foreach ($pr in $props.PSObject.Properties) {
+            if ($pr.Name -notlike '\Device\*') { continue }
+            $v = $pr.Value
+            if ($v -isnot [byte[]] -or $v.Length -lt 8) { continue }
+            $kiedy = [DateTime]::FromFileTime([BitConverter]::ToInt64($v, 0))
+            if ($kiedy -lt $boot.AddMinutes(-1)) { continue }
+            $p = [BellHubSS2]::NaDysk($pr.Name)
+            $bamIle++
+            Dodaj "  $kiedy  $p"
+            OcenSciezke $p "BAM ($kiedy)"
+        }
+    }
+}
+if ($bamIle -eq 0) { Dodaj "Brak wpisow BAM od startu systemu (lub brak administratora)." }
+
+# =====================================================================
+#  5. USN JOURNAL - usuniete i zmienione pliki
+# =====================================================================
+Naglowek "5. USN Journal - usuniete / przemianowane pliki (.jar .exe .dll .ahk .pf ...)"
+$dyskSys = $env:SystemDrive
+$q = fsutil usn queryjournal $dyskSys 2>&1 | Out-String
+if ($q -match 'ID\s*:\s*0x([0-9a-fA-F]+)') {
+    $utw = [DateTime]::FromFileTime([Convert]::ToInt64($Matches[1], 16))
+    Dodaj "Dziennik USN utworzony: $utw"
+    if ($utw -gt $boot.AddMinutes(-5)) {
+        Trafienie 'MOCNE' "Dziennik USN zostal UTWORZONY PO STARCIE SYSTEMU ($utw) - ktos go usunal (fsutil usn deletejournal)."
+    } elseif ($utw -gt (Get-Date).AddDays(-2)) {
+        Trafienie 'SLABE' "Dziennik USN jest bardzo mlody ($utw) - mogl byc niedawno usuniety."
+    }
+} else {
+    Trafienie 'MOCNE' "Nie udalo sie odczytac dziennika USN na $dyskSys (wylaczony/usuniety albo brak administratora): $($q.Trim())"
+}
+try {
+    $od = (Get-Date).AddHours(-24)
+    if ($boot -lt $od) { $od = $boot }
+    $naglowekCsv = $null
+    $wiersze = [System.Collections.Generic.List[string]]::new()
+    $reRozsz = [regex]'(?i)\.(jar|exe|dll|ahk|bat|cmd|ps1|vbs|pf|zip|rar|7z)("|,)'
+    $reAkcja = [regex]'(?i)delete|rename|usuni|nazw'
+    fsutil usn readjournal $dyskSys csv 2>$null | ForEach-Object {
+        if (-not $naglowekCsv) { if ($_ -match '^"?Usn"?,') { $naglowekCsv = $_ }; return }
+        if ($reRozsz.IsMatch($_) -and $reAkcja.IsMatch($_)) { $wiersze.Add($_); if ($wiersze.Count -gt 20000) { $wiersze.RemoveAt(0) } }
+    }
+    if ($naglowekCsv -and $wiersze.Count) {
+        $rek = @($naglowekCsv) + $wiersze | ConvertFrom-Csv
+        $kolCzas = ($rek[0].PSObject.Properties.Name | Where-Object { $_ -match 'time|czas' } | Select-Object -First 1)
+        $kolNazwa = ($rek[0].PSObject.Properties.Name | Where-Object { $_ -match '^file name$|nazwa' } | Select-Object -First 1)
+        $kolPow = ($rek[0].PSObject.Properties.Name | Where-Object { $_ -match 'reason|przyczyn' } | Select-Object -First 1)
+        $ile = 0
+        foreach ($r in $rek) {
+            $t = $null; try { $t = [DateTime]::Parse($r.$kolCzas) } catch {}
+            if ($t -and $t -lt $od) { continue }
+            $n = $r.$kolNazwa; $pow = $r.$kolPow
+            if ($n -match '(?i)\.pf$' -and $pow -match '(?i)delete|usuni') {
+                Trafienie 'MOCNE' "USN: usunieto plik Prefetch $n ($t) - ktos czyscil Prefetch."
+                $ile++; continue
+            }
+            $sy = Sygnatura $n
+            if ($sy) { Trafienie $sy[0] "USN: $n - $pow ($t)" ; $ile++; continue }
+            if ($n -match '(?i)\.(jar|exe|ahk|dll)$' -and $pow -match '(?i)delete|usuni' -and $n -notmatch '(?i)^(~|tmp|_|[0-9a-f]{8,}|.*\.tmp)') {
+                Dodaj "  [info] $t  USUNIETY: $n"
+                $ile++
+            }
+            if ($ile -gt 600) { Dodaj "  (limit wpisow)"; break }
+        }
+        if ($ile -eq 0) { Dodaj "Brak usunietych podejrzanych plikow od $od." }
+    } elseif (-not $naglowekCsv) {
+        Dodaj "fsutil nie zwrocil danych (brak administratora?)."
+    } else { Dodaj "Brak usunietych/przemianowanych plikow wykonywalnych od $od." }
+} catch { Dodaj "Blad odczytu USN: $($_.Exception.Message)" }
+
+# =====================================================================
+#  6. PREFETCH
+# =====================================================================
+Naglowek "6. Prefetch - slady uruchomionych programow"
+try {
+    $ep = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' -ErrorAction Stop).EnablePrefetcher
+    if ($ep -eq 0) { Trafienie 'MOCNE' "Prefetch jest WYLACZONY w rejestrze (EnablePrefetcher=0)." } else { Dodaj "EnablePrefetcher = $ep" }
+} catch {}
+$pfDir = Join-Path $env:windir 'Prefetch'
+$pf = @(Get-ChildItem $pfDir -Filter *.pf -ErrorAction SilentlyContinue)
+if (-not $pf -and $jestAdmin) { Trafienie 'MOCNE' "Folder Prefetch jest PUSTY - zostal wyczyszczony." }
+elseif ($pf.Count -lt 30 -and $jestAdmin) { Trafienie 'SLABE' "W Prefetch jest tylko $($pf.Count) plikow - mogl byc czyszczony." }
+$najst = $pf | Sort-Object CreationTime | Select-Object -First 1
+if ($najst) { Dodaj "Najstarszy wpis Prefetch: $($najst.CreationTime) ($($pf.Count) plikow)" }
+foreach ($f in ($pf | Where-Object { $_.LastWriteTime -ge $boot } | Sort-Object LastWriteTime)) {
+    $sy = Sygnatura $f.Name
+    if ($sy) { Trafienie $sy[0] "Prefetch: $($f.Name) ostatnio $($f.LastWriteTime)" }
+    else { Dodaj "  $($f.LastWriteTime)  $($f.Name)" }
+}
+
+# =====================================================================
+#  7. PLIKI MINECRAFTA I .JAR (takze ze zmieniona nazwa)
+# =====================================================================
+Naglowek "7. Mody, launchery i pliki .jar (zawartosc sprawdzana w srodku)"
+$foldery = @(
+    "$env:APPDATA\.minecraft\mods", "$env:APPDATA\.minecraft\versions",
+    "$env:APPDATA\.tlauncher", "$env:APPDATA\.feather", "$env:USERPROFILE\.lunarclient\offline",
+    "$env:APPDATA\PrismLauncher\instances", "$env:APPDATA\.minecraft\libraries\net\fabricmc",
+    "$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:TEMP", "$env:LOCALAPPDATA\Temp"
+) | Select-Object -Unique
+$jary = [System.Collections.Generic.List[object]]::new()
+foreach ($f in $foldery) {
+    if (-not (Test-Path $f)) { continue }
+    $gleb = 4; if ($f -match 'Downloads|Desktop|Temp') { $gleb = 1 }
+    Get-ChildItem -LiteralPath $f -Recurse -Depth $gleb -Include *.jar,*.exe,*.dll,*.ahk -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\mods\\' -or $_.LastWriteTime -gt (Get-Date).AddDays(-14) -or $_.LastAccessTime -gt $boot } |
+        ForEach-Object { $jary.Add($_) }
+}
+Dodaj "Sprawdzam $($jary.Count) plikow..."
+$n = 0
+foreach ($j in ($jary | Sort-Object FullName -Unique)) {
+    if ($n++ -gt 400) { Dodaj "  (limit 400 plikow)"; break }
+    $sy = Sygnatura $j.Name
+    if ($sy) { Trafienie $sy[0] "Plik: $($j.FullName) (zmieniony $($j.LastWriteTime))" }
+    if ($j.Extension -eq '.jar') { SprawdzJar $j.FullName }
+    elseif ($j.Extension -eq '.ahk') { Trafienie 'SLABE' "Skrypt AutoHotkey: $($j.FullName) (makra/klikacze)" }
+    if ($j.FullName -match '\\mods\\') { Dodaj "  mod: $($j.Name)  ($($j.LastWriteTime))" }
+}
+# logi gry
+$logi = @("$env:APPDATA\.minecraft\logs\latest.log", "$env:APPDATA\.minecraft\launcher_log.txt")
+foreach ($l in $logi) {
+    if (-not (Test-Path $l)) { continue }
+    $sel = Select-String -LiteralPath $l -Pattern ($sygMocne | ForEach-Object { [regex]::Escape($_) }) -SimpleMatch:$false -ErrorAction SilentlyContinue | Select-Object -First 20
+    foreach ($s in $sel) { Trafienie 'MOCNE' "Log $([IO.Path]::GetFileName($l)): $($s.Line.Trim())" }
+}
+
+# =====================================================================
+#  8. ZACIERANIE SLADOW (kosz, logi zdarzen, historia, Recent)
+# =====================================================================
+Naglowek "8. Zacieranie sladow"
+try {
+    $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 1102; StartTime = $boot.AddDays(-1) } -ErrorAction Stop
+    foreach ($e in $ev) { Trafienie 'MOCNE' "Wyczyszczono dziennik Zabezpieczen: $($e.TimeCreated)" }
+} catch {}
+try {
+    $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 104; StartTime = $boot.AddDays(-1) } -ErrorAction Stop
+    foreach ($e in $ev) { Trafienie 'MOCNE' "Wyczyszczono dziennik zdarzen systemu: $($e.TimeCreated)" }
+} catch {}
+try {
+    # 7036: zmiana stanu uslugi - zatrzymanie DPS/PcaSvc/SysMain od startu
+    $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7036; StartTime = $boot } -ErrorAction Stop
+    foreach ($e in $ev) {
+        $m = $e.Message
+        if ($m -match '(?i)(Diagnostic Policy|Program Compatibility|SysMain|Diagnostyk|Zgodno)' -and $m -match '(?i)(stopped|zatrzym)') {
+            Trafienie 'MOCNE' "Zatrzymanie uslugi od startu: $($e.TimeCreated) - $m"
+        }
+    }
+} catch {}
+$kosz = "$env:SystemDrive\`$Recycle.Bin"
+try {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $kf = Get-Item -LiteralPath (Join-Path $kosz $sid) -Force -ErrorAction Stop
+    Dodaj "Kosz ostatnio zmieniony: $($kf.LastWriteTime)"
+    if ($kf.LastWriteTime -gt (Get-Date).AddMinutes(-60)) { Trafienie 'SLABE' "Kosz zmieniony w ostatniej godzinie ($($kf.LastWriteTime)) - cos usuwano tuz przed SS?" }
+    $sh = New-Object -ComObject Shell.Application
+    foreach ($it in $sh.Namespace(10).Items()) {
+        $sy = Sygnatura $it.Name
+        if ($sy) { Trafienie $sy[0] "W koszu: $($it.Name)" }
+        elseif ($it.Name -match '(?i)\.(jar|exe|ahk|dll)$') { Dodaj "  w koszu: $($it.Name)" }
+    }
+} catch {}
+$recent = "$env:APPDATA\Microsoft\Windows\Recent"
+$rc = @(Get-ChildItem $recent -Filter *.lnk -ErrorAction SilentlyContinue)
+if ($rc.Count -lt 5) { Trafienie 'SLABE' "Folder Recent ma tylko $($rc.Count) wpisow - historia mogla byc wyczyszczona." }
+foreach ($r in $rc) { $sy = Sygnatura $r.Name; if ($sy) { Trafienie $sy[0] "Recent: $($r.Name) ($($r.LastWriteTime))" } }
+# Historia PowerShell (komendy typu fsutil usn deletejournal, Clear-EventLog, sc stop)
+$psh = "$env:APPDATA\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt"
+if (Test-Path $psh) {
+    Select-String -LiteralPath $psh -Pattern 'deletejournal','wevtutil\s+cl','Clear-EventLog','sc(\.exe)?\s+(stop|config)\s+(dps|pcasvc|sysmain|bam)','Stop-Service.*(dps|pcasvc|sysmain)','Remove-Item.*Prefetch','del .*Prefetch' -ErrorAction SilentlyContinue |
+        ForEach-Object { Trafienie 'MOCNE' "Historia PowerShell: $($_.Line.Trim())" }
+}
+
+# =====================================================================
+#  PODSUMOWANIE + ZAPIS
+# =====================================================================
+$mocne = @($trafienia | Where-Object Poziom -eq 'MOCNE')
+$slabe = @($trafienia | Where-Object Poziom -eq 'SLABE')
+$pods = [System.Collections.Generic.List[string]]::new()
+$pods.Add("=" * 70)
+$pods.Add("  PODSUMOWANIE  (kod sesji $kodSesji)")
+$pods.Add("=" * 70)
+$pods.Add("  MOCNE trafienia: $($mocne.Count)    SLABE trafienia: $($slabe.Count)")
+if ($mocne.Count) { $ocena = "  OCENA SKRYPTU: SA MOCNE SLADY - admin sprawdza ponizsze punkty." }
+elseif ($slabe.Count) { $ocena = "  OCENA SKRYPTU: tylko slabe podpowiedzi - admin ocenia kontekst." }
+else { $ocena = "  OCENA SKRYPTU: nic nie znaleziono (to nie gwarancja - admin decyduje)." }
+$pods.Add($ocena)
+$pods.Add("")
+foreach ($t in $mocne) { $pods.Add("  [MOCNE] ($($t.Sekcja.Split('.')[0])) $($t.Opis)") }
+foreach ($t in $slabe) { $pods.Add("  [SLABE] ($($t.Sekcja.Split('.')[0])) $($t.Opis)") }
+$pods.Add("")
+$pods.Add("  Numer w nawiasie = sekcja raportu ponizej. Werdykt wydaje ADMIN, nie skrypt.")
+
 Write-Host ""
-Write-Host "WERDYKT WYDAJE ADMIN po przeczytaniu raportu. Nie zamykaj tego okna, dopoki admin nie pozwoli." -ForegroundColor Yellow
-Write-Host "Kod sesji: $kodSesji" -ForegroundColor Yellow
-Write-Host "Gotowe. Nacisnij Enter, aby zamknac." -ForegroundColor Cyan
-[void](Read-Host)
+foreach ($l in $pods) {
+    $k = 'Gray'; if ($l -like '*MOCNE]*') { $k = 'Red' } elseif ($l -like '*SLABE]*') { $k = 'Yellow' } elseif ($l -like '*OCENA*') { $k = 'Cyan' }
+    Write-Host $l -ForegroundColor $k
+}
+try {
+    (@($pods) + @('') + @($raport)) | Out-File -FilePath $plik -Encoding UTF8
+    Write-Host ""
+    Write-Host "Raport zapisany: $plik" -ForegroundColor Green
+} catch { Write-Host "Nie udalo sie zapisac raportu: $($_.Exception.Message)" -ForegroundColor Red }
+
+Write-Host ""
+Write-Host "Kod sesji: $kodSesji. Nie zamykaj tego okna, dopoki admin nie pozwoli." -ForegroundColor Yellow
+[void](Read-Host "Enter, aby zamknac")
 }
