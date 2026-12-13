@@ -85,8 +85,8 @@
       <li><b>Zostań na serwerze i na kanale SS</b>Nie wychodź z gry, nie restartuj komputera i nie zamykaj Minecrafta, dopóki admin nie powie inaczej.</li>
       <li><b>Otwórz PowerShell jako administrator</b>Naciśnij <kbd>Win</kbd> + <kbd>X</kbd> i wybierz „Terminal (administrator)” albo „Windows PowerShell (administrator)”. Bez admina skrypt sam poprosi o uprawnienia.</li>
       <li><b>Wklej komendę i naciśnij Enter</b>Kliknij „Kopiuj” powyżej, wklej prawym przyciskiem myszy w okno PowerShell i zatwierdź <kbd>Enter</kbd>.</li>
-      <li><b>Podaj adminowi kod sesji</b>Na początku pojawi się żółty <i>KOD SESJI</i>. Napisz go adminowi na kanale SS. Ten sam kod jest w raporcie.</li>
-      <li><b>Poczekaj na werdykt</b>Raport zapisze się na Pulpicie jako <i>BellHub-SS-raport-…txt</i>. Admin go przegląda i decyduje. Nie zamykaj okna bez pozwolenia.</li>
+      <li><b>Poczekaj na wynik</b>Skanowanie trwa chwilę. Na końcu pojawi się ramka: <i>CZYSTO</i> albo <i>WYKRYTO CHEATY</i>.</li>
+      <li><b>Pokaż wynik adminowi</b>Nie zamykaj okna, dopóki admin nie zobaczy wyniku i nie pozwoli.</li>
     </ol>
   </section>
 
@@ -94,19 +94,18 @@
     <div class="card yes">
       <h2>Co sprawdza</h2>
       <ul>
-        <li>Stringi w pamięci Minecrafta (javaw), explorera oraz usług DPS i PcaSvc, tak jak System Informer</li>
-        <li>USN Journal: usunięte i przemianowane pliki .jar/.exe, a także czy dziennik nie był kasowany</li>
-        <li>BAM i Prefetch: co i kiedy było uruchamiane, czy plik dalej istnieje i czy jest podpisany</li>
-        <li>Mody i pliki .jar, także w środku (cheat ze zmienioną nazwą pliku też zostanie wykryty)</li>
-        <li>Agenty Javy i DLL wczytane do gry</li>
-        <li>Zacieranie śladów: wyłączone usługi, wyczyszczone logi, Prefetch, kosz</li>
+        <li>Wszystkie włączone Minecrafty (każdy klient i launcher)</li>
+        <li>Agenty Javy podłączone w trakcie gry i w parametrach uruchomienia</li>
+        <li>Obce biblioteki DLL wstrzyknięte do gry</li>
+        <li>Ukryte DLL w pamięci (manual map)</li>
+        <li>Stringi znanych cheatów w pamięci gry</li>
       </ul>
     </div>
     <div class="card no">
       <h2>Czego nie robi</h2>
       <ul>
         <li>Nie czyta haseł, plików z kontami ani przeglądarki</li>
-        <li>Z pamięci zapisuje tylko nazwy cheatów i ścieżki uruchamianych programów</li>
+        <li>Czyta tylko pamięć procesu gry, niczego w niej nie zmienia</li>
         <li>Nie wysyła niczego do internetu</li>
         <li>Nie usuwa i nie zmienia żadnych plików</li>
         <li>Nie instaluje niczego i nie zostaje w systemie</li>
