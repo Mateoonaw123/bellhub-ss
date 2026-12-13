@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprawdzanie | BellHub.pl</title>
+<meta name="description" content="Oficjalna strona sprawdzania (SS) serwera BellHub.pl. Jedna komenda, jawny skrypt, raport dla admina.">
+<style>
+  :root{
+    --bg:#0d0f1a; --panel:#151a2e; --panel2:#1c2340; --line:#2a3358;
+    --gold:#f5b942; --gold2:#ffd77a; --txt:#e8ebf7; --muted:#9aa3c7;
+    --ok:#3ddc97; --bad:#ff5d6c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:
+    radial-gradient(1200px 500px at 50% -150px,#2b2350 0%,transparent 70%),var(--bg);color:var(--txt);line-height:1.6}
+  a{color:var(--gold2)}
+  .wrap{max-width:920px;margin:0 auto;padding:0 20px}
+  header{padding:22px 0;display:flex;align-items:center;justify-content:space-between}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:.5px;text-decoration:none;color:var(--txt)}
+  .logo svg{width:34px;height:34px}
+  .logo b{color:var(--gold)}
+  nav a{color:var(--muted);text-decoration:none;margin-left:18px;font-size:15px}
+  nav a:hover{color:var(--txt)}
+  .hero{text-align:center;padding:40px 0 30px}
+  .tag{display:inline-block;background:#2a2147;color:var(--gold2);border:1px solid #4a3b7a;padding:4px 12px;border-radius:99px;font-size:13px}
+  h1{font-size:44px;margin:14px 0 8px;line-height:1.15}
+  h1 span{color:var(--gold)}
+  .lead{color:var(--muted);font-size:18px;max-width:640px;margin:0 auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;margin:22px 0}
+  h2{margin:0 0 14px;font-size:22px}
+  .cmd{display:flex;gap:10px;align-items:stretch;margin-top:10px}
+  .cmd code{flex:1;background:#0a0c16;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-family:Consolas,"Cascadia Mono",monospace;font-size:15px;color:var(--gold2);overflow-x:auto;white-space:nowrap}
+  button{background:var(--gold);color:#1a1405;border:0;border-radius:10px;padding:0 20px;font-weight:700;font-size:15px;cursor:pointer;transition:.15s}
+  button:hover{background:var(--gold2)}
+  button.done{background:var(--ok)}
+  .hint{color:var(--muted);font-size:14px;margin-top:10px}
+  ol.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+  ol.steps li{counter-increment:s;position:relative;padding:4px 0 16px 52px}
+  ol.steps li:before{content:counter(s);position:absolute;left:0;top:2px;width:36px;height:36px;border-radius:50%;background:var(--panel2);border:1px solid var(--gold);color:var(--gold);display:grid;place-items:center;font-weight:800}
+  ol.steps b{display:block}
+  kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .yes li::marker{content:"✔  ";color:var(--ok)}
+  .no li::marker{content:"✖  ";color:var(--bad)}
+  ul{padding-left:20px;margin:0}
+  .warn{border-color:#6b3040;background:linear-gradient(180deg,#24162a,#1a1426)}
+  .warn h2{color:#ff9aa4}
+  details{border-top:1px solid var(--line);padding:12px 0}
+  details:first-of-type{border-top:0}
+  summary{cursor:pointer;font-weight:600}
+  details p{color:var(--muted);margin:8px 0 0}
+  footer{text-align:center;color:var(--muted);font-size:14px;padding:30px 0 40px}
+  @media(max-width:700px){h1{font-size:32px}.grid{grid-template-columns:1fr}.cmd{flex-direction:column}button{padding:12px}nav{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="https://bellhub.pl">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6c-2 0-3.5 1.5-3.5 3.5v2C19 13.4 14 21 14 30v12l-5 6v3h46v-3l-5-6V30c0-9-5-16.6-14.5-18.5v-2C35.5 7.5 34 6 32 6z" fill="#f5b942"/><path d="M25 54a7 7 0 0 0 14 0z" fill="#ffd77a"/></svg>
+      Bell<b>Hub</b>
+    </a>
+    <nav><a href="#komenda">Komenda</a><a href="#co-sprawdza">Co sprawdza</a><a href="#faq">FAQ</a><a href="https://bellhub.pl">bellhub.pl</a></nav>
+  </header>
+
+  <section class="hero">
+    <span class="tag">Oficjalne sprawdzanie serwera BellHub.pl</span>
+    <h1>Zostałeś wezwany na <span>sprawdzanie</span>?</h1>
+    <p class="lead">Spokojnie. Skopiuj jedną komendę, wklej ją w PowerShell i podaj adminowi kod sesji. Skrypt jest jawny, niczego nie usuwa i niczego nie wysyła.</p>
+  </section>
+
+  <section class="card" id="komenda">
+    <h2>Komenda do wklejenia</h2>
+    <div class="cmd">
+      <code id="cmd">irm https://raw.githubusercontent.com/Mateoonaw123/bellhub-ss/main/skrypt.ps1 | iex</code>
+      <button id="copy" type="button">Kopiuj</button>
+    </div>
+    <p class="hint">Chcesz najpierw przeczytać kod? <a href="skrypt.ps1" target="_blank" rel="noopener">Otwórz skrypt.ps1</a> albo <a href="skrypt.ps1" download="BellHub-SS-Checker.ps1">pobierz go jako plik</a>.</p>
+  </section>
+
+  <section class="card">
+    <h2>Jak to przebiega</h2>
+    <ol class="steps">
+      <li><b>Zostań na serwerze i na kanale SS</b>Nie wychodź z gry, nie restartuj komputera i nie zamykaj Minecrafta, dopóki admin nie powie inaczej.</li>
+      <li><b>Otwórz PowerShell jako administrator</b>Naciśnij <kbd>Win</kbd> + <kbd>X</kbd> i wybierz „Terminal (administrator)” albo „Windows PowerShell (administrator)”. Bez admina skrypt sam poprosi o uprawnienia.</li>
+      <li><b>Wklej komendę i naciśnij Enter</b>Kliknij „Kopiuj” powyżej, wklej prawym przyciskiem myszy w okno PowerShell i zatwierdź <kbd>Enter</kbd>.</li>
+      <li><b>Podaj adminowi kod sesji</b>Na początku pojawi się żółty <i>KOD SESJI</i>. Napisz go adminowi na kanale SS. Ten sam kod jest w raporcie.</li>
+      <li><b>Poczekaj na werdykt</b>Raport zapisze się na Pulpicie jako <i>BellHub-SS-raport-…txt</i>. Admin go przegląda i decyduje. Nie zamykaj okna bez pozwolenia.</li>
+    </ol>
+  </section>
+
+  <section class="grid" id="co-sprawdza">
+    <div class="card yes">
+      <h2>Co sprawdza</h2>
+      <ul>
+        <li>Uruchomione procesy Javy i ich argumenty (np. <code>-javaagent</code>)</li>
+        <li>Ostatnio uruchamiane i pobierane programy</li>
+        <li>Pliki i foldery Minecrafta, mody, logi i crash-raporty</li>
+        <li>Ślady usuwania plików i czyszczenia historii</li>
+        <li>Podejrzane nazwy są tylko <i>podświetlane</i> dla admina</li>
+      </ul>
+    </div>
+    <div class="card no">
+      <h2>Czego nie robi</h2>
+      <ul>
+        <li>Nie czyta haseł, plików z kontami ani przeglądarki</li>
+        <li>Nie wysyła niczego do internetu</li>
+        <li>Nie usuwa i nie zmienia żadnych plików</li>
+        <li>Nie instaluje niczego i nie zostaje w systemie</li>
+        <li>Nie jest zaciemniony, cały kod możesz przeczytać</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card warn">
+    <h2>Ważne zasady</h2>
+    <ul>
+      <li>Odmowa sprawdzania, wyjście z serwera lub kanału SS w trakcie albo usuwanie plików traktujemy zgodnie z regulaminem serwera.</li>
+      <li>Admin BellHub nigdy nie prosi o hasło, kod z maila, pliki konta ani o instalowanie programów do zdalnego pulpitu.</li>
+      <li>Wklejaj wyłącznie komendę z tej strony. Jeśli ktoś podsyła inny link, zgłoś to na Discordzie.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="faq">
+    <h2>Najczęstsze pytania</h2>
+    <details><summary>PowerShell pisze, że wykonywanie skryptów jest wyłączone</summary><p>Komenda z <code>irm … | iex</code> zwykle działa mimo to. Jeśli nie, pobierz plik i uruchom: <code>powershell -NoProfile -ExecutionPolicy Bypass -File .\BellHub-SS-Checker.ps1</code></p></details>
+    <details><summary>Antywirus albo SmartScreen ostrzega</summary><p>Skrypty uruchamiane z internetu czasem tak są oznaczane. Kod jest jawny pod linkiem powyżej, możesz go przeczytać przed uruchomieniem.</p></details>
+    <details><summary>Część sekcji raportu jest pusta</summary><p>Skrypt nie dostał uprawnień administratora. Zamknij okno, otwórz PowerShell jako administrator i uruchom komendę jeszcze raz.</p></details>
+    <details><summary>Gram na Macu lub Linuksie</summary><p>Skrypt działa tylko na Windows. Powiedz o tym adminowi, sprawdzi Cię w inny sposób.</p></details>
+  </section>
+
+  <footer>© <span id="y"></span> BellHub.pl · <a href="https://bellhub.pl">bellhub.pl</a> · Strona sprawdzania nie jest powiązana z Mojang ani Microsoft.</footer>
+</div>
+<script>
+  document.getElementById('y').textContent = new Date().getFullYear();
+  const btn = document.getElementById('copy');
+  btn.addEventListener('click', async () => {
+    const t = document.getElementById('cmd').textContent.trim();
+    try { await navigator.clipboard.writeText(t); }
+    catch { const r=document.createRange(); r.selectNodeContents(document.getElementById('cmd')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); }
+    btn.textContent = 'Skopiowano!'; btn.classList.add('done');
+    setTimeout(() => { btn.textContent = 'Kopiuj'; btn.classList.remove('done'); }, 2000);
+  });
+</script>
+</body>
+</html>
