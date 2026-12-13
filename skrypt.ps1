@@ -1,6 +1,6 @@
 <#
 =====================================================================
-  BellHub SS Checker  v2.1
+  BellHub SS Checker  v2.2
   Serwer: BellHub.pl   |   https://github.com/Mateoonaw123/bellhub-ss
 ---------------------------------------------------------------------
   CO ROBI:
@@ -32,7 +32,7 @@ $BellHubUrl  = 'https://raw.githubusercontent.com/Mateoonaw123/bellhub-ss/main/s
 $BellHubPlik = $PSCommandPath
 
 & {
-$ErrorActionPreference = 'Continue'
+$ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference    = 'SilentlyContinue'
 
 # =====================================================================
@@ -124,9 +124,27 @@ $raport = [System.Collections.Generic.List[string]]::new()
 $trafienia = [System.Collections.Generic.List[object]]::new()
 $script:sekcja = ''
 
-function Dodaj([string]$t) { $raport.Add($t); Write-Host $t }
+# Konsola pokazuje tylko krecace sie kolko i nazwe kroku. Wszystko inne idzie do pliku.
+$script:znaki = @('|','/','-','\')
+$script:zi = 0
+$script:krok = 'Przygotowanie...'
+$script:zegar = [Diagnostics.Stopwatch]::StartNew()
+function Krecenie([switch]$Wymus) {
+    if (-not $Wymus -and $script:zegar.ElapsedMilliseconds -lt 120) { return }
+    $script:zegar.Restart()
+    $z = $script:znaki[$script:zi % 4]; $script:zi++
+    $sz = 79; try { $sz = [Console]::WindowWidth - 1 } catch {}; if ($sz -lt 20) { $sz = 79 }
+    $t = "  [$z] $($script:krok)"
+    if ($t.Length -gt $sz) { $t = $t.Substring(0, $sz) }
+    Write-Host ("`r" + $t.PadRight($sz)) -NoNewline -ForegroundColor Cyan
+}
+function WyczyscLinie { $sz = 79; try { $sz = [Console]::WindowWidth - 1 } catch {}; if ($sz -lt 20) { $sz = 79 }; Write-Host ("`r" + (' ' * $sz) + "`r") -NoNewline }
+function Dodaj([string]$t) { $raport.Add($t); Krecenie }
 function Naglowek([string]$t) {
     $script:sekcja = $t
+    $nr = ($t -split '\.')[0]
+    if ($nr -match '^\d+$') { $script:krok = "Krok $nr/8: " + (($t -split '\.', 2)[1]).Trim() + '...' } else { $script:krok = 'Przygotowanie...' }
+    Krecenie -Wymus
     Dodaj ""; Dodaj ("=" * 70); Dodaj "  $t"; Dodaj ("=" * 70)
 }
 function Trafienie([string]$poziom, [string]$opis) {
@@ -134,7 +152,7 @@ function Trafienie([string]$poziom, [string]$opis) {
     $trafienia.Add([pscustomobject]@{ Poziom = $poziom; Sekcja = $script:sekcja; Opis = $opis })
     $kolor = 'Yellow'; if ($poziom -eq 'MOCNE') { $kolor = 'Red' }
     $linia = "  [$poziom] $opis"
-    $raport.Add($linia); Write-Host $linia -ForegroundColor $kolor
+    $raport.Add($linia); Krecenie
 }
 function Sygnatura([string]$tekst) {
     # zwraca @('MOCNE'|'SLABE', 'sygnatura') albo $null
@@ -148,12 +166,13 @@ function Sygnatura([string]$tekst) {
 $kodSesji = -join ((48..57) + (65..90) | Get-Random -Count 8 | ForEach-Object { [char]$_ })
 $kodSesji = $kodSesji.Substring(0,4) + '-' + $kodSesji.Substring(4)
 Write-Host ""
-Write-Host "  KOD SESJI: $kodSesji   (podaj go adminowi na kanale SS)  " -ForegroundColor Black -BackgroundColor Yellow
+Write-Host "  BellHub SS Checker - trwa sprawdzanie (2-5 min). Nie zamykaj okna." -ForegroundColor Yellow
 Write-Host ""
+Krecenie -Wymus
 
 $os = Get-CimInstance Win32_OperatingSystem
 $boot = $os.LastBootUpTime
-Naglowek "BellHub SS Checker v2.1 - raport"
+Naglowek "BellHub SS Checker v2.2 - raport"
 Dodaj "Kod sesji      : $kodSesji"
 Dodaj "Data i godzina : $(Get-Date)"
 Dodaj "Komputer       : $env:COMPUTERNAME"
@@ -168,7 +187,7 @@ if (((Get-Date) - $boot).TotalMinutes -lt 15) {
 # =====================================================================
 #  SILNIK: odczyt pamieci + pomocnicze funkcje systemowe (C#)
 # =====================================================================
-if (-not ('BellHubSS2' -as [type])) {
+if (-not ('BellHubSS3' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -176,7 +195,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
-public class BellHubWynik {
+public class BellHubWynik3 {
     public List<string> Trafienia = new List<string>();
     public List<string> Sciezki = new List<string>();
     public List<string> Dps = new List<string>();
@@ -184,7 +203,7 @@ public class BellHubWynik {
     public string Blad;
 }
 
-public static class BellHubSS2 {
+public static class BellHubSS3 {
     [StructLayout(LayoutKind.Sequential)]
     struct MBI {
         public IntPtr BaseAddress; public IntPtr AllocationBase; public uint AllocationProtect;
@@ -205,9 +224,13 @@ public static class BellHubSS2 {
     static readonly Regex ReSciezka = new Regex(@"[a-zA-Z]:\\(?:[^\\/:*?""<>|\r\n]{1,120}\\){0,20}[^\\/:*?""<>|\r\n]{1,120}?\.(?:exe|jar|dll|ahk|bat|cmd|ps1|vbs|py|zip|rar)(?![a-zA-Z0-9])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex ReDps = new Regex(@"!!([^!\\/]{1,200}?\.(?:exe|jar|dll|ahk|bat|cmd))!(\d{4}/\d{2}/\d{2}:\d{2}:\d{2}:\d{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    public static System.Threading.Tasks.Task<BellHubWynik3> SkanujAsync(int pid, string[] hints, bool obrazy, bool sciezki, bool dps, int maxTraf, int maxSciezek, long maxBajtow) {
+        return System.Threading.Tasks.Task.Run(() => Skanuj(pid, hints, obrazy, sciezki, dps, maxTraf, maxSciezek, maxBajtow));
+    }
+
     // hints: male litery. sciezki: czy zbierac sciezki plikow wykonywalnych. dps: czy szukac wpisow !!nazwa.exe!data
-    public static BellHubWynik Skanuj(int pid, string[] hints, bool obrazy, bool sciezki, bool dps, int maxTraf, int maxSciezek, long maxBajtow) {
-        var w = new BellHubWynik();
+    public static BellHubWynik3 Skanuj(int pid, string[] hints, bool obrazy, bool sciezki, bool dps, int maxTraf, int maxSciezek, long maxBajtow) {
+        var w = new BellHubWynik3();
         var widziane = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IntPtr h = OpenProcess(QUERY_INFO | VM_READ, false, pid);
         if (h == IntPtr.Zero) { w.Blad = "OpenProcess blad " + Marshal.GetLastWin32Error() + " (brak administratora albo proces chroniony)"; return w; }
@@ -241,7 +264,7 @@ public static class BellHubSS2 {
 
     static bool Druk(int c) { return c >= 0x20 && c < 0x7F; }
 
-    static void Sprawdz(string s, string[] hints, bool sciezki, bool dps, int maxTraf, int maxSciezek, BellHubWynik w, HashSet<string> widziane) {
+    static void Sprawdz(string s, string[] hints, bool sciezki, bool dps, int maxTraf, int maxSciezek, BellHubWynik3 w, HashSet<string> widziane) {
         string low = s.ToLowerInvariant();
         if (w.Trafienia.Count < maxTraf) {
             foreach (var hint in hints) {
@@ -267,7 +290,7 @@ public static class BellHubSS2 {
         }
     }
 
-    static void Wyciagnij(byte[] b, int n, string[] hints, bool sciezki, bool dps, int maxTraf, int maxSciezek, BellHubWynik w, HashSet<string> widziane) {
+    static void Wyciagnij(byte[] b, int n, string[] hints, bool sciezki, bool dps, int maxTraf, int maxSciezek, BellHubWynik3 w, HashSet<string> widziane) {
         const int MIN = 5;
         var sb = new StringBuilder();
         for (int i = 0; i < n; i++) {
@@ -492,9 +515,11 @@ $dpsNazwy = @{}
 foreach ($c in $cele) {
     Dodaj ""
     Dodaj "--- $($c.Nazwa)  PID $($c.Id) ---"
-    Write-Host "  Skanuje pamiec (moze potrwac 1-3 min)..." -ForegroundColor DarkGray
+    $script:krok = "Krok 3/8: Pamiec $($c.Nazwa)..."
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $w = [BellHubSS2]::Skanuj($c.Id, $hintsArr, $false, [bool]$c.Sciezki, [bool]$c.Dps, 150, 3000, 6GB)
+    $zad = [BellHubSS3]::SkanujAsync($c.Id, $hintsArr, $false, [bool]$c.Sciezki, [bool]$c.Dps, 150, 3000, 6GB)
+    while (-not $zad.IsCompleted) { Krecenie; Start-Sleep -Milliseconds 100 }
+    $w = $zad.Result
     $sw.Stop()
     if ($w.Blad) { Trafienie 'SLABE' "Nie udalo sie odczytac pamieci $($c.Nazwa): $($w.Blad)"; continue }
     Dodaj "  Przeczytano $([math]::Round($w.Przeczytane/1MB)) MB w $([int]$sw.Elapsed.TotalSeconds) s"
@@ -563,7 +588,7 @@ foreach ($bk in $bamKlucze) {
             if ($v -isnot [byte[]] -or $v.Length -lt 8) { continue }
             $kiedy = [DateTime]::FromFileTime([BitConverter]::ToInt64($v, 0))
             if ($kiedy -lt $boot.AddMinutes(-1)) { continue }
-            $p = [BellHubSS2]::NaDysk($pr.Name)
+            $p = [BellHubSS3]::NaDysk($pr.Name)
             $bamIle++
             Dodaj "  $kiedy  $p"
             OcenSciezke $p "BAM ($kiedy)" $true
@@ -597,6 +622,7 @@ try {
     $reRozsz = [regex]'(?i)\.(jar|exe|dll|ahk|bat|cmd|ps1|vbs|pf|zip|rar|7z)("|,)'
     $reAkcja = [regex]'(?i)delete|rename|usuni|nazw'
     fsutil usn readjournal $dyskSys csv 2>$null | ForEach-Object {
+        Krecenie
         if (-not $naglowekCsv) { if ($_ -match '^"?Usn"?,') { $naglowekCsv = $_ }; return }
         if ($reRozsz.IsMatch($_) -and $reAkcja.IsMatch($_)) { $wiersze.Add($_); if ($wiersze.Count -gt 20000) { $wiersze.RemoveAt(0) } }
     }
@@ -750,6 +776,10 @@ foreach ($t in $slabe) { $pods.Add("  [SLABE] ($($t.Sekcja.Split('.')[0])) $($t.
 $pods.Add("")
 $pods.Add("  Numer w nawiasie = sekcja raportu ponizej. Werdykt wydaje ADMIN, nie skrypt.")
 
+WyczyscLinie
+Write-Host "  Gotowe." -ForegroundColor Green
+Write-Host ""
+Write-Host "  KOD SESJI: $kodSesji   (podaj go adminowi na kanale SS)  " -ForegroundColor Black -BackgroundColor Yellow
 Write-Host ""
 foreach ($l in $pods) {
     $k = 'Gray'; if ($l -like '*MOCNE]*') { $k = 'Red' } elseif ($l -like '*SLABE]*') { $k = 'Yellow' } elseif ($l -like '*OCENA*') { $k = 'Cyan' }
