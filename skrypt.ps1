@@ -1,14 +1,19 @@
 <#
 =====================================================================
-  BellHub SS Checker  (wersja 1.1 - wersja "jedna komenda")
+  BellHub SS Checker  (wersja 1.2 - skan stringow w pamieci)
   Autor / serwer: Dark_Bobas / BellHub
 ---------------------------------------------------------------------
   CO ROBI TEN SKRYPT:
   Tylko ODCZYTUJE informacje, ktore i tak sa w systemie, i zapisuje
   je do czytelnego raportu .txt. Admin czyta raport i ocenia sam.
 
+  Sekcja 13 przeszukuje (tylko odczyt) pamiec procesow javaw/java,
+  explorer oraz uslug DPS i PcaSvc - tak jak admin robi to recznie
+  w System Informer (Memory -> Strings). Do raportu trafiaja tylko
+  stringi zawierajace nazwy cheatow z listy $memHints.
+
   CZEGO NIE ROBI:
-  - nie czyta pamieci innych procesow
+  - nie zapisuje niczego do pamieci innych procesow (tylko odczyt)
   - nie wstrzykuje sie nigdzie, nie hookuje, nie modyfikuje plikow
   - nie usuwa ani nie zmienia niczego
   - sam skrypt nie wysyla niczego do internetu (raport zostaje na Pulpicie)
@@ -388,6 +393,159 @@ try {
     Dodaj "Nie udalo sie odczytac USN Journal: $($_.Exception.Message)"
     Dodaj "(uruchom jako administrator; czasem dziennik jest wylaczony)"
 }
+
+# ---- 13. Stringi w pamieci procesow (jak System Informer -> Memory -> Strings) ----
+# Tylko ODCZYT pamieci (PROCESS_QUERY_INFORMATION + PROCESS_VM_READ). Niczego nie zapisuje
+# do procesow. Do raportu trafiaja WYLACZNIE stringi zawierajace nazwy z listy $memHints,
+# a nie cala pamiec (zeby nie zbierac prywatnych danych gracza).
+Naglowek "13. Stringi w pamieci (javaw, explorer, DPS, PcaSvc) - jak w System Informer"
+
+# Nazwy szukane w pamieci. Dopisuj wlasne (male litery). Unikaj krotkich/ogolnych slow.
+$memHints = @(
+    'doomsday','vape.gg','vapeclient','vape v4','vape lite','liquidbounce','net.ccbluex',
+    'wurst','meteorclient','meteordevelopment','novoline','aristois','impactclient',
+    'sigmaclient','augustus','prestige client','thunderhack','nursultan',
+    'rusherhack','futureclient','konas','baritone','freecam',
+    'killaura','aimassist','aimbot','triggerbot','autoclicker','auto clicker','autoclick',
+    'reach hack','velocity hack','xray','x-ray','esp mod','cheat','injector',
+    'dllinject','manualmap','manual map'
+)
+
+if (-not ('BellHubMem' -as [type])) {
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class BellHubMem {
+    [StructLayout(LayoutKind.Sequential)]
+    struct MBI {
+        public IntPtr BaseAddress; public IntPtr AllocationBase; public uint AllocationProtect;
+        public IntPtr RegionSize; public uint State; public uint Protect; public uint Type;
+    }
+    [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint a, bool i, int pid);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr VirtualQueryEx(IntPtr h, IntPtr a, out MBI m, IntPtr len);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool ReadProcessMemory(IntPtr h, IntPtr a, byte[] b, IntPtr size, out IntPtr read);
+
+    const uint QUERY_INFO = 0x0400, VM_READ = 0x0010;
+    const uint MEM_COMMIT = 0x1000, MEM_IMAGE = 0x1000000;
+    const uint PAGE_NOACCESS = 0x01, PAGE_GUARD = 0x100;
+    const int CHUNK = 16 * 1024 * 1024;
+
+    // Zwraca unikalne stringi (ASCII i UTF-16, min. dlugosc minLen) zawierajace ktores z hints.
+    public static List<string> Scan(int pid, string[] hints, int minLen, int maxResults, long maxBytes, bool includeImage, out string error) {
+        error = null;
+        var found = new List<string>();
+        var seen = new HashSet<string>();
+        IntPtr h = OpenProcess(QUERY_INFO | VM_READ, false, pid);
+        if (h == IntPtr.Zero) { error = "OpenProcess blad " + Marshal.GetLastWin32Error() + " (uruchom jako administrator)"; return found; }
+        try {
+            long addr = 0, total = 0;
+            byte[] buf = new byte[CHUNK];
+            MBI m;
+            int mbiSize = Marshal.SizeOf(typeof(MBI));
+            while (total < maxBytes && found.Count < maxResults &&
+                   VirtualQueryEx(h, new IntPtr(addr), out m, new IntPtr(mbiSize)) != IntPtr.Zero) {
+                long baseA = m.BaseAddress.ToInt64(), size = m.RegionSize.ToInt64();
+                if (size <= 0) break;
+                bool ok = m.State == MEM_COMMIT && (m.Protect & PAGE_NOACCESS) == 0 && (m.Protect & PAGE_GUARD) == 0
+                          && (includeImage || m.Type != MEM_IMAGE);
+                if (ok) {
+                    for (long off = 0; off < size && total < maxBytes && found.Count < maxResults; off += CHUNK) {
+                        int want = (int)Math.Min(CHUNK, size - off);
+                        IntPtr read;
+                        if (!ReadProcessMemory(h, new IntPtr(baseA + off), buf, new IntPtr(want), out read)) continue;
+                        int n = read.ToInt32();
+                        total += n;
+                        Extract(buf, n, hints, minLen, maxResults, found, seen);
+                    }
+                }
+                addr = baseA + size;
+            }
+        } finally { CloseHandle(h); }
+        return found;
+    }
+
+    static bool Printable(int c) { return c >= 0x20 && c < 0x7F; }
+
+    static void Check(StringBuilder sb, string[] hints, int maxResults, List<string> found, HashSet<string> seen) {
+        if (found.Count >= maxResults) return;
+        string s = sb.ToString();
+        string low = s.ToLowerInvariant();
+        foreach (var hint in hints) {
+            if (low.IndexOf(hint, StringComparison.Ordinal) >= 0) {
+                if (s.Length > 200) s = s.Substring(0, 200) + "...";
+                if (seen.Add(s)) found.Add("[" + hint + "] " + s);
+                return;
+            }
+        }
+    }
+
+    static void Extract(byte[] b, int n, string[] hints, int minLen, int maxResults, List<string> found, HashSet<string> seen) {
+        var sb = new StringBuilder();
+        // ASCII
+        for (int i = 0; i < n; i++) {
+            if (Printable(b[i])) { sb.Append((char)b[i]); }
+            else { if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen); sb.Clear(); }
+        }
+        if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen);
+        // UTF-16 LE (oba wyrownania)
+        for (int start = 0; start < 2; start++) {
+            sb.Clear();
+            for (int i = start; i + 1 < n; i += 2) {
+                if (b[i + 1] == 0 && Printable(b[i])) { sb.Append((char)b[i]); }
+                else { if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen); sb.Clear(); }
+            }
+            if (sb.Length >= minLen) Check(sb, hints, maxResults, found, seen);
+        }
+    }
+}
+'@
+}
+
+try { [System.Diagnostics.Process]::EnterDebugMode() } catch {}
+
+# Lista procesow do przeszukania: java/javaw + explorer + svchost z uslugami DPS i PcaSvc
+$celeMem = @()
+Get-Process -Name javaw, java -ErrorAction SilentlyContinue | ForEach-Object {
+    $celeMem += [pscustomobject]@{ Nazwa = "$($_.ProcessName).exe"; PID = $_.Id; Obrazy = $false }
+}
+Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object {
+    $celeMem += [pscustomobject]@{ Nazwa = 'explorer.exe'; PID = $_.Id; Obrazy = $false }
+}
+foreach ($usl in 'DPS', 'PcaSvc') {
+    try {
+        $s = Get-CimInstance Win32_Service -Filter "Name='$usl'" -ErrorAction Stop
+        if ($s -and $s.ProcessId -gt 0) {
+            $celeMem += [pscustomobject]@{ Nazwa = "svchost.exe ($usl)"; PID = [int]$s.ProcessId; Obrazy = $false }
+        } else { Dodaj "Usluga $usl nie dziala (sama w sobie moze byc poszlaka - ktos ja wylaczyl?)" }
+    } catch { Dodaj "Nie udalo sie odczytac uslugi ${usl}: $($_.Exception.Message)" }
+}
+
+if (-not $celeMem) { Dodaj "Brak procesow do przeszukania (Minecraft nie jest uruchomiony?)" }
+$hintsArr = [string[]]($memHints | ForEach-Object { $_.ToLowerInvariant() })
+foreach ($c in $celeMem) {
+    Dodaj ""
+    Dodaj "--- $($c.Nazwa)  PID $($c.PID) ---"
+    Write-Host "  Skanuje pamiec $($c.Nazwa) (moze potrwac do kilku minut)..." -ForegroundColor DarkGray
+    $err = $null
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    # min. 5 znakow, max 300 wynikow na proces, max 4 GB czytania na proces
+    $wyn = [BellHubMem]::Scan($c.PID, $hintsArr, 5, 300, 4GB, [bool]$c.Obrazy, [ref]$err)
+    $sw.Stop()
+    if ($err) { Dodaj "  $err"; continue }
+    if ($wyn.Count -eq 0) { Dodaj "  Brak trafien ($([int]$sw.Elapsed.TotalSeconds) s)" }
+    else {
+        Dodaj "  Trafien: $($wyn.Count) ($([int]$sw.Elapsed.TotalSeconds) s)   <<< SPRAWDZ"
+        foreach ($w in $wyn) { Dodaj "  $w" }
+    }
+}
+Dodaj ""
+Dodaj "Uwaga: trafienie to podpowiedz, nie dowod. Np. 'xray' moze byc paczka tekstur, a nazwa"
+Dodaj "klienta moze byc w historii przegladarki/Discorda. Admin ocenia kontekst."
+
 
 # ---- Zapis raportu ----
 Naglowek "KONIEC RAPORTU"
