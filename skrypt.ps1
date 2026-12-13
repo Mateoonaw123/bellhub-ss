@@ -1,6 +1,6 @@
 <#
 =====================================================================
-  BellHub SS Checker  v2.0
+  BellHub SS Checker  v2.1
   Serwer: BellHub.pl   |   https://github.com/Mateoonaw123/bellhub-ss
 ---------------------------------------------------------------------
   CO ROBI:
@@ -99,7 +99,7 @@ $sygSlabe = @(
     'noslowdown','fastplace','nofall','scaffold walk','tower module','blink module',
     'baritone','freecam','xray','x-ray','esp module','chestesp','tracers','jnativehook',
     'inject dll','manual map','manualmap','selfdestruct','self destruct','self-destruct',
-    'cheat','hacked client','ghost client','ghostclient'
+    'hacked client','ghost client','ghostclient'
 )
 # Moduly - jesli w pamieci javaw jest ich >= 3 roznych, to traktujemy jako MOCNE
 $sygModuly = @('killaura','aimassist','triggerbot','autoclicker','antiknockback','noslowdown','fastplace','nofall','scaffold walk','hitbox expand','reach hack','velocity hack','chestesp','tracers','freecam')
@@ -108,7 +108,7 @@ $sygModuly = @('killaura','aimassist','triggerbot','autoclicker','antiknockback'
 $sygJar = @(
     'net/ccbluex/liquidbounce','net/wurstclient','meteordevelopment/meteorclient',
     'net/futureclient','org/rusherhack','thunderhack','nursultan','me/zero/aristois','aristois',
-    'impactclient','sigmaclient','novoline','vape','doomsday','raven','slinky','killaura','aimassist',
+    'impactclient','sigmaclient','novoline','net/vape','vapeclient','doomsdayclient','ravenb','keystrokesmod/module','slinky/','killaura','aimassist',
     'autoclicker','triggerbot'
 )
 
@@ -153,7 +153,7 @@ Write-Host ""
 
 $os = Get-CimInstance Win32_OperatingSystem
 $boot = $os.LastBootUpTime
-Naglowek "BellHub SS Checker v2.0 - raport"
+Naglowek "BellHub SS Checker v2.1 - raport"
 Dodaj "Kod sesji      : $kodSesji"
 Dodaj "Data i godzina : $(Get-Date)"
 Dodaj "Komputer       : $env:COMPUTERNAME"
@@ -329,17 +329,43 @@ function JestSystemowa([string]$p) {
             ($env:ProgramW6432 -and $l.StartsWith(($env:ProgramW6432).ToLowerInvariant())) -or
             (${env:ProgramFiles(x86)} -and $l.StartsWith((${env:ProgramFiles(x86)}).ToLowerInvariant())))
 }
+$script:usuniete = [System.Collections.Generic.List[string]]::new()
+# Natywne biblioteki gry i modow (LWJGL, JNA, voicechat, imgui...) - niepodpisane z natury
+function JestNatywkaGry([string]$p, [string]$cmd) {
+    $l = $p.ToLowerInvariant()
+    if ($l -match '\\\.minecraft\\bin\\|\\natives\\|\\imgui-java-natives\\|\\lib[a-z0-9]+4j-[0-9a-f]+\\|\\jna[0-9-]*\\?|\\jna\d+\.dll$|\\lwjgl[^\\]*\\') { return $true }
+    if ($cmd -and $cmd -match '-Djava\.library\.path=("[^"]+"|\S+)') {
+        $lib = $Matches[1].Trim('"').ToLowerInvariant()
+        if ($lib -and $l.StartsWith($lib)) { return $true }
+    }
+    return $false
+}
+# Odrzuca typowe falszywe trafienia z pamieci
+function SzumPamieci([string]$s, [string]$hint, [bool]$gra, [bool]$mocna) {
+    $l = $s.ToLowerInvariant()
+    # odwrocone domeny z list blokowania (AV/SmartScreen), np. "tk.liquidbounce", "ml.cheatengine"
+    if ($l -match '^-?[0-9]?(com|net|org|info|biz|pro|xyz|site|games|tk|ml|ga|cf|gq|co|io|me|uk|au|ru|de|pl|fr|br|us|online|club|top|app|dev|gg|cc|ws|to|su|ua|in|eu|nl|cz|es|it)\.[a-z0-9._-]+$') { return $true }
+    if ($l -match 'resourcepack|_pack\b|voicechat|antixray|anti-xray|easyanticheat|freecam_mode|cloth_config') { return $true }
+    if ($gra -and -not $mocna) {
+        # w grze: czat, tlumaczenia i alerty anticheata serwera (zawieraja spacje lub nawiasy)
+        if ($s.Contains(' ') -or $s.Contains('(') -or $s.Contains(')') -or $s.Contains('%')) { return $true }
+    }
+    return $false
+}
 # Ocena sciezki programu: usuniety po uruchomieniu / niepodpisany spoza systemu / sygnatura
-function OcenSciezke([string]$p, [string]$skad) {
+function OcenSciezke([string]$p, [string]$skad, [bool]$glosnoBrak = $false) {
     $sy = Sygnatura $p
     if ($sy) { Trafienie $sy[0] "$skad : $p   (sygnatura: $($sy[1]))"; return }
     if (-not (Test-Path -LiteralPath $p)) {
         if ($p -match '\.(exe|jar|dll|ahk|bat|cmd|ps1|vbs)$' -and -not (JestSystemowa $p)) {
-            Trafienie 'SLABE' "$skad : $p   (plik juz NIE ISTNIEJE - usuniety po uruchomieniu?)"
+            # nazwy DLL systemowych (np. kernel32.dll w folderze gry) to tylko proby wyszukania biblioteki
+            if ($p -match '\.dll$' -and (Test-Path -LiteralPath (Join-Path "$env:windir\System32" (Split-Path $p -Leaf)))) { return }
+            if ($glosnoBrak) { Trafienie 'SLABE' "$skad : $p   (plik juz NIE ISTNIEJE - uruchomiony dzis i usuniety?)" }
+            else { $script:usuniete.Add("$p   <- $skad") }
         }
         return
     }
-    if ($p -match '\.(exe|dll)$' -and -not (JestSystemowa $p)) {
+    if ($p -match '\.(exe|dll)$' -and -not (JestSystemowa $p) -and -not (JestNatywkaGry $p '')) {
         $pd = Podpis $p
         if ($pd -eq 'NIEPODPISANY') { Dodaj "  [info] $skad : $p   (niepodpisany)" }
     }
@@ -359,7 +385,7 @@ function SprawdzJar([string]$p) {
             }
             foreach ($k in $znalezione.Keys) {
                 $poziom = 'SLABE'
-                if ($k -match '/' -or $k -in @('thunderhack','nursultan','aristois','impactclient','sigmaclient','novoline','doomsday','vape')) { $poziom = 'MOCNE' }
+                if ($k -match '/' -or $k -in @('thunderhack','nursultan','aristois','impactclient','sigmaclient','novoline','doomsdayclient','vapeclient','ravenb')) { $poziom = 'MOCNE' }
                 Trafienie $poziom "Plik .jar zawiera '$k' : $p  (np. $($znalezione[$k]))"
             }
             $agent = $zip.Entries | Where-Object { $_.FullName -eq 'META-INF/MANIFEST.MF' } | Select-Object -First 1
@@ -367,7 +393,12 @@ function SprawdzJar([string]$p) {
                 $sr = New-Object IO.StreamReader($agent.Open())
                 $txt = $sr.ReadToEnd(); $sr.Close()
                 if ($txt -match '(?im)^(Premain-Class|Agent-Class|Launcher-Agent-Class)\s*:\s*(.+)$') {
-                    Trafienie 'SLABE' "Plik .jar jest JAVA AGENTEM ($($Matches[1]): $($Matches[2].Trim())) : $p"
+                    $kl = $Matches[2].Trim()
+                    if ($kl -match '^(org\.spongepowered\.|net\.fabricmc\.|me\.decce\.|net\.minecraftforge\.|cpw\.mods\.|net\.neoforged\.)' -or $p -match '\\libraries\\') {
+                        Dodaj "  [info] Java agent (znany/biblioteka): $kl : $p"
+                    } else {
+                        Trafienie 'SLABE' "Plik .jar jest JAVA AGENTEM ($($Matches[1]): $kl) : $p"
+                    }
                 }
             }
         } finally { $zip.Dispose() }
@@ -401,6 +432,7 @@ foreach ($j in $javy) {
             if (JestSystemowa $p) { continue }
             $javaDir = Split-Path (Split-Path $j.ExecutablePath -Parent) -Parent
             if ($javaDir -and $l.StartsWith($javaDir.ToLowerInvariant())) { continue }
+            if (JestNatywkaGry $p $j.CommandLine) { Dodaj "  [info] DLL biblioteki gry: $p"; continue }
             if ($l -match '\\(temp|tmp)\\' ) { $poz = 'SLABE' } else { $poz = $null }
             $pd = Podpis $p
             $sy = Sygnatura $p
@@ -456,6 +488,7 @@ if ($uslugiPid['DPS'])    { $cele += [pscustomobject]@{ Nazwa = 'svchost.exe (DP
 if ($uslugiPid['PcaSvc']) { $cele += [pscustomobject]@{ Nazwa = 'svchost.exe (PcaSvc)'; Id = $uslugiPid['PcaSvc']; Sciezki = $true; Dps = $false; Gra = $false } }
 
 $sciezkiZPamieci = @{}
+$dpsNazwy = @{}
 foreach ($c in $cele) {
     Dodaj ""
     Dodaj "--- $($c.Nazwa)  PID $($c.Id) ---"
@@ -467,22 +500,26 @@ foreach ($c in $cele) {
     Dodaj "  Przeczytano $([math]::Round($w.Przeczytane/1MB)) MB w $([int]$sw.Elapsed.TotalSeconds) s"
 
     $moduly = @{}
+    $odrzucone = 0
     foreach ($t in $w.Trafienia) {
         $h, $s = $t -split "`t", 2
         $poz = 'SLABE'; if ($sygMocne -contains $h) { $poz = 'MOCNE' }
+        if (SzumPamieci $s $h ([bool]$c.Gra) ($poz -eq 'MOCNE')) { $odrzucone++; continue }
         if ($c.Gra -and $sygModuly -contains $h) { $moduly[$h] = $true }
         # w explorer/uslugach sama nazwa w sciezce pliku tez jest wazna
         Trafienie $poz "[$($c.Nazwa)] '$h' : $s"
     }
+    if ($odrzucone) { Dodaj "  (pominieto $odrzucone trafien uznanych za szum: czat, alerty anticheata serwera, listy domen, paczki tekstur)" }
     if ($c.Gra -and $moduly.Count -ge 3) {
         Trafienie 'MOCNE' "[$($c.Nazwa)] W pamieci gry jest $($moduly.Count) roznych nazw modulow cheatow: $($moduly.Keys -join ', ')"
     }
     if ($c.Dps -and $w.Dps.Count) {
-        Dodaj "  Programy uruchomione od startu systemu (wpisy DPS !!nazwa!czas):"
+        Dodaj "  Programy uruchomione od startu systemu (wpisy DPS). Data obok to data KOMPILACJI pliku, nie czas uruchomienia:"
         foreach ($d in $w.Dps) {
             $n, $t = $d -split "`t", 2
+            $dpsNazwy[$n.ToLowerInvariant()] = $true
             $sy = Sygnatura $n
-            if ($sy) { Trafienie $sy[0] "DPS: $n uruchomiony $t (sygnatura $($sy[1]))" }
+            if ($sy) { Trafienie $sy[0] "DPS: uruchomiono $n od startu systemu (data kompilacji $t, sygnatura $($sy[1]))" }
             else { Dodaj "    $t  $n" }
         }
     }
@@ -494,9 +531,20 @@ if ($sciezkiZPamieci.Count) {
     $i = 0
     foreach ($p in $sciezkiZPamieci.Keys) {
         if ($i++ -gt 1500) { Dodaj "  (limit 1500 sciezek)"; break }
-        if ($p -match '\.(zip|rar)$') { $sy = Sygnatura $p; if ($sy) { Trafienie $sy[0] "Archiwum w pamieci $($sciezkiZPamieci[$p]): $p" }; continue }
-        OcenSciezke $p "pamiec $($sciezkiZPamieci[$p])"
+        if ($p -match '\.(zip|rar)$') {
+            $sy = Sygnatura $p
+            if ($sy -and -not (SzumPamieci $p $sy[1] $false ($sy[0] -eq 'MOCNE'))) { Trafienie $sy[0] "Archiwum w pamieci $($sciezkiZPamieci[$p]): $p" }
+            continue
+        }
+        # plik usuniety, a jego nazwa jest w DPS (uruchomiony od startu systemu) -> glosno
+        $glosno = $dpsNazwy.ContainsKey((Split-Path $p -Leaf).ToLowerInvariant())
+        OcenSciezke $p "pamiec $($sciezkiZPamieci[$p])" $glosno
     }
+}
+if ($script:usuniete.Count) {
+    Dodaj ""
+    Dodaj "Pliki widziane w pamieci, ktorych juz nie ma na dysku ($($script:usuniete.Count)) - do recznego przejrzenia:"
+    foreach ($u in $script:usuniete) { Dodaj "  [info] $u" }
 }
 
 # =====================================================================
@@ -518,7 +566,7 @@ foreach ($bk in $bamKlucze) {
             $p = [BellHubSS2]::NaDysk($pr.Name)
             $bamIle++
             Dodaj "  $kiedy  $p"
-            OcenSciezke $p "BAM ($kiedy)"
+            OcenSciezke $p "BAM ($kiedy)" $true
         }
     }
 }
