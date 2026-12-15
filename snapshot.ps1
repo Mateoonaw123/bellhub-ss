@@ -420,6 +420,44 @@ HOEHv3xZ
 i2nkhYbY
 pkohge
 
+// ---- Doomsday: zaciemnione pakiety z porownania przed/po injecie (15.12) ----
+// NIESPRAWDZONE: pojawily sie dopiero po injecie Doomsday na Fabric. Moga sie zmieniac
+// miedzy wersjami cheata, a czesc moze byc przypadkowymi danymi (base64). Potwierdz
+// porownaniem bez cheata i drugim injectem w nowej grze, potem usun to, co nie wraca.
+zhD1muU9lY3qnpxsyn0Qm5iiDSHydC6q8/3bI5ze353flLHFvrhCeTS
+ygW3S6EY7TO1X6U5Ppg/fJj84F
+wW8nOIiQzA1h/ui9ZqaMGg359wrg
+dt4YkMm4bZ/kjSIpMEoWhGsvEgdsjluLUs9
+jzsvDL7BpeeW5hI7ZOEWYjnqT63P/JUs8IUrSSqP0
+eYIP5lxWEbl5Y/OF
+k5eNVqqf3NN8dq5E3Cd69bOZaUTevo4Y/LOqjhDIvll64GsuOsSVW
+k7HvlLeTN56tDBiOeXPqY/IbvS
+k0wrqOjlpKg0x/bH1cvci4I
+ds5CBYYBUxZnu47lHvBgE5M/1hdMTzq72PtxZ1
+k/LGpnli2Rsc9JtEhFU7hQ7JOgcqrxDfpvK7
+vjbVKjyLYnshK4ko7X/6IOqtSqO9AJ2HtMBfzFqZGMLOSHV7
+ptBS77YBeUXa7woZLpem/MDeCK5nFXyTUH
+eGe3gjIJ4Y/wLlmhP4QDCrx7hO95
+q77/slsutb
+vFevx83rgDaj5xd4hOwXKitO/ZRleTObTn6m
+jj1/D1jiXDviWcTz46VI7BcZFTeicwLyDBQEawO5Yrk94DMZiwwoH
+jlJaXlq4ATWOa1Jkzdxsslurdcug2mABG/OlrVAgQ8Kq4oLxgq7DKeNLorzQ
+eDAlKhw6Su32nYVU8C5KlFl/vNVqUtTKyM
+jkpVAZvKroxBo29hm/WYqkL1AcAupWe2
+vJnPKzdi/c39QQlrq8ECzMa9rDqQf
+eK/XyLqYeGjbn0GfOx0b60JzkfnoE0AiHolfg5MOSOnB
+eVwzQoDvhg0G7wZUrFG/mUHWBfwLF1LW9UxCSMMyXP
+v5JvKAgqBYDfk5arB4Ek1Bvcd8acI2IybzB0fkUrILIbO9d/Y0GZt
+jbH/KotJOwZEERZ6ujguqROIZsghnXmrxWKH0MtnRW
+jbHpzOS/Ni9iIDMHkY
+v6P5bkzGUz/YIsqUPrnYvj5rpHPlXBECaV
+eO0hRP1/MJl1V40PuCEH1YPwYuaef3
+jfqFoKhAJN35G6wo/uEatmywgkE
+v8a86wbnsv/9oR
+eOJc0UR1ydhJawK0K/w1J4jq1dKIoEoH7f
+vKS/0KUTA
+e1LqpI0b3ucE7RT7tkbu6IQJ004bnqdEq/4AxN8b1ipt3Jwb2L
+
 // ---- Dodane z analizy innego skanera (krabmc) - NIESPRAWDZONE, przetestuj na czystym kliencie ----
 
 [Ventura]

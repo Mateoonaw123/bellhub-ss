@@ -147,7 +147,7 @@ public static class BHMem
     }
 
     // Kod wykonywalny w pamieci prywatnej bez pliku na dysku (manual map z usunietym naglowkiem).
-    // Wynik: "D|..." = wykryto, "S|..." = podejrzane
+    // Wynik: "D|..." = wykryto, "S|..." = podejrzane, "P|..." = poszlaka (maly region RWX, np. hook)
     public static string[] FindUnbackedCode(int pid, out string error)
     {
         List<string> res = new List<string>();
@@ -172,6 +172,8 @@ public static class BHMem
                         res.Add("D|" + info + " (kod tylko do wykonania)");
                     else if ((pr == 0x40 || pr == 0x80) && size >= 128 * 1024 && size < 16L * 1024 * 1024)
                         res.Add("S|" + info + " (kod do zapisu i wykonania)");
+                    else if ((pr == 0x40 || pr == 0x80) && size < 128 * 1024)
+                        res.Add("P|" + info + " (maly kod RWX bez pliku - typowy slad hooka)");
                 }
                 long next = baseA + size;
                 if (next <= addr) break;
@@ -386,6 +388,44 @@ HOEHv3xZ
 i2nkhYbY
 pkohge
 
+// ---- Doomsday: zaciemnione pakiety z porownania przed/po injecie (15.12) ----
+// NIESPRAWDZONE: pojawily sie dopiero po injecie Doomsday na Fabric. Moga sie zmieniac
+// miedzy wersjami cheata, a czesc moze byc przypadkowymi danymi (base64). Potwierdz
+// porownaniem bez cheata i drugim injectem w nowej grze, potem usun to, co nie wraca.
+zhD1muU9lY3qnpxsyn0Qm5iiDSHydC6q8/3bI5ze353flLHFvrhCeTS
+ygW3S6EY7TO1X6U5Ppg/fJj84F
+wW8nOIiQzA1h/ui9ZqaMGg359wrg
+dt4YkMm4bZ/kjSIpMEoWhGsvEgdsjluLUs9
+jzsvDL7BpeeW5hI7ZOEWYjnqT63P/JUs8IUrSSqP0
+eYIP5lxWEbl5Y/OF
+k5eNVqqf3NN8dq5E3Cd69bOZaUTevo4Y/LOqjhDIvll64GsuOsSVW
+k7HvlLeTN56tDBiOeXPqY/IbvS
+k0wrqOjlpKg0x/bH1cvci4I
+ds5CBYYBUxZnu47lHvBgE5M/1hdMTzq72PtxZ1
+k/LGpnli2Rsc9JtEhFU7hQ7JOgcqrxDfpvK7
+vjbVKjyLYnshK4ko7X/6IOqtSqO9AJ2HtMBfzFqZGMLOSHV7
+ptBS77YBeUXa7woZLpem/MDeCK5nFXyTUH
+eGe3gjIJ4Y/wLlmhP4QDCrx7hO95
+q77/slsutb
+vFevx83rgDaj5xd4hOwXKitO/ZRleTObTn6m
+jj1/D1jiXDviWcTz46VI7BcZFTeicwLyDBQEawO5Yrk94DMZiwwoH
+jlJaXlq4ATWOa1Jkzdxsslurdcug2mABG/OlrVAgQ8Kq4oLxgq7DKeNLorzQ
+eDAlKhw6Su32nYVU8C5KlFl/vNVqUtTKyM
+jkpVAZvKroxBo29hm/WYqkL1AcAupWe2
+vJnPKzdi/c39QQlrq8ECzMa9rDqQf
+eK/XyLqYeGjbn0GfOx0b60JzkfnoE0AiHolfg5MOSOnB
+eVwzQoDvhg0G7wZUrFG/mUHWBfwLF1LW9UxCSMMyXP
+v5JvKAgqBYDfk5arB4Ek1Bvcd8acI2IybzB0fkUrILIbO9d/Y0GZt
+jbH/KotJOwZEERZ6ujguqROIZsghnXmrxWKH0MtnRW
+jbHpzOS/Ni9iIDMHkY
+v6P5bkzGUz/YIsqUPrnYvj5rpHPlXBECaV
+eO0hRP1/MJl1V40PuCEH1YPwYuaef3
+jfqFoKhAJN35G6wo/uEatmywgkE
+v8a86wbnsv/9oR
+eOJc0UR1ydhJawK0K/w1J4jq1dKIoEoH7f
+vKS/0KUTA
+e1LqpI0b3ucE7RT7tkbu6IQJ004bnqdEq/4AxN8b1ipt3Jwb2L
+
 // ---- Dodane z analizy innego skanera (krabmc) - NIESPRAWDZONE, przetestuj na czystym kliencie ----
 
 [Ventura]
@@ -590,6 +630,7 @@ foreach ($p in $procs) {
     $ver  = Get-Arg $cmd 'version'
     $level = 0                       # 0 = czysto, 1 = podejrzane, 2 = wykryto
     $reasons = New-Object System.Collections.Generic.List[string]
+    $hints = New-Object System.Collections.Generic.List[string]   # poszlaki - nie wplywaja na werdykt
     $cheats  = New-Object System.Collections.Generic.List[string]
 
     Log ''
@@ -689,6 +730,7 @@ foreach ($p in $procs) {
         $code = [BHMem]::FindUnbackedCode($procId, [ref]$e3)
         $dCode = @($code | Where-Object { $_.StartsWith('D|') })
         $sCode = @($code | Where-Object { $_.StartsWith('S|') })
+        $pCode = @($code | Where-Object { $_.StartsWith('P|') })
         foreach ($x in $dCode) {
             $level = 2
             $reasons.Add('Ukryty kod w pamieci bez pliku: ' + $x.Substring(2))
@@ -696,6 +738,13 @@ foreach ($p in $procs) {
         }
         foreach ($x in $sCode) {
             Log ("  [info] Kod RWX w pamieci (robi to tez zwykla Java) - pomijam w werdykcie: " + $x.Substring(2)) 'DarkGray'
+        }
+        # Poszlaka: male prywatne regiony RWX bez pliku (tak wyglada hook cheata, ale robi to tez
+        # Java/LWJGL i nakladki typu Discord) - pokazujemy, NIE wplywa na werdykt
+        if ($pCode.Count -gt 0) {
+            $hints.Add('Male regiony kodu RWX bez pliku: ' + $pCode.Count + ' szt. (typowy slad hooka, ale robi to tez Java)')
+            Log ("  [poszlaka] Male regiony kodu RWX bez pliku (" + $pCode.Count + ") - nie wplywa na werdykt:") 'Yellow'
+            foreach ($x in ($pCode | Select-Object -First 10)) { Log ("        " + $x.Substring(2)) 'Yellow' }
         }
         if ($code.Length -eq 0) { Log '  Ukryty kod w pamieci: brak.' 'Green' }
 
@@ -760,7 +809,7 @@ foreach ($p in $procs) {
     Log ''
     if ($level -eq 2) { Log '  >>> WYNIK: WYKRYTO CHEATY <<<' 'Red' }
     else { Log '  >>> WYNIK: CZYSTO <<<' 'Green' }
-    $results += [pscustomobject]@{ Client = $client; Nick = $nick; Pid = $procId; Level = $level; Reasons = $reasons; Cheats = $cheats }
+    $results += [pscustomobject]@{ Client = $client; Nick = $nick; Pid = $procId; Level = $level; Reasons = $reasons; Hints = $hints; Cheats = $cheats }
 }
 
 # ---------------- PODSUMOWANIE ----------------
@@ -776,6 +825,7 @@ foreach ($r in $results) {
     if ($r.Level -eq 2) { $txt = 'WYKRYTO INJECT'; $col = 'Red' }
     Log ("  " + $r.Client + " (nick: " + $r.Nick + ", PID " + $r.Pid + "): " + $txt) $col
     foreach ($why in $r.Reasons) { Log ("      - " + $why) $col }
+    foreach ($h in $r.Hints) { Log ("      ? poszlaka: " + $h) 'Yellow' }
 }
 Log ''
 if ($results.Count -eq 0) {
@@ -814,6 +864,9 @@ foreach ($r in ($results | Select-Object -First 20)) {
         $rs = ''
         foreach ($why in $r.Reasons) { $rs += "`n- " + $why }
         $val += (Cut $rs 900) + "`n" + $BT
+    }
+    if ($r.Hints.Count -gt 0) {
+        $val += "`n" + $E_Y + ' Poszlaki (nie dowod): ' + ($r.Hints -join '; ')
     }
     $fields += @{ name = (Cut ($r.Client + '  |  ' + $r.Nick + '  |  PID ' + $r.Pid) 250); value = (Cut $val 1000); inline = $false }
 }
@@ -863,6 +916,12 @@ if ($results.Count -eq 0) {
     }
 } else {
     Show-Box @(($CHK + '  CZYSTO'), '', 'Nie znaleziono cheatow.', 'Pokaz ten ekran administracji.') 'Green'
+}
+$anyHint = $false
+foreach ($r in $results) { if ($r.Hints.Count -gt 0) { $anyHint = $true } }
+if ($anyHint) {
+    Write-Host '    Poszlaki (nie dowod, nie wplywaja na wynik):' -ForegroundColor Yellow
+    foreach ($r in $results) { foreach ($h in $r.Hints) { Write-Host ('      ? ' + $h) -ForegroundColor Yellow } }
 }
 Write-Host ''
 Write-Host '    (Skaner nie wykrywa wszystkiego - decyzje podejmuje administracja.)' -ForegroundColor DarkGray
