@@ -464,6 +464,22 @@ nursultan
 [Nerith]
 nerith
 
+// ---- RWD (Feather/Fabric): cheat udaje moda "healthindicators" - porownanie przed/po 15.12 ----
+// Pelne nazwy klas modulow cheata (sam "healthindicators" to tez nazwa zwyklego moda, wiec go nie dodajemy)
+[RWD]
+healthindicators/features/AimAssistModule
+thindicators/features/AutoSoupModule
+thindicators/features/AutoWebModule
+thindicators/features/CommandMacroModule
+healthindicators/injection/ClientBootstrap
+thindicators/gui/AiAssistantPanel
+thindicators/gui/StudioCanvasRenderer
+healthindicators/ui/CompactTargetHud
+healthindicators/utils/AiChatHistoryStore
+assets/auravisuals
+subtitles/auravisuals
+key/categories/auravisuals
+
 // Haki / mixiny spotykane w wielu cheatach (moga, ale rzadko, trafic falszywie)
 [Hooki cheatow]
 GUI_BEFORE_PRE_BLUR0v
@@ -473,6 +489,8 @@ uv_quad_color
 // Slabe poszlaki - NIE banuj tylko na tej podstawie
 [Poszlaki]
 dev/jnic/
+// natywne biblioteki imgui (RWD je laduje, ale uzywaja ich tez zwykle mody)
+imgui-java-natives
 '@
 
 function Read-Signatures([string]$Path) {
