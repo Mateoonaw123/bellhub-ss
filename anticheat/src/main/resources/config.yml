@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 6
+config-version: 7
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -50,6 +50,18 @@ checks:
     # KillAura / Hitboxy / uderzanie bez patrzenia na przeciwnika (gracze i moby)
     enabled: true
     expand: 0.25
+    # Sprawdzac reach/hitbox takze przy biciu mobow
+    check-mobs: true
+    # Moby z nietypowym hitboxem - nigdy nie sprawdzane (smok jest pomijany zawsze).
+    # Moby z innych pluginow (MythicMobs, ModelEngine, bossy z nazwa) tez sa pomijane automatycznie.
+    ignored-mobs:
+      - ENDER_DRAGON
+      - WITHER
+      - GIANT
+      - GHAST
+      - SLIME
+      - MAGMA_CUBE
+      - PHANTOM
     cancel-hits: true
     decay: 1
     alert-from-vl: 3

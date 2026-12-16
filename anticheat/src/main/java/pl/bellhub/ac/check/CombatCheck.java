@@ -3,6 +3,8 @@ package pl.bellhub.ac.check;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.ComplexEntityPart;
 import org.bukkit.entity.ComplexLivingEntity;
 import org.bukkit.entity.Entity;
@@ -46,7 +48,7 @@ public final class CombatCheck implements Listener {
 
         checkMultiAura(attacker, d, victim, tick);
 
-        if (victim instanceof ComplexLivingEntity || victim instanceof ComplexEntityPart) return; // smok
+        if (!(victim instanceof Player) && skipMob(victim)) return;
         if (attacker.isInsideVehicle() || victim.isInsideVehicle()) return;
         LivingEntity target = victim;
 
@@ -131,6 +133,23 @@ public final class CombatCheck implements Listener {
         d.lastAttackTick = tick;
         d.lastAttackEntity = victim.getEntityId();
         d.lastAttackYaw = yaw;
+    }
+
+    /**
+     * Moby z nietypowym hitboxem pomijamy, zeby nie bylo falszywek:
+     * smok, moby z listy w configu, moby z innych pluginow (MythicMobs, ModelEngine itp. -
+     * maja wlasne dane albo nazwe), niewidzialne, z pasazerami i powiekszone/pomniejszone.
+     */
+    private boolean skipMob(LivingEntity mob) {
+        var cs = plugin.settings().check(CheckType.HITBOX);
+        if (!cs.b("check-mobs", true)) return true;
+        if (mob instanceof ComplexLivingEntity || mob instanceof ComplexEntityPart) return true;
+        if (cs.section != null && cs.section.getStringList("ignored-mobs").stream()
+                .anyMatch(n -> n.equalsIgnoreCase(mob.getType().name()))) return true;
+        if (mob.isInvisible() || mob.customName() != null || !mob.getPassengers().isEmpty()) return true;
+        if (!mob.getPersistentDataContainer().getKeys().isEmpty() || !mob.getScoreboardTags().isEmpty()) return true;
+        AttributeInstance scale = mob.getAttribute(Attribute.SCALE);
+        return scale != null && Math.abs(scale.getValue() - 1.0) > 1.0E-3;
     }
 
     /** Pozycje celu, ktore atakujacy mogl widziec przy swoim pingu. */
