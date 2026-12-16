@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 9
+config-version: 11
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -175,6 +175,102 @@ checks:
     enabled: true
     expand: 0.3
     cancel: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  fastbreak:
+    # Niszczenie blokow szybciej niz pozwala narzedzie i efekty (FastBreak, PacketBreak)
+    enabled: true
+    # Blok musi byc kopany co najmniej 70% normalnego czasu
+    min-ratio: 0.7
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  nuker:
+    # Niszczenie blokow, na ktore gracz nie patrzy, albo za daleko (Nuker, AutoMine)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  ghosthand:
+    # Otwieranie skrzynek przez sciane (GhostHand)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  cheststealer:
+    # Wyciaganie ze skrzynki szybciej, niz czlowiek zdazy ja zobaczyc
+    enabled: true
+    min-reaction-ms: 80
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  autototem:
+    # Nowy totem w drugiej rece szybciej niz czlowiek zdazy (AutoTotem)
+    enabled: true
+    min-reaction-ms: 150
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  inventorymove:
+    # Klikanie w ekwipunku w trakcie biegania (InventoryMove)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  step:
+    # Wchodzenie na wysoki blok bez skoku (Step)
+    enabled: true
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  waterwalk:
+    # Chodzenie po wodzie lub lawie (WaterWalk / Jesus)
+    enabled: true
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  noswing:
+    # Bicie bez machania reka (NoSwing)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  criticals:
+    # Ciosy krytyczne bez prawdziwego skoku (Criticals)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  waterspeed:
+    # Plywanie szybciej niz pozwala gra (WaterSpeed). Nie liczy Depth Strider i Dolphin's Grace.
+    enabled: true
+    max-speed: 7.0
+    setback: true
     decay: 1
     alert-from-vl: 1
     punishments:

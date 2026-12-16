@@ -13,7 +13,18 @@ public enum CheckType {
     NOSLOW("noslow", "NoSlow"),
     TIMER("timer", "Timer"),
     FASTPLACE("fastplace", "FastPlace"),
-    SCAFFOLD("scaffold", "Scaffold");
+    SCAFFOLD("scaffold", "Scaffold"),
+    FASTBREAK("fastbreak", "FastBreak"),
+    NUKER("nuker", "Nuker"),
+    GHOSTHAND("ghosthand", "GhostHand"),
+    CHESTSTEALER("cheststealer", "ChestStealer"),
+    AUTOTOTEM("autototem", "AutoTotem"),
+    INVMOVE("inventorymove", "InventoryMove"),
+    STEP("step", "Step"),
+    WATERWALK("waterwalk", "WaterWalk / Jesus"),
+    NOSWING("noswing", "NoSwing"),
+    CRITICALS("criticals", "Criticals"),
+    WATERSPEED("waterspeed", "WaterSpeed");
 
     private final String key;
     private final String display;

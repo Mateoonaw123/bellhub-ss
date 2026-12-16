@@ -9,6 +9,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import pl.bellhub.ac.check.BlockCheck;
 import pl.bellhub.ac.check.ClickCheck;
+import pl.bellhub.ac.check.InventoryCheck;
+import pl.bellhub.ac.check.WorldCheck;
 import pl.bellhub.ac.check.CombatCheck;
 import pl.bellhub.ac.check.ElytraCheck;
 import pl.bellhub.ac.check.NoSlowCheck;
@@ -33,6 +35,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private ClickCheck clicks;
     private ElytraCheck elytra;
     private NoSlowCheck noSlow;
+    private InventoryCheck inventory;
     private int decayTaskId = -1;
     /** Historia pozycji mobow blisko graczy (do reach/hitbox na mobach). */
     private final Map<Integer, ArrayDeque<PlayerData.Snapshot>> mobHistory = new HashMap<>();
@@ -55,6 +58,9 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(combat, this);
         Bukkit.getPluginManager().registerEvents(clicks, this);
         Bukkit.getPluginManager().registerEvents(new BlockCheck(this), this);
+        Bukkit.getPluginManager().registerEvents(new WorldCheck(this), this);
+        inventory = new InventoryCheck(this);
+        Bukkit.getPluginManager().registerEvents(inventory, this);
         Bukkit.getPluginManager().registerEvents(elytra, this);
 
         AcCommand cmd = new AcCommand(this);
@@ -124,6 +130,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
                 combat.tick(p, d, tick);
                 elytra.tick(p, d, tick, lagging);
                 noSlow.tick(p, d, tick, lagging);
+                inventory.tick(p, d, tick);
             } catch (RuntimeException ex) {
                 getLogger().warning("Blad sprawdzania " + p.getName() + ": " + ex);
             }

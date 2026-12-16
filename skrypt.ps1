@@ -444,6 +444,10 @@ su/catlean
 
 [Grim (cheat)]
 sixfive/
+// 16.12: Grim client 5.0 / 4.4 (tru3club, "recovered client") - NIESPRAWDZONE
+tru3club/
+BundledRecovery
+memory_recovered
 
 [Meteor]
 meteor-client

@@ -58,6 +58,11 @@ public final class ClickCheck implements Listener {
     public void onSwing(PlayerArmSwingEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) return;
         Player p = e.getPlayer();
+        PlayerData sd = plugin.data(p);
+        if (!sd.pendingSwings.isEmpty()) {
+            sd.pendingSwings.remove(0);
+            sd.addBuffer(CheckType.NOSWING, -0.5);
+        }
         if (!plugin.settings().check(CheckType.AUTOCLICKER).enabled) return;
         if (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) return;
 

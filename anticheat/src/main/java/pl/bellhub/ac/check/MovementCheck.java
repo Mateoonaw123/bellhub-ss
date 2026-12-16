@@ -204,6 +204,8 @@ public final class MovementCheck implements Listener {
 
         boolean exempt = isExempt(p, d, tick, lagging);
         boolean ground = onEntity || Collision.onGround(p.getWorld(), box);
+        d.ticksOffGround = ground ? 0 : d.ticksOffGround + 1;
+        checkWaterSpeed(p, d, tick, horizontal, exempt);
 
         // ---------------- AntiKB
         checkVelocity(p, d, tick, dx, dz, box, exempt);
@@ -219,6 +221,21 @@ public final class MovementCheck implements Listener {
         // ---------------- Speed
         checkSpeed(p, d, tick, horizontal, positionChanged);
 
+        // ---------------- Step: wejscie na wysoki blok bez skoku (z ziemi na ziemie)
+        if (ground && d.wasGround && dy > 1.05 && tick >= d.specialUntil && tick >= d.velocityExemptUntil
+                && plugin.settings().check(CheckType.STEP).enabled) {
+            double buf = d.addBuffer(CheckType.STEP, 1);
+            if (buf >= 2) {
+                d.setBuffer(CheckType.STEP, 1);
+                plugin.violations().flag(p, d, CheckType.STEP, String.format("wszedl %.2f kratki w gore bez skoku", dy));
+            }
+            setback(p, d, CheckType.STEP);
+        }
+        d.wasGround = ground;
+
+        // ---------------- WaterWalk / Jesus: chodzenie po wodzie
+        checkWaterWalk(p, d, now, box, ground, horizontal);
+
         // ---------------- Fly + NoFall
         if (ground) {
             if (d.airTicks > 0) onLanding(p, d, tick, now);
@@ -231,6 +248,54 @@ public final class MovementCheck implements Listener {
         }
 
         checkPendingFall(p, d, tick);
+    }
+
+    /** WaterSpeed: plywanie szybciej niz pozwala gra. */
+    private void checkWaterSpeed(Player p, PlayerData d, int tick, double horizontal, boolean exempt) {
+        var cs = plugin.settings().check(CheckType.WATERSPEED);
+        ItemStack boots = p.getInventory().getBoots();
+        boolean allowed = cs.enabled && !exempt && p.isInWater() && tick >= d.velocityExemptUntil
+                && !p.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE)
+                && (boots == null || !boots.containsEnchantment(Enchantment.DEPTH_STRIDER));
+        if (!allowed) {
+            d.waterHorizontal.clear();
+            return;
+        }
+        d.waterHorizontal.addLast(horizontal);
+        while (d.waterHorizontal.size() > WINDOW) d.waterHorizontal.removeFirst();
+        if (d.waterHorizontal.size() < WINDOW) return;
+        double sum = 0;
+        for (double h : d.waterHorizontal) sum += h;
+        AttributeInstance attr = p.getAttribute(Attribute.MOVEMENT_SPEED);
+        double speed = attr == null ? 0.1 : attr.getValue();
+        if (p.isSprinting()) speed /= 1.3;
+        double limit = cs.d("max-speed", 7.0) * Math.max(1.0, speed / 0.1);
+        if (sum > limit) {
+            d.waterHorizontal.clear();
+            plugin.violations().flag(p, d, CheckType.WATERSPEED, String.format("%.1f kratki/s w wodzie (max %.1f)", sum, limit));
+            setback(p, d, CheckType.WATERSPEED);
+        }
+    }
+
+    private void checkWaterWalk(Player p, PlayerData d, Location now, BoundingBox box, boolean ground, double horizontal) {
+        if (!plugin.settings().check(CheckType.WATERWALK).enabled || ground || p.isInWater() || p.isSwimming()
+                || Collision.nearStandableEntity(p)) {
+            d.waterWalkTicks = 0;
+            return;
+        }
+        org.bukkit.block.Block below = now.clone().subtract(0, 0.1, 0).getBlock();
+        org.bukkit.block.Block feet = now.getBlock();
+        boolean onWater = (below.getType() == Material.WATER || below.getType() == Material.LAVA)
+                && feet.getType().isAir() && now.getY() - Math.floor(now.getY()) < 0.15;
+        if (onWater && horizontal > 0.05) {
+            if (++d.waterWalkTicks > 20) {
+                d.waterWalkTicks = 0;
+                plugin.violations().flag(p, d, CheckType.WATERWALK, "chodzi po " + (below.getType() == Material.LAVA ? "lawie" : "wodzie"));
+                setback(p, d, CheckType.WATERWALK);
+            }
+        } else if (!onWater) {
+            d.waterWalkTicks = 0;
+        }
     }
 
     private boolean isExempt(Player p, PlayerData d, int tick, boolean lagging) {

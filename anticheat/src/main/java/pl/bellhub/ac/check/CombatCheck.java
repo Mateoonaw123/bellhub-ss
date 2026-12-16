@@ -48,6 +48,20 @@ public final class CombatCheck implements Listener {
 
         checkMultiAura(attacker, d, victim, tick);
 
+        // ---------------- Criticals: cios krytyczny bez prawdziwego skoku (pakietowe krytyki)
+        var crit = plugin.settings().check(CheckType.CRITICALS);
+        if (crit.enabled && e.isCritical() && d.ticksOffGround < 3 && !attacker.isClimbing()
+                && !attacker.isInWater() && tick >= d.specialUntil && !attacker.isInsideVehicle()) {
+            double buf = d.addBuffer(CheckType.CRITICALS, 1);
+            if (buf >= 3) {
+                d.setBuffer(CheckType.CRITICALS, 1);
+                plugin.violations().flag(attacker, d, CheckType.CRITICALS, "krytyk bez skoku");
+            }
+        } else if (e.isCritical()) {
+            d.addBuffer(CheckType.CRITICALS, -0.5);
+        }
+        if (plugin.settings().check(CheckType.NOSWING).enabled) d.pendingSwings.add(tick + 3 + attacker.getPing() / 100);
+
         if (!(victim instanceof Player) && skipMob(victim)) return;
         if (attacker.isInsideVehicle() || victim.isInsideVehicle()) return;
         LivingEntity target = victim;
@@ -101,6 +115,14 @@ public final class CombatCheck implements Listener {
 
     /** Wywolywane co tick - konczy sprawdzanie odlozonych uderzen. */
     public void tick(Player p, PlayerData d, int tick) {
+        if (!d.pendingSwings.isEmpty() && d.pendingSwings.get(0) <= tick) {
+            d.pendingSwings.remove(0);
+            double buf = d.addBuffer(CheckType.NOSWING, 1);
+            if (buf >= 4) {
+                d.setBuffer(CheckType.NOSWING, 1);
+                plugin.violations().flag(p, d, CheckType.NOSWING, "bije bez machania reka");
+            }
+        }
         if (d.pendingHitboxes.isEmpty()) return;
         Vector dir = p.getLocation().getDirection();
         Iterator<PlayerData.PendingHitbox> it = d.pendingHitboxes.iterator();

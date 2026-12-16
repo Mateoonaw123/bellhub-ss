@@ -91,6 +91,22 @@ public final class PlayerData {
     public long lastPlaceFlag;
     public Vector prevPlaceDir;
 
+    // --- swiat / ekwipunek ---
+    public Location breakBlock;
+    public int breakStartTick;
+    public float breakSpeedStart;
+    public Vector prevBreakDir;
+    public long containerOpened;
+    public int totemPopTick;
+    public long totemPopMs;
+    public int runningTicks;
+    public int waterWalkTicks;
+    public boolean wasGround;
+    public int ticksOffGround;
+    public int waterTicks;
+    public final ArrayDeque<Double> waterHorizontal = new ArrayDeque<>();
+    public final List<Integer> pendingSwings = new ArrayList<>();
+
     // --- walka ---
     public int lastAttackTick = -1;
     public int lastAttackEntity = -1;
