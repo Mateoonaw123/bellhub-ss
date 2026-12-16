@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 20
+config-version: 21
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -60,6 +60,8 @@ checks:
     # KillAura / Hitboxy / uderzanie bez patrzenia na przeciwnika (gracze i moby)
     enabled: true
     expand: 0.25
+    # Zapas przy graczach (mniej = ostrzej na powiekszone hitboxy). Vanilla = 0
+    expand-players: 0.1
     # Cios obok prawdziwego hitboxa (powiekszone hitboxy) sie nie liczy
     cancel-hits: true
     # Sprawdzac reach/hitbox takze przy biciu mobow

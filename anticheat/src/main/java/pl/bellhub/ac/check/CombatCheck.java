@@ -118,12 +118,15 @@ public final class CombatCheck implements Listener {
         // ---------------- Hitbox
         Settings hitbox = new Settings(plugin, CheckType.HITBOX);
         if (hitbox.enabled() && best > 1.0) {
-            double expand = hitbox.d("expand", 0.25);
-            List<BoundingBox> expanded = new ArrayList<>(boxes.size());
-            for (BoundingBox b : boxes) expanded.add(b.clone().expand(expand));
+            boolean isPlayer = target instanceof Player;
+            // przy graczach: tylko pozycje z chwili, ktora atakujacy widzial (ping), i maly zapas
+            double expand = isPlayer ? hitbox.d("expand-players", 0.1) : hitbox.d("expand", 0.25);
+            List<BoundingBox> base = isPlayer ? playerHitboxBoxes(attacker, (Player) target) : boxes;
+            List<BoundingBox> expanded = new ArrayList<>(base.size());
+            for (BoundingBox b : base) expanded.add(b.clone().expand(expand));
             boolean look = looksAt(eye, eyeLoc.getDirection(), expanded);
-            debug(attacker, String.format("<gray>cios: dystans <white>%.2f</white>, celownik na celu: %s", best,
-                    look ? "<green>tak" : "<red>NIE (sprawdzam jeszcze 2 ticki)"));
+            debug(attacker, String.format("<gray>cios: dystans <white>%.2f</white>, pozycji celu %d, zapas %.2f, celownik na celu: %s",
+                    best, base.size(), expand, look ? "<green>tak" : "<red>NIE (sprawdzam jeszcze 2 ticki)"));
             if (!look && hitbox.b("cancel-hits", true)
                     && d.curLookDir != null && !looksAt(eye, d.curLookDir, expanded)
                     && (d.prevLookDir == null || !looksAt(eye, d.prevLookDir, expanded))) {
@@ -232,6 +235,30 @@ public final class CombatCheck implements Listener {
         if (!(target instanceof Player) && history == null) {
             // brak historii (mob dopiero sie pojawil) - dajemy zapas na jego ruch
             list.add(target.getBoundingBox().expand(0.6, 0.3, 0.6));
+        }
+        return list;
+    }
+
+    /**
+     * Do hitboxa gracza bierzemy tylko pozycje z okna wokol chwili, ktora atakujacy widzial
+     * na ekranie (teraz - ping - ok. 100 ms interpolacji klienta). Szerokie okno z reacha
+     * robilo z biegajacego gracza "szeroka sciane" i powiekszony hitbox przechodzil.
+     */
+    private List<BoundingBox> playerHitboxBoxes(Player attacker, Player target) {
+        List<BoundingBox> list = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        long seen = now - attacker.getPing() - 100;
+        long from = seen - 150, to = seen + 150;
+        BoundingBox closest = null;
+        long closestDiff = Long.MAX_VALUE;
+        for (PlayerData.Snapshot s : plugin.data(target).history) {
+            if (s.timeMs() >= from && s.timeMs() <= to) list.add(s.box());
+            long diff = Math.abs(s.timeMs() - seen);
+            if (diff < closestDiff) { closestDiff = diff; closest = s.box(); }
+        }
+        if (list.isEmpty()) {
+            if (closest != null) list.add(closest);
+            list.add(target.getBoundingBox());
         }
         return list;
     }
