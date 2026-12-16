@@ -78,6 +78,10 @@ public final class PlayerData {
     public final ArrayDeque<double[]> glide = new ArrayDeque<>();
     public long lastBoostFlag;
 
+    // --- noslow ---
+    public final ArrayDeque<Location> noSlowPath = new ArrayDeque<>();
+    public String noSlowMode;
+
     // --- walka ---
     public int lastAttackTick = -1;
     public int lastAttackEntity = -1;

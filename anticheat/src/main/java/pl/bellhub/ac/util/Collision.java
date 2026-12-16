@@ -52,11 +52,11 @@ public final class Collision {
     }
 
     /** Czy gracz stoi na czyms (bloku lub "stawialnym" bycie). */
-    public static boolean onGround(Player player, BoundingBox playerBox) {
+    public static boolean onGround(World world, BoundingBox playerBox) {
         BoundingBox feet = new BoundingBox(
                 playerBox.getMinX() + 0.001, playerBox.getMinY() - 0.07, playerBox.getMinZ() + 0.001,
                 playerBox.getMaxX() - 0.001, playerBox.getMinY() + 0.001, playerBox.getMaxZ() - 0.001);
-        return collides(player.getWorld(), feet) || nearStandableEntity(player);
+        return collides(world, feet);
     }
 
     public static boolean nearStandableEntity(Player player) {

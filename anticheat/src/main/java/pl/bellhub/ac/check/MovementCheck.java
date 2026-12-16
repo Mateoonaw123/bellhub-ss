@@ -152,9 +152,9 @@ public final class MovementCheck implements Listener {
         // stany, ktore zmieniaja normalna fizyke
         if (p.isInsideVehicle()) d.vehicleUntil = tick + 40;
         if (p.isGliding() || p.isRiptiding()) d.glideUntil = tick + 60;
-        if (p.isClimbing() || p.isInWater() || p.isInLava() || p.isInPowderedSnow() || p.isSwimming()
-                || Collision.nearSpecial(p.getWorld(), box.clone().expand(0.4, 0.6, 0.4))
-                || Collision.nearStandableEntity(p)) {
+        boolean onEntity = Collision.nearStandableEntity(p);
+        if (onEntity || p.isClimbing() || p.isInWater() || p.isInLava() || p.isInPowderedSnow() || p.isSwimming()
+                || Collision.nearSpecial(p.getWorld(), box.clone().expand(0.4, 0.6, 0.4))) {
             d.specialUntil = tick + 15;
         }
         if (Collision.onIce(p.getWorld(), box)) d.iceUntil = tick + 50;
@@ -163,7 +163,7 @@ public final class MovementCheck implements Listener {
         if (Collision.collides(p.getWorld(), head)) d.ceilingUntil = tick + 30;
 
         boolean exempt = isExempt(p, d, tick, lagging);
-        boolean ground = Collision.onGround(p, box);
+        boolean ground = onEntity || Collision.onGround(p.getWorld(), box);
 
         // ---------------- AntiKB
         checkVelocity(p, d, tick, dx, dz, box, exempt);
@@ -259,10 +259,11 @@ public final class MovementCheck implements Listener {
         while (d.airYs.size() > WINDOW + 1) d.airYs.removeFirst();
 
         double jumpVelocity = jumpVelocity(p);
+        double[] lim = Physics.limits(jumpVelocity, VANILLA_GRAVITY, WINDOW);
         String reason = null;
 
         // 1) za wysoki skok
-        double maxHeight = Physics.maxJumpHeight(jumpVelocity, VANILLA_GRAVITY) + 0.2;
+        double maxHeight = lim[0] + 0.2;
         if (now.getY() - d.airStartY > maxHeight) {
             reason = String.format("wysokosc %.2f > %.2f", now.getY() - d.airStartY, maxHeight);
         }
@@ -270,7 +271,7 @@ public final class MovementCheck implements Listener {
         // 2) za dlugie wznoszenie sie
         if (dy > 1.0E-4) d.risingTicks++;
         else if (dy < -1.0E-4) d.risingTicks = 0;
-        int maxRise = Physics.riseTicks(jumpVelocity, VANILLA_GRAVITY) + 3;
+        int maxRise = (int) lim[1] + 3;
         if (reason == null && d.risingTicks > maxRise) {
             reason = "wznoszenie " + d.risingTicks + " tickow";
         }
@@ -278,7 +279,7 @@ public final class MovementCheck implements Listener {
         // 3) za wolne spadanie / wiszenie w powietrzu (glide, hover)
         if (reason == null && d.airYs.size() == WINDOW + 1 && d.airTicks >= WINDOW + 2) {
             double gain = d.airYs.peekLast() - d.airYs.peekFirst();
-            double legit = Physics.maxWindowGain(jumpVelocity, VANILLA_GRAVITY, WINDOW) + 3.0;
+            double legit = lim[2] + 3.0;
             if (gain > legit) reason = String.format("szybowanie %.2f > %.2f", gain, legit);
         }
 

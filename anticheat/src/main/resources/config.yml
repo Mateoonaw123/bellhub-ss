@@ -4,6 +4,9 @@
 # ==========================================================
 
 # Prefiks wiadomosci (format MiniMessage)
+# Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
+config-version: 4
+
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
 # Co ile sekund punkty naruszen (VL) spadaja o "decay" z danego checku
@@ -117,6 +120,19 @@ checks:
     enabled: true
     max-fireworks-per-second: 6
     max-speed: 45
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  noslow:
+    # Normalne chodzenie w pajeczynie albo podczas jedzenia refow/koxow, picia, luku, tarczy.
+    # Legalnie w pajeczynie idzie sie ok. 0.7 kratki/s, a jedzac ok. 1 kratke/s.
+    # Za szybkiego gracza od razu cofa (setback), punkt dostaje dopiero gdy sie powtarza.
+    enabled: true
+    max-speed-cobweb: 2.0
+    max-speed-using-item: 2.5
+    setback: true
     decay: 1
     alert-from-vl: 1
     punishments:

@@ -6,6 +6,15 @@ public final class Physics {
 
     public static final double DRAG = 0.98;
 
+    private record Key(double v, double g, int w) {}
+    private static final java.util.Map<Key, double[]> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Wyniki dla danej sily skoku liczone raz i zapamietywane: {wysokosc, ticki wznoszenia, okno}. */
+    public static double[] limits(double jumpVelocity, double gravity, int window) {
+        return CACHE.computeIfAbsent(new Key(jumpVelocity, gravity, window), k -> new double[]{
+                maxJumpHeight(k.v(), k.g()), riseTicks(k.v(), k.g()), maxWindowGain(k.v(), k.g(), k.w())});
+    }
+
     /** Kolejne pozycje Y (wzgledem ziemi) po n tickach od wybicia. ys[0] = 0. */
     public static double[] simulateJump(double jumpVelocity, double gravity, int ticks) {
         double[] ys = new double[ticks + 1];

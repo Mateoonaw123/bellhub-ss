@@ -10,6 +10,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import pl.bellhub.ac.check.ClickCheck;
 import pl.bellhub.ac.check.CombatCheck;
 import pl.bellhub.ac.check.ElytraCheck;
+import pl.bellhub.ac.check.NoSlowCheck;
 import pl.bellhub.ac.check.MovementCheck;
 
 import java.util.Collection;
@@ -26,17 +27,20 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private CombatCheck combat;
     private ClickCheck clicks;
     private ElytraCheck elytra;
+    private NoSlowCheck noSlow;
     private int decayTaskId = -1;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        updateConfigIfOld();
         settings = new Settings(getConfig());
         violations = new ViolationManager(this);
         movement = new MovementCheck(this);
         combat = new CombatCheck(this);
         clicks = new ClickCheck(this);
         elytra = new ElytraCheck(this);
+        noSlow = new NoSlowCheck(this);
 
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(movement, this);
@@ -56,6 +60,20 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::tick, 1L, 1L);
         scheduleDecay();
         getLogger().info("BellHubAC wlaczony.");
+    }
+
+    /** Stary config z poprzedniej wersji jest odkladany jako config-stary.yml i zastepowany nowym. */
+    private void updateConfigIfOld() {
+        int current = getConfig().getDefaults() == null ? 0 : getConfig().getDefaults().getInt("config-version", 0);
+        if (getConfig().getInt("config-version", 0) >= current) return;
+        java.io.File file = new java.io.File(getDataFolder(), "config.yml");
+        java.io.File old = new java.io.File(getDataFolder(), "config-stary.yml");
+        old.delete();
+        if (file.renameTo(old)) {
+            saveDefaultConfig();
+            reloadConfig();
+            getLogger().info("Wgrano nowy config.yml (stary zapisany jako config-stary.yml).");
+        }
     }
 
     @Override
@@ -87,6 +105,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
                 movement.tick(p, d, tick, lagging);
                 combat.tick(p, d, tick);
                 elytra.tick(p, d, tick, lagging);
+                noSlow.tick(p, d, tick, lagging);
             } catch (RuntimeException ex) {
                 getLogger().warning("Blad sprawdzania " + p.getName() + ": " + ex);
             }

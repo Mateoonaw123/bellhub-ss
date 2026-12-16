@@ -4,7 +4,7 @@ Plugin do serwera **Purpur / Paper 1.21.4** (Java 21).
 
 ## Jak wrzucić na serwer
 1. Wyłącz serwer.
-2. Wrzuć plik `BellHubAC-1.0.2.jar` do folderu `plugins/`.
+2. Wrzuć plik `BellHubAC-1.0.3.jar` do folderu `plugins/`.
 3. Włącz serwer. Plugin sam stworzy `plugins/BellHubAC/config.yml`.
 4. Sprawdź w konsoli: `plugins` – BellHubAC powinien być na zielono.
 
@@ -24,7 +24,7 @@ Plugin do serwera **Purpur / Paper 1.21.4** (Java 21).
 ## Co wykrywa
 Reach, KillAura (hitbox + kilka celów naraz), AutoClicker (CPS i zbyt równe klikanie),
 Speed, Fly (wysoki skok, wznoszenie, szybowanie, wiszenie), NoFall, AntiKB (velocity),
-Elytra „komar” (za szybkie fajerwerki i za szybki lot).
+Elytra „komar” (za szybkie fajerwerki i za szybki lot), NoSlow (pajęczyny, jedzenie refów/koxów – cofa gracza).
 
 Każde wykrycie daje punkty (VL). Alert widzą admini, wszystko trafia do
 `plugins/BellHubAC/violations.log`, a po przekroczeniu progu wykonuje się komenda z configu
@@ -35,4 +35,4 @@ Każde wykrycie daje punkty (VL). Alert widzą admini, wszystko trafia do
 cd anticheat
 gradle build
 ```
-Gotowy plik: `build/libs/BellHubAC-1.0.2.jar`.
+Gotowy plik: `build/libs/BellHubAC-1.0.3.jar`.
