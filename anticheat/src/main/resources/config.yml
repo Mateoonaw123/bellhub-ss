@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 13
+config-version: 14
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -230,6 +230,14 @@ checks:
     # Plywanie szybciej niz pozwala gra (WaterSpeed). Nie liczy Depth Strider i Dolphin's Grace.
     enabled: true
     max-speed: 7.0
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  strafe:
+    # Strafe: ostre skrecanie w powietrzu (gra pozwala skrecic ped tylko troche na tick)
+    enabled: true
+    min-angle: 20
     setback: true
     decay: 1
     alert-from-vl: 1

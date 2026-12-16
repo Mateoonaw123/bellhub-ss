@@ -168,6 +168,13 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private final java.util.Set<UUID> debug = new java.util.HashSet<>();
     public java.util.Set<UUID> debugPlayers() { return debug; }
 
+    public void debug(Player p, String msg) {
+        if (debug.contains(p.getUniqueId())) {
+            p.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
+                    .deserialize("<dark_gray>[AC debug]</dark_gray> " + msg));
+        }
+    }
+
     public Settings settings() { return settings; }
     public ViolationManager violations() { return violations; }
     public ClickCheck clicks() { return clicks; }

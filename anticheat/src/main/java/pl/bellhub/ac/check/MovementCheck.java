@@ -211,6 +211,8 @@ public final class MovementCheck implements Listener {
         checkVelocity(p, d, tick, dx, dz, box, exempt);
 
         if (exempt) {
+            d.lastDx = 0;
+            d.lastDz = 0;
             d.horizontal.clear();
             d.resetAir(now.getY());
             d.pendingFall = 0;
@@ -220,6 +222,7 @@ public final class MovementCheck implements Listener {
 
         // ---------------- Speed
         checkSpeed(p, d, tick, horizontal, positionChanged);
+        checkStrafe(p, d, tick, dx, dz, box);
 
         // ---------------- Step: wejscie na wysoki blok bez skoku (z ziemi na ziemie)
         if (ground && d.wasGround && dy > 1.05 && tick >= d.specialUntil && tick >= d.velocityExemptUntil
@@ -248,6 +251,42 @@ public final class MovementCheck implements Listener {
         }
 
         checkPendingFall(p, d, tick);
+    }
+
+    /**
+     * Strafe: w powietrzu gra pozwala tylko lekko skrecac (ok. 0.026 kratki/tick przyspieszenia).
+     * Cheat obraca caly ped w miejscu - kierunek ruchu skacze o duzy kat z ticka na tick.
+     */
+    private void checkStrafe(Player p, PlayerData d, int tick, double dx, double dz, BoundingBox box) {
+        double pdx = d.lastDx, pdz = d.lastDz;
+        boolean moved = dx != 0 || dz != 0;
+        if (moved) {
+            d.lastDx = dx;
+            d.lastDz = dz;
+        }
+        var cs = plugin.settings().check(CheckType.STRAFE);
+        if (!cs.enabled || !moved || d.ticksOffGround < 3 || tick < d.velocityExemptUntil || tick < d.specialUntil) return;
+        double v = Math.hypot(dx, dz), pv = Math.hypot(pdx, pdz);
+        if (v < 0.15 || pv < 0.15) return;
+        // przy scianie ped sie legalnie odbija/slizga
+        if (Collision.collides(p.getWorld(), box.clone().expand(0.15, -0.05, 0.15))) return;
+        double cos = (dx * pdx + dz * pdz) / (v * pv);
+        double angle = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, cos))));
+        AttributeInstance attr = p.getAttribute(Attribute.MOVEMENT_SPEED);
+        double factor = Math.max(1.0, (attr == null ? 0.1 : attr.getValue()) / 0.13);
+        // legalny maksymalny skret pedu w powietrzu w jednym ticku (z duzym zapasem)
+        double maxAngle = Math.max(cs.d("min-angle", 20), Math.toDegrees(Math.asin(Math.min(1, 0.06 * factor / Math.min(v, pv)))) * 2);
+        if (angle > maxAngle) {
+            double buf = d.addBuffer(CheckType.STRAFE, 1);
+            plugin.debug(p, String.format("<gray>strafe: skret pedu w powietrzu <red>%.0f°</red> (max %.0f°), licznik %d/4", angle, maxAngle, (int) buf));
+            if (buf >= 4) {
+                d.setBuffer(CheckType.STRAFE, 1);
+                plugin.violations().flag(p, d, CheckType.STRAFE, String.format("skret w powietrzu o %.0f°", angle));
+                setback(p, d, CheckType.STRAFE);
+            }
+        } else {
+            d.addBuffer(CheckType.STRAFE, -0.1);
+        }
     }
 
     /** WaterSpeed: plywanie szybciej niz pozwala gra. */
@@ -338,6 +377,7 @@ public final class MovementCheck implements Listener {
         ItemStack boots = p.getInventory().getBoots();
         if (boots != null && boots.containsEnchantment(Enchantment.SOUL_SPEED)) limit *= 1.6;
 
+        if (tick % 20 == 0) plugin.debug(p, String.format("<gray>predkosc: <white>%.1f</white> kratki/s (limit %.1f)", sum, limit));
         if (sum > limit) {
             double buf = d.addBuffer(CheckType.SPEED, 1);
             if (buf >= 3) {

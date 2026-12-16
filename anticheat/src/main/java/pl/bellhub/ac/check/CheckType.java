@@ -24,7 +24,8 @@ public enum CheckType {
     WATERWALK("waterwalk", "WaterWalk / Jesus"),
     NOSWING("noswing", "NoSwing"),
     CRITICALS("criticals", "Criticals"),
-    WATERSPEED("waterspeed", "WaterSpeed");
+    WATERSPEED("waterspeed", "WaterSpeed"),
+    STRAFE("strafe", "Strafe");
 
     private final String key;
     private final String display;
