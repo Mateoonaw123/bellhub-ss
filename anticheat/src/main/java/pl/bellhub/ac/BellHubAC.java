@@ -13,6 +13,10 @@ import pl.bellhub.ac.check.ElytraCheck;
 import pl.bellhub.ac.check.NoSlowCheck;
 import pl.bellhub.ac.check.MovementCheck;
 
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +33,9 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private ElytraCheck elytra;
     private NoSlowCheck noSlow;
     private int decayTaskId = -1;
+    /** Historia pozycji mobow blisko graczy (do reach/hitbox na mobach). */
+    private final Map<Integer, ArrayDeque<PlayerData.Snapshot>> mobHistory = new HashMap<>();
+    private final Map<Integer, Integer> mobSeen = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -98,6 +105,15 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         boolean lagging = Bukkit.getTPS()[0] < settings.minTps;
         long now = System.currentTimeMillis();
         for (Player p : Bukkit.getOnlinePlayers()) {
+            for (Entity e : p.getNearbyEntities(7, 4, 7)) {
+                if (!(e instanceof LivingEntity) || e instanceof Player) continue;
+                mobSeen.put(e.getEntityId(), tick);
+                ArrayDeque<PlayerData.Snapshot> h = mobHistory.computeIfAbsent(e.getEntityId(), k -> new ArrayDeque<>());
+                if (h.isEmpty() || h.peekLast().timeMs() != now) {
+                    h.addLast(new PlayerData.Snapshot(now, e.getBoundingBox()));
+                    while (h.size() > 30) h.removeFirst();
+                }
+            }
             PlayerData d = data(p);
             d.history.addLast(new PlayerData.Snapshot(now, p.getBoundingBox()));
             while (d.history.size() > 40) d.history.removeFirst();
@@ -110,6 +126,10 @@ public final class BellHubAC extends JavaPlugin implements Listener {
                 getLogger().warning("Blad sprawdzania " + p.getName() + ": " + ex);
             }
         }
+    }
+
+    public ArrayDeque<PlayerData.Snapshot> mobHistory(int entityId) {
+        return mobHistory.get(entityId);
     }
 
     private void join(Player p) {

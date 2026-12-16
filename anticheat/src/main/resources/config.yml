@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 5
+config-version: 6
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -47,9 +47,9 @@ checks:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
   hitbox:
-    # KillAura / uderzanie bez patrzenia na przeciwnika
+    # KillAura / Hitboxy / uderzanie bez patrzenia na przeciwnika (gracze i moby)
     enabled: true
-    expand: 0.35
+    expand: 0.25
     cancel-hits: true
     decay: 1
     alert-from-vl: 3

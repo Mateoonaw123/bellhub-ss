@@ -3,6 +3,8 @@ package pl.bellhub.ac.check;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.entity.ComplexEntityPart;
+import org.bukkit.entity.ComplexLivingEntity;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -44,12 +46,13 @@ public final class CombatCheck implements Listener {
 
         checkMultiAura(attacker, d, victim, tick);
 
-        if (!(victim instanceof Player target)) return;
-        if (attacker.isInsideVehicle() || target.isInsideVehicle()) return;
+        if (victim instanceof ComplexLivingEntity || victim instanceof ComplexEntityPart) return; // smok
+        if (attacker.isInsideVehicle() || victim.isInsideVehicle()) return;
+        LivingEntity target = victim;
 
         Location eyeLoc = attacker.getEyeLocation();
         Vector eye = eyeLoc.toVector();
-        List<BoundingBox> boxes = candidateBoxes(attacker, plugin.data(target), target);
+        List<BoundingBox> boxes = candidateBoxes(attacker, target);
 
         // ---------------- Reach
         double best = Double.MAX_VALUE;
@@ -82,12 +85,12 @@ public final class CombatCheck implements Listener {
         // ---------------- Hitbox
         Settings hitbox = new Settings(plugin, CheckType.HITBOX);
         if (hitbox.enabled() && best > 1.0) {
-            double expand = hitbox.d("expand", 0.35);
+            double expand = hitbox.d("expand", 0.25);
             List<BoundingBox> expanded = new ArrayList<>(boxes.size());
             for (BoundingBox b : boxes) expanded.add(b.clone().expand(expand));
             if (!looksAt(eye, eyeLoc.getDirection(), expanded)) {
                 // klient wysyla atak przed obrotem z tego samego ticka - sprawdzamy jeszcze 2 kolejne ticki
-                d.pendingHitboxes.add(new PlayerData.PendingHitbox(eye, expanded, tick + 2, target.getName()));
+                d.pendingHitboxes.add(new PlayerData.PendingHitbox(eye, expanded, tick + 2, (target instanceof Player tp ? tp.getName() : "moba " + target.getType().name().toLowerCase())));
             } else {
                 d.addBuffer(CheckType.HITBOX, -0.2);
             }
@@ -131,14 +134,22 @@ public final class CombatCheck implements Listener {
     }
 
     /** Pozycje celu, ktore atakujacy mogl widziec przy swoim pingu. */
-    private List<BoundingBox> candidateBoxes(Player attacker, PlayerData targetData, Player target) {
+    private List<BoundingBox> candidateBoxes(Player attacker, LivingEntity target) {
         List<BoundingBox> list = new ArrayList<>();
         long now = System.currentTimeMillis();
         long window = attacker.getPing() + 250;
-        for (PlayerData.Snapshot s : targetData.history) {
-            if (now - s.timeMs() <= window) list.add(s.box());
+        Iterable<PlayerData.Snapshot> history = target instanceof Player tp
+                ? plugin.data(tp).history : plugin.mobHistory(target.getEntityId());
+        if (history != null) {
+            for (PlayerData.Snapshot s : history) {
+                if (now - s.timeMs() <= window) list.add(s.box());
+            }
         }
         list.add(target.getBoundingBox());
+        if (!(target instanceof Player) && history == null) {
+            // brak historii (mob dopiero sie pojawil) - dajemy zapas na jego ruch
+            list.add(target.getBoundingBox().expand(0.6, 0.3, 0.6));
+        }
         return list;
     }
 
