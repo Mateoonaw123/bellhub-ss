@@ -28,6 +28,7 @@ public final class PlayerData {
     public final Map<CheckType, Double> buffer = new EnumMap<>(CheckType.class);
     public final Map<CheckType, Set<Integer>> punished = new EnumMap<>(CheckType.class);
     public final Map<CheckType, Long> lastAlert = new EnumMap<>(CheckType.class);
+    public final Map<CheckType, Long> lastCounted = new EnumMap<>(CheckType.class);
 
     // --- historia pozycji (do reach / hitbox) ---
     public final ArrayDeque<Snapshot> history = new ArrayDeque<>();

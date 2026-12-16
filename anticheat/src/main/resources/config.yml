@@ -24,7 +24,11 @@ log-to-file: true
 #   alert-from-vl - od ilu VL admini dostaja alert
 #   punishments - komendy wykonywane z konsoli po przekroczeniu VL
 #                 %player% = nick gracza, %vl% = punkty, %check% = nazwa checku
-#   Przyklad bana (odkomentuj, jesli chcesz):  - "ban %player% [BellHubAC] Cheaty (%check%)"
+#
+#   USTAWIENIE BELLHUB: ban na 7 dni dopiero przy 12 wykryciu za ten sam cheat.
+#   Punkty spadaja co "decay-every-seconds", wiec 12 trzeba nazbierac w krotkim czasie -
+#   pojedyncze fałszywki od lagu nigdy nie dojda do bana.
+#   Jesli Twoj plugin od banow ma inna komende, zmien "tempban %player% 7d ..." ponizej.
 checks:
   reach:
     enabled: true
@@ -35,8 +39,8 @@ checks:
     decay: 1
     alert-from-vl: 2
     punishments:
-      15:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (Reach)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
   hitbox:
     # KillAura / uderzanie bez patrzenia na przeciwnika
     enabled: true
@@ -45,8 +49,8 @@ checks:
     decay: 1
     alert-from-vl: 3
     punishments:
-      20:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (KillAura)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
   multiaura:
     # Uderzanie kilku graczy w roznych kierunkach w jednej chwili
     enabled: true
@@ -54,8 +58,8 @@ checks:
     decay: 1
     alert-from-vl: 2
     punishments:
-      10:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (KillAura)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
   autoclicker:
     enabled: true
     # Maksymalne CPS. Butterfly/jitter potrafi dac ~20, wiec nie ustawiaj za nisko.
@@ -65,8 +69,8 @@ checks:
     decay: 1
     alert-from-vl: 3
     punishments:
-      20:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (AutoClicker)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
   speed:
     enabled: true
     # Mnoznik limitu predkosci (1.0 = normalnie, wieksze = lagodniej)
@@ -75,16 +79,16 @@ checks:
     decay: 1
     alert-from-vl: 3
     punishments:
-      25:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (Speed)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
   fly:
     enabled: true
     setback: true
     decay: 1
     alert-from-vl: 3
     punishments:
-      20:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (Fly)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
   nofall:
     enabled: true
     # Gracz dostaje obrazenia, ktore by dostal bez cheata
@@ -92,8 +96,8 @@ checks:
     decay: 1
     alert-from-vl: 2
     punishments:
-      15:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (NoFall)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
   velocity:
     # AntiKnockback - gracz nie odlatuje po uderzeniu
     enabled: true
@@ -102,8 +106,8 @@ checks:
     decay: 1
     alert-from-vl: 3
     punishments:
-      20:
-        - "kick %player% [BellHubAC] Nieuczciwa przewaga (AntiKB)"
+      12:
+        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
 
 messages:
   alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"

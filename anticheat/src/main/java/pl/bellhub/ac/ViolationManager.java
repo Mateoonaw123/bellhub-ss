@@ -44,6 +44,15 @@ public final class ViolationManager {
         Settings.CheckSettings cs = plugin.settings().check(type);
         if (!cs.enabled || player.hasPermission("bellhubac.bypass")) return;
 
+        // ochrona przed niesluszna kara: najwyzej 1 punkt za ten sam check na sekunde,
+        // wiec jeden skok lagu nie nabije od razu kilku punktow
+        long nowMs = System.currentTimeMillis();
+        Long lastCounted = data.lastCounted.get(type);
+        if (lastCounted != null && nowMs - lastCounted < 1000) {
+            log(player, type, data.vl(type), info + " (nie liczone - za szybko)");
+            return;
+        }
+        data.lastCounted.put(type, nowMs);
         double vl = data.vl(type) + amount;
         data.vl.put(type, vl);
 
