@@ -37,10 +37,23 @@ public final class WorldCheck implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onStartBreak(BlockDamageEvent e) {
-        PlayerData d = plugin.data(e.getPlayer());
+        Player p = e.getPlayer();
+        PlayerData d = plugin.data(p);
+        int tick = Bukkit.getCurrentTick();
+        float speed = e.getBlock().getBreakSpeed(p);
+        // NoBreakDelay: gra robi 5 tickow przerwy po zniszczeniu bloku, zanim zacznie kopac nastepny
+        var fast = plugin.settings().check(CheckType.FASTBREAK);
+        if (fast.enabled && !skip(p) && d.lastBreakSlow && speed < 1.0f && tick - d.lastBreakTick < 2) {
+            double buf = d.addBuffer(CheckType.FASTBREAK, 1);
+            plugin.debug(p, "<gray>kopanie: brak przerwy miedzy blokami (" + (tick - d.lastBreakTick) + " tick), licznik " + (int) buf + "/3");
+            if (buf >= 3) {
+                d.setBuffer(CheckType.FASTBREAK, 1);
+                plugin.violations().flag(p, d, CheckType.FASTBREAK, "brak przerwy miedzy kopaniem blokow");
+            }
+        }
         d.breakBlock = e.getBlock().getLocation();
-        d.breakStartTick = Bukkit.getCurrentTick();
-        d.breakSpeedStart = e.getBlock().getBreakSpeed(e.getPlayer());
+        d.breakStartTick = tick;
+        d.breakSpeedStart = speed;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -77,12 +90,16 @@ public final class WorldCheck implements Listener {
         var fast = plugin.settings().check(CheckType.FASTBREAK);
         if (!fast.enabled || p.getPing() > plugin.settings().maxPing) return;
         float speed = Math.max(block.getBreakSpeed(p), d.breakSpeedStart);
+        d.lastBreakTick = tick;
+        d.lastBreakSlow = speed < 1.0f;
         if (speed >= 1.0f || speed <= 0f) return; // natychmiastowe niszczenie
         if (d.breakBlock == null || !d.breakBlock.equals(block.getLocation())) return;
         int expected = (int) Math.ceil(1.0 / speed);
         int took = tick - d.breakStartTick;
-        double ratio = fast.d("min-ratio", 0.7);
-        if (took + 1 < expected * ratio) {
+        double ratio = fast.d("min-ratio", 0.85);
+        plugin.debug(p, "<gray>kopanie: " + block.getType().name().toLowerCase() + " w <white>" + took
+                + "</white> tickow (normalnie " + expected + ", minimum " + (int) Math.ceil(expected * ratio - 2) + ")");
+        if (expected >= 4 && took + 2 < expected * ratio) {
             e.setCancelled(true);
             double buf = d.addBuffer(CheckType.FASTBREAK, 1);
             if (buf >= 2) {

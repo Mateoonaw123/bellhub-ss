@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 16
+config-version: 17
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -165,8 +165,8 @@ checks:
   fastbreak:
     # Niszczenie blokow szybciej niz pozwala narzedzie i efekty (FastBreak, PacketBreak)
     enabled: true
-    # Blok musi byc kopany co najmniej 70% normalnego czasu
-    min-ratio: 0.7
+    # Blok musi byc kopany co najmniej 85% normalnego czasu (minus 2 ticki na lag)
+    min-ratio: 0.85
     decay: 1
     alert-from-vl: 1
     punishments: {}
