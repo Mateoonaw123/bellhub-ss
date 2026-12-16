@@ -58,14 +58,22 @@ public final class CombatCheck implements Listener {
         }
         Settings reach = new Settings(plugin, CheckType.REACH);
         if (reach.enabled()) {
-            double max = reach.d("max-distance", 3.0) + reach.d("leniency", 0.35);
+            double alertFrom = reach.d("max-distance", 3.0);
+            double max = alertFrom + reach.d("leniency", 0.3);
+            String info = String.format("%.2f kratki (ping %d)", best, attacker.getPing());
             if (best > max) {
+                // wyraznie za daleko: liczy sie do bana
                 double buf = d.addBuffer(CheckType.REACH, 1);
                 if (reach.b("cancel-hits", true)) e.setCancelled(true);
                 if (buf >= 2) {
-                    plugin.violations().flag(attacker, d, CheckType.REACH,
-                            String.format("%.2f bloku (ping %d)", best, attacker.getPing()));
+                    plugin.violations().flag(attacker, d, CheckType.REACH, info);
+                } else {
+                    plugin.violations().alertOnly(attacker, d, CheckType.REACH, info);
                 }
+            } else if (best > alertFrom) {
+                // troche ponad 3.0: tylko alert dla adminow, bez punktow (moze to byc lag)
+                plugin.violations().alertOnly(attacker, d, CheckType.REACH, info + " - tylko ostrzezenie");
+                d.addBuffer(CheckType.REACH, -0.1);
             } else {
                 d.addBuffer(CheckType.REACH, -0.25);
             }

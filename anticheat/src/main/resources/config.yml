@@ -32,12 +32,14 @@ log-to-file: true
 checks:
   reach:
     enabled: true
-    # Maksymalny dystans uderzenia (vanilla = 3.0) + zapas na lag
+    # Do 3.0 kratki nic sie nie dzieje.
+    # Powyzej max-distance (3.0) adminy dostaja alert, ale gracz NIE dostaje punktow (to moze byc lag).
+    # Powyzej max-distance + leniency (3.3) uderzenie jest blokowane i liczy sie do bana.
     max-distance: 3.0
-    leniency: 0.35
+    leniency: 0.3
     cancel-hits: true
     decay: 1
-    alert-from-vl: 2
+    alert-from-vl: 0
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"

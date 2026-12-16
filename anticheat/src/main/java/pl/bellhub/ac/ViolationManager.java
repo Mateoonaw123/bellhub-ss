@@ -68,6 +68,17 @@ public final class ViolationManager {
         punish(player, data, type, cs, vl);
     }
 
+    /** Alert dla adminow bez dodawania punktow. */
+    public void alertOnly(Player player, PlayerData data, CheckType type, String info) {
+        if (!plugin.settings().check(type).enabled || player.hasPermission("bellhubac.bypass")) return;
+        long now = System.currentTimeMillis();
+        Long last = data.lastAlert.get(type);
+        if (last != null && now - last <= 400) return;
+        data.lastAlert.put(type, now);
+        alert(player, type, data.vl(type), info);
+        log(player, type, data.vl(type), info);
+    }
+
     private void alert(Player player, CheckType type, double vl, String info) {
         Settings s = plugin.settings();
         String raw = s.prefix + s.message("alert",
