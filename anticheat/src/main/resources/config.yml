@@ -40,7 +40,7 @@ checks:
     alert-from-vl: 2
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
   hitbox:
     # KillAura / uderzanie bez patrzenia na przeciwnika
     enabled: true
@@ -50,7 +50,7 @@ checks:
     alert-from-vl: 3
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
   multiaura:
     # Uderzanie kilku graczy w roznych kierunkach w jednej chwili
     enabled: true
@@ -59,7 +59,7 @@ checks:
     alert-from-vl: 2
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
   autoclicker:
     enabled: true
     # Maksymalne CPS. Butterfly/jitter potrafi dac ~20, wiec nie ustawiaj za nisko.
@@ -70,7 +70,7 @@ checks:
     alert-from-vl: 3
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
   speed:
     enabled: true
     # Mnoznik limitu predkosci (1.0 = normalnie, wieksze = lagodniej)
@@ -80,7 +80,7 @@ checks:
     alert-from-vl: 3
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
   fly:
     enabled: true
     setback: true
@@ -88,7 +88,7 @@ checks:
     alert-from-vl: 3
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
   nofall:
     enabled: true
     # Gracz dostaje obrazenia, ktore by dostal bez cheata
@@ -97,7 +97,7 @@ checks:
     alert-from-vl: 2
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
   velocity:
     # AntiKnockback - gracz nie odlatuje po uderzeniu
     enabled: true
@@ -107,7 +107,7 @@ checks:
     alert-from-vl: 3
     punishments:
       12:
-        - "tempban %player% 7d Cheaty (%check%) - BellHubAC"
+        - "tempban %player% 7d Cheaty - BellHubAC"
 
 messages:
   alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"
