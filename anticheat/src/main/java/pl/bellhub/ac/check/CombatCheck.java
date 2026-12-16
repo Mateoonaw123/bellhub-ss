@@ -216,9 +216,7 @@ public final class CombatCheck implements Listener {
 
     /** /ac debug - admin widzi analize kazdego swojego uderzenia. */
     private void debug(Player p, String msg) {
-        if (plugin.debugPlayers().contains(p.getUniqueId())) {
-            p.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize("<dark_gray>[AC debug]</dark_gray> " + msg));
-        }
+        plugin.debug(p, msg);
     }
 
     /** Pozycje celu, ktore atakujacy mogl widziec przy swoim pingu. */

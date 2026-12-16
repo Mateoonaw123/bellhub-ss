@@ -94,14 +94,17 @@ public final class ViolationManager {
                 .reduce((a, b) -> a + ", " + b).orElse("");
         plugin.getLogger().warning("BAN " + player.getName() + " na " + s.banDays + " dni (" + summary + ")");
         log(player, type, data.vl(type), "BAN " + s.banDays + "d: " + summary);
-        Component note = mm.deserialize(s.prefix + "<red>" + player.getName() + "</red> <gray>zbanowany na <white>"
-                + s.banDays + " dni</white> (" + mm.escapeTags(summary) + ")");
+        Component note = mm.deserialize(s.prefix + s.message("ban-broadcast",
+                        "<red>%player%</red> <gray>zbanowany na <white>%days% dni</white> (%summary%)")
+                .replace("%player%", player.getName()).replace("%days%", String.valueOf(s.banDays))
+                .replace("%summary%", mm.escapeTags(summary)));
         for (Player admin : Bukkit.getOnlinePlayers()) {
             if (admin.hasPermission("bellhubac.alerts")) admin.sendMessage(note);
         }
+        Bukkit.getConsoleSender().sendMessage(note);
         // ban w nastepnym ticku, zeby nie wyrzucac gracza w srodku obslugi zdarzenia
         Bukkit.getScheduler().runTask(plugin, () ->
-                player.ban(s.banReason, java.time.Duration.ofDays(s.banDays), "BellHubAC", true));
+                player.ban(s.banReason, java.time.Duration.ofDays(s.banDays), s.name, true));
     }
 
     /** Alert dla adminow bez dodawania punktow. */

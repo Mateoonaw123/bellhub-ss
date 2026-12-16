@@ -5,9 +5,12 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 24
+config-version: 25
 
-prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
+# Nazwa antycheata - wstawiana wszedzie tam, gdzie jest %name% (zmiana w grze: /ac name <nazwa>)
+name: "BellHubAC"
+# Prefix wiadomosci, kolory MiniMessage: <red>, <gold>, <#ff8800>, <bold> ... (zmiana w grze: /ac prefix <tekst>)
+prefix: "<dark_gray>[<red>%name%</red>]</dark_gray> "
 
 # Co ile sekund punkty naruszen (VL) spadaja o "decay" z danego checku
 decay-every-seconds: 30
@@ -33,7 +36,7 @@ ban:
   blatant-detections: 5
   within-seconds: 120
   days: 7
-  reason: "Cheaty - BellHubAC"
+  reason: "Cheaty - %name%"
 
 # Wspolny wpis dla kazdego checku:
 #   enabled  - czy check dziala
@@ -318,6 +321,7 @@ checks:
     alert-from-vl: 1
     punishments: {}
 
+# Wszystkie wiadomosci (zmiana w grze: /ac message <klucz> <tekst>). %name% = nazwa antycheata.
 messages:
   alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"
   alert-hover: "<gray>Ping: <white>%ping%ms</white>\n<gray>Kliknij, aby sie przeteleportowac"
@@ -327,3 +331,9 @@ messages:
   no-permission: "<red>Brak uprawnien."
   player-not-found: "<red>Nie ma takiego gracza online."
   reset: "<green>Wyzerowano punkty gracza %player%."
+  ban-broadcast: "<red>%player%</red> <gray>zbanowany na <white>%days% dni</white> (%summary%)"
+  debug-on: "<green>Debug wlaczony - zobaczysz analize kazdego swojego uderzenia."
+  debug-off: "<red>Debug wylaczony."
+  debug-prefix: "<dark_gray>[AC debug]</dark_gray> "
+  no-violations: "<green>Brak naruszen."
+  changed: "<green>Zmieniono. Tak to teraz wyglada."

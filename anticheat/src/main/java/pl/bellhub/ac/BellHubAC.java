@@ -92,9 +92,24 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         java.io.File file = new java.io.File(getDataFolder(), "config.yml");
         java.io.File old = new java.io.File(getDataFolder(), "config-stary.yml");
         old.delete();
+        var prev = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
         if (file.renameTo(old)) {
             saveDefaultConfig();
             reloadConfig();
+            // nazwa, prefix, powod bana i wiadomosci ustawione przez wlasciciela przechodza do nowego configu
+            boolean changed = false;
+            for (String path : java.util.List.of("name", "prefix", "ban.reason")) {
+                String v = prev.getString(path);
+                // stare domyslne wartosci (z wpisana nazwa) zastepujemy nowymi z %name%
+                if (v == null || v.equals("<dark_gray>[<red>BellHubAC</red>]</dark_gray> ") || v.equals("Cheaty - BellHubAC")) continue;
+                getConfig().set(path, v);
+                changed = true;
+            }
+            var msgs = prev.getConfigurationSection("messages");
+            if (msgs != null) for (String k : msgs.getKeys(false)) {
+                if (msgs.isString(k)) { getConfig().set("messages." + k, msgs.getString(k)); changed = true; }
+            }
+            if (changed) saveConfig();
             getLogger().info("Wgrano nowy config.yml (stary zapisany jako config-stary.yml).");
         }
     }
@@ -184,7 +199,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     public void debug(Player p, String msg) {
         if (debug.contains(p.getUniqueId())) {
             p.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
-                    .deserialize("<dark_gray>[AC debug]</dark_gray> " + msg));
+                    .deserialize(settings.message("debug-prefix", "<dark_gray>[AC debug]</dark_gray> ") + msg));
         }
     }
 

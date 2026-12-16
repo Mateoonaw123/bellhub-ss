@@ -30,6 +30,7 @@ public final class Settings {
     }
 
     public String prefix;
+    public String name;
     public int decayEverySeconds;
     public int maxPing;
     public double minTps;
@@ -43,7 +44,8 @@ public final class Settings {
     public ConfigurationSection messages;
 
     public Settings(FileConfiguration cfg) {
-        prefix = cfg.getString("prefix", "<dark_gray>[<red>BellHubAC</red>]</dark_gray> ");
+        name = cfg.getString("name", "BellHubAC");
+        prefix = cfg.getString("prefix", "<dark_gray>[<red>%name%</red>]</dark_gray> ").replace("%name%", name);
         decayEverySeconds = Math.max(1, cfg.getInt("decay-every-seconds", 30));
         maxPing = cfg.getInt("max-ping-for-movement-checks", 400);
         minTps = cfg.getDouble("min-tps", 18.0);
@@ -53,7 +55,7 @@ public final class Settings {
         banAfter = Math.max(1, cfg.getInt("ban.blatant-detections", 5));
         banWindowSeconds = Math.max(5, cfg.getInt("ban.within-seconds", 120));
         banDays = Math.max(1, cfg.getInt("ban.days", 7));
-        banReason = cfg.getString("ban.reason", "Cheaty - BellHubAC");
+        banReason = cfg.getString("ban.reason", "Cheaty - %name%").replace("%name%", name);
         for (CheckType type : CheckType.values()) {
             CheckSettings cs = new CheckSettings();
             ConfigurationSection sec = cfg.getConfigurationSection("checks." + type.key());
@@ -81,6 +83,7 @@ public final class Settings {
     }
 
     public String message(String key, String def) {
-        return messages == null ? def : messages.getString(key, def);
+        String m = messages == null ? def : messages.getString(key, def);
+        return m == null ? "" : m.replace("%name%", name);
     }
 }
