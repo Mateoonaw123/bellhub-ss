@@ -1,0 +1,21 @@
+name: BellHubAC
+version: '${version}'
+main: pl.bellhub.ac.BellHubAC
+api-version: '1.21'
+author: BellHub
+description: Antycheat PvP dla serwera BellHub
+commands:
+  ac:
+    description: Komendy antycheata BellHubAC
+    usage: /ac <alerts|info|reset|reload>
+    aliases: [bellhubac, anticheat]
+permissions:
+  bellhubac.alerts:
+    description: Widzi alerty antycheata
+    default: op
+  bellhubac.admin:
+    description: Komendy /ac info, reset, reload
+    default: op
+  bellhubac.bypass:
+    description: Antycheat ignoruje tego gracza
+    default: false

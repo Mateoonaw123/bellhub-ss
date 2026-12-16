@@ -1,0 +1,120 @@
+package pl.bellhub.ac;
+
+import org.bukkit.Location;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
+import pl.bellhub.ac.check.CheckType;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** Wszystko, co antycheat pamieta o jednym graczu. */
+public final class PlayerData {
+
+    public record Snapshot(long timeMs, BoundingBox box) {}
+
+    public record PendingHitbox(Vector eye, List<BoundingBox> boxes, int deadlineTick, String victim) {}
+
+    public final UUID uuid;
+
+    // --- punkty naruszen ---
+    public final Map<CheckType, Double> vl = new EnumMap<>(CheckType.class);
+    public final Map<CheckType, Double> buffer = new EnumMap<>(CheckType.class);
+    public final Map<CheckType, Set<Integer>> punished = new EnumMap<>(CheckType.class);
+    public final Map<CheckType, Long> lastAlert = new EnumMap<>(CheckType.class);
+
+    // --- historia pozycji (do reach / hitbox) ---
+    public final ArrayDeque<Snapshot> history = new ArrayDeque<>();
+
+    // --- ruch ---
+    public Location lastLoc;
+    public Location lastGroundLoc;
+    public int exemptUntil;          // teleport, join, respawn, zmiana swiata
+    public int velocityExemptUntil;  // odrzut, wybuchy, wind charge
+    public int specialUntil;         // woda, drabiny, slime...
+    public int iceUntil;
+    public int ceilingUntil;
+    public int vehicleUntil;
+    public int glideUntil;
+    public final ArrayDeque<Double> horizontal = new ArrayDeque<>();
+
+    // --- fly ---
+    public int airTicks;
+    public double airStartY;
+    public double airMaxY;
+    public int risingTicks;
+    public int hoverTicks;
+    public final ArrayDeque<Double> airYs = new ArrayDeque<>();
+    public boolean attackedInAir;
+
+    // --- nofall ---
+    public double pendingFall;
+    public int pendingFallTick;
+    public boolean fallDamaged;
+    public int lastDamagedTick;
+
+    // --- velocity / antikb ---
+    public Vector pendingVelocity;
+    public int velocityEndTick;
+    public double velocityBest;
+
+    // --- klikanie ---
+    public final ArrayDeque<Long> clicks = new ArrayDeque<>();
+    public final List<Long> intervals = new ArrayList<>();
+    public long lastClick;
+    public boolean digging;
+    public long lastDig;
+    public long lastCpsFlag;
+
+    // --- walka ---
+    public int lastAttackTick = -1;
+    public int lastAttackEntity = -1;
+    public double lastAttackYaw;
+    public final List<PendingHitbox> pendingHitboxes = new ArrayList<>();
+
+    public PlayerData(UUID uuid) {
+        this.uuid = uuid;
+    }
+
+    public double vl(CheckType type) {
+        return vl.getOrDefault(type, 0.0);
+    }
+
+    public double addBuffer(CheckType type, double amount) {
+        double value = Math.max(0, buffer.getOrDefault(type, 0.0) + amount);
+        buffer.put(type, value);
+        return value;
+    }
+
+    public void setBuffer(CheckType type, double value) {
+        buffer.put(type, value);
+    }
+
+    public void resetAir(double y) {
+        airTicks = 0;
+        airStartY = y;
+        airMaxY = y;
+        risingTicks = 0;
+        hoverTicks = 0;
+        airYs.clear();
+        attackedInAir = false;
+    }
+
+    public void resetMovement() {
+        horizontal.clear();
+        pendingVelocity = null;
+        if (lastLoc != null) resetAir(lastLoc.getY());
+    }
+
+    public void resetViolations() {
+        vl.clear();
+        buffer.clear();
+        punished.clear();
+    }
+}

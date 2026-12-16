@@ -1,0 +1,118 @@
+package pl.bellhub.ac;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import pl.bellhub.ac.check.ClickCheck;
+import pl.bellhub.ac.check.CombatCheck;
+import pl.bellhub.ac.check.MovementCheck;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+public final class BellHubAC extends JavaPlugin implements Listener {
+
+    private final Map<UUID, PlayerData> data = new HashMap<>();
+    private Settings settings;
+    private ViolationManager violations;
+    private MovementCheck movement;
+    private CombatCheck combat;
+    private ClickCheck clicks;
+    private int decayTaskId = -1;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        settings = new Settings(getConfig());
+        violations = new ViolationManager(this);
+        movement = new MovementCheck(this);
+        combat = new CombatCheck(this);
+        clicks = new ClickCheck(this);
+
+        Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getPluginManager().registerEvents(movement, this);
+        Bukkit.getPluginManager().registerEvents(combat, this);
+        Bukkit.getPluginManager().registerEvents(clicks, this);
+
+        AcCommand cmd = new AcCommand(this);
+        var command = getCommand("ac");
+        if (command != null) {
+            command.setExecutor(cmd);
+            command.setTabCompleter(cmd);
+        }
+
+        for (Player p : Bukkit.getOnlinePlayers()) join(p);
+
+        Bukkit.getScheduler().runTaskTimer(this, this::tick, 1L, 1L);
+        scheduleDecay();
+        getLogger().info("BellHubAC wlaczony.");
+    }
+
+    @Override
+    public void onDisable() {
+        data.clear();
+    }
+
+    public void reload() {
+        reloadConfig();
+        settings = new Settings(getConfig());
+        scheduleDecay();
+    }
+
+    private void scheduleDecay() {
+        if (decayTaskId != -1) Bukkit.getScheduler().cancelTask(decayTaskId);
+        long period = settings.decayEverySeconds * 20L;
+        decayTaskId = Bukkit.getScheduler().runTaskTimer(this, () -> violations.decay(), period, period).getTaskId();
+    }
+
+    private void tick() {
+        int tick = Bukkit.getCurrentTick();
+        boolean lagging = Bukkit.getTPS()[0] < settings.minTps;
+        long now = System.currentTimeMillis();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            PlayerData d = data(p);
+            d.history.addLast(new PlayerData.Snapshot(now, p.getBoundingBox()));
+            while (d.history.size() > 40) d.history.removeFirst();
+            try {
+                movement.tick(p, d, tick, lagging);
+                combat.tick(p, d, tick);
+            } catch (RuntimeException ex) {
+                getLogger().warning("Blad sprawdzania " + p.getName() + ": " + ex);
+            }
+        }
+    }
+
+    private void join(Player p) {
+        PlayerData d = data(p);
+        d.exemptUntil = Bukkit.getCurrentTick() + 60;
+        d.lastGroundLoc = p.getLocation().clone();
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        join(e.getPlayer());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        data.remove(e.getPlayer().getUniqueId());
+    }
+
+    public PlayerData data(Player p) {
+        return data.computeIfAbsent(p.getUniqueId(), PlayerData::new);
+    }
+
+    public Collection<PlayerData> allData() {
+        return data.values();
+    }
+
+    public Settings settings() { return settings; }
+    public ViolationManager violations() { return violations; }
+    public ClickCheck clicks() { return clicks; }
+}

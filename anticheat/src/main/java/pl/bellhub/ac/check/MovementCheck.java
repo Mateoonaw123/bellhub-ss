@@ -1,0 +1,392 @@
+package pl.bellhub.ac.check;
+
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.GameRule;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import io.papermc.paper.event.entity.EntityKnockbackEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
+import org.bukkit.event.player.PlayerVelocityEvent;
+import org.bukkit.event.vehicle.VehicleExitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
+import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.PlayerData;
+import pl.bellhub.ac.util.Collision;
+import pl.bellhub.ac.util.Physics;
+
+/**
+ * Speed, Fly, NoFall i AntiKB.
+ * Pozycje probkujemy raz na tick serwera i patrzymy na dluzsze okna czasu,
+ * dzieki czemu skoki pingu / zgubione pakiety nie daja falszywych alertow.
+ */
+public final class MovementCheck implements Listener {
+
+    private static final double VANILLA_GRAVITY = 0.08;
+    private static final double VANILLA_JUMP = 0.42;
+    private static final int WINDOW = 20;
+
+    private final BellHubAC plugin;
+
+    public MovementCheck(BellHubAC plugin) {
+        this.plugin = plugin;
+    }
+
+    // ------------------------------------------------------------------ zdarzenia
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTeleport(PlayerTeleportEvent e) {
+        PlayerData d = plugin.data(e.getPlayer());
+        d.exemptUntil = Bukkit.getCurrentTick() + 10 + e.getPlayer().getPing() / 50;
+        d.lastLoc = null;
+        if (e.getTo() != null) d.lastGroundLoc = e.getTo().clone();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent e) {
+        PlayerData d = plugin.data(e.getPlayer());
+        d.exemptUntil = Bukkit.getCurrentTick() + 40;
+        d.lastLoc = null;
+        d.lastGroundLoc = e.getRespawnLocation().clone();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorld(PlayerChangedWorldEvent e) {
+        PlayerData d = plugin.data(e.getPlayer());
+        d.exemptUntil = Bukkit.getCurrentTick() + 40;
+        d.lastLoc = null;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onGamemode(PlayerGameModeChangeEvent e) {
+        plugin.data(e.getPlayer()).exemptUntil = Bukkit.getCurrentTick() + 40;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onToggleFlight(PlayerToggleFlightEvent e) {
+        plugin.data(e.getPlayer()).exemptUntil = Bukkit.getCurrentTick() + 40;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onVehicleExit(VehicleExitEvent e) {
+        if (e.getExited() instanceof Player p) plugin.data(p).vehicleUntil = Bukkit.getCurrentTick() + 40;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onVelocity(PlayerVelocityEvent e) {
+        Player p = e.getPlayer();
+        PlayerData d = plugin.data(p);
+        Vector v = e.getVelocity();
+        exemptForVelocity(p, d, v);
+
+        double horizontal = Math.hypot(v.getX(), v.getZ());
+        if (horizontal >= 0.2 && horizontal < 4.0) {
+            d.pendingVelocity = v.clone();
+            d.velocityBest = Double.NEGATIVE_INFINITY;
+            d.velocityEndTick = Bukkit.getCurrentTick() + p.getPing() / 50 + 6;
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onKnockback(EntityKnockbackEvent e) {
+        if (e.getEntity() instanceof Player p) {
+            exemptForVelocity(p, plugin.data(p), e.getKnockback());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDamage(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player p)) return;
+        PlayerData d = plugin.data(p);
+        d.lastDamagedTick = Bukkit.getCurrentTick();
+        if (e.getCause() == EntityDamageEvent.DamageCause.FALL) d.fallDamaged = true;
+        if (e.getCause() == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
+                || e.getCause() == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION) {
+            d.velocityExemptUntil = Math.max(d.velocityExemptUntil, Bukkit.getCurrentTick() + 60);
+        }
+    }
+
+    private void exemptForVelocity(Player p, PlayerData d, Vector v) {
+        int ticks = p.getPing() / 50 + 10;
+        if (v.getY() > 0) ticks += Physics.riseTicks(v.getY(), VANILLA_GRAVITY) * 2;
+        ticks += (int) Math.min(60, Math.hypot(v.getX(), v.getZ()) * 20);
+        d.velocityExemptUntil = Math.max(d.velocityExemptUntil, Bukkit.getCurrentTick() + ticks);
+    }
+
+    // ------------------------------------------------------------------ co tick
+
+    public void tick(Player p, PlayerData d, int tick, boolean lagging) {
+        Location now = p.getLocation();
+        Location prev = d.lastLoc;
+        d.lastLoc = now.clone();
+        if (prev == null || prev.getWorld() != now.getWorld()) {
+            d.resetMovement();
+            return;
+        }
+
+        double dx = now.getX() - prev.getX();
+        double dy = now.getY() - prev.getY();
+        double dz = now.getZ() - prev.getZ();
+        double horizontal = Math.hypot(dx, dz);
+        boolean positionChanged = dx != 0 || dy != 0 || dz != 0;
+        boolean rotationChanged = now.getYaw() != prev.getYaw() || now.getPitch() != prev.getPitch();
+
+        BoundingBox box = p.getBoundingBox();
+
+        // stany, ktore zmieniaja normalna fizyke
+        if (p.isInsideVehicle()) d.vehicleUntil = tick + 40;
+        if (p.isGliding() || p.isRiptiding()) d.glideUntil = tick + 60;
+        if (p.isClimbing() || p.isInWater() || p.isInLava() || p.isInPowderedSnow() || p.isSwimming()
+                || Collision.nearSpecial(p.getWorld(), box.clone().expand(0.4, 0.6, 0.4))
+                || Collision.nearStandableEntity(p)) {
+            d.specialUntil = tick + 15;
+        }
+        if (Collision.onIce(p.getWorld(), box)) d.iceUntil = tick + 50;
+        BoundingBox head = new BoundingBox(box.getMinX(), box.getMaxY(), box.getMinZ(),
+                box.getMaxX(), box.getMaxY() + 0.6, box.getMaxZ());
+        if (Collision.collides(p.getWorld(), head)) d.ceilingUntil = tick + 30;
+
+        boolean exempt = isExempt(p, d, tick, lagging);
+        boolean ground = Collision.onGround(p, box);
+
+        // ---------------- AntiKB
+        checkVelocity(p, d, tick, dx, dz, box, exempt);
+
+        if (exempt) {
+            d.horizontal.clear();
+            d.resetAir(now.getY());
+            d.pendingFall = 0;
+            if (ground) d.lastGroundLoc = now.clone();
+            return;
+        }
+
+        // ---------------- Speed
+        checkSpeed(p, d, tick, horizontal, positionChanged);
+
+        // ---------------- Fly + NoFall
+        if (ground) {
+            if (d.airTicks > 0) onLanding(p, d, tick, now);
+            d.resetAir(now.getY());
+            d.lastGroundLoc = now.clone();
+        } else if (tick < d.specialUntil || tick < d.velocityExemptUntil) {
+            d.resetAir(now.getY());
+        } else {
+            checkAir(p, d, tick, now, dy, horizontal, positionChanged, rotationChanged);
+        }
+
+        checkPendingFall(p, d, tick);
+    }
+
+    private boolean isExempt(Player p, PlayerData d, int tick, boolean lagging) {
+        GameMode gm = p.getGameMode();
+        if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR) return true;
+        if (p.getAllowFlight() || p.isFlying()) return true;
+        if (p.isDead() || p.isSleeping() || p.hasPermission("bellhubac.bypass")) return true;
+        if (lagging || p.getPing() > plugin.settings().maxPing) return true;
+        if (tick < d.exemptUntil || tick < d.vehicleUntil || tick < d.glideUntil) return true;
+        if (p.hasPotionEffect(PotionEffectType.LEVITATION) || p.hasPotionEffect(PotionEffectType.SLOW_FALLING)) return true;
+        if (!p.getLocation().getChunk().isLoaded()) return true;
+        AttributeInstance gravity = p.getAttribute(Attribute.GRAVITY);
+        return gravity != null && Math.abs(gravity.getValue() - VANILLA_GRAVITY) > 1.0E-4;
+    }
+
+    // ------------------------------------------------------------------ Speed
+
+    private void checkSpeed(Player p, PlayerData d, int tick, double horizontal, boolean positionChanged) {
+        if (!plugin.settings().check(CheckType.SPEED).enabled) return;
+        if (tick < d.velocityExemptUntil || p.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE)) {
+            d.horizontal.clear();
+            return;
+        }
+        d.horizontal.addLast(horizontal);
+        while (d.horizontal.size() > WINDOW) d.horizontal.removeFirst();
+        if (d.horizontal.size() < WINDOW) return;
+
+        double sum = 0;
+        for (double h : d.horizontal) sum += h;
+
+        AttributeInstance attr = p.getAttribute(Attribute.MOVEMENT_SPEED);
+        double speed = attr == null ? 0.1 : attr.getValue();
+        if (p.isSprinting()) speed /= 1.3;
+        speed = Math.max(speed, 0.1);
+
+        double limit = 7.6 * (speed / 0.1) * plugin.settings().check(CheckType.SPEED).d("multiplier", 1.0) + 0.6;
+        if (tick < d.iceUntil) limit *= 2.8;
+        if (tick < d.ceilingUntil) limit *= 1.5;
+        if (tick < d.specialUntil) limit *= 1.4;
+        ItemStack boots = p.getInventory().getBoots();
+        if (boots != null && boots.containsEnchantment(Enchantment.SOUL_SPEED)) limit *= 1.6;
+
+        if (sum > limit) {
+            double buf = d.addBuffer(CheckType.SPEED, 1);
+            if (buf >= 3) {
+                d.setBuffer(CheckType.SPEED, 0);
+                d.horizontal.clear();
+                plugin.violations().flag(p, d, CheckType.SPEED,
+                        String.format("%.1f/%.1f bloku/s", sum, limit));
+                setback(p, d, CheckType.SPEED);
+            }
+        } else {
+            d.addBuffer(CheckType.SPEED, -0.05);
+        }
+    }
+
+    // ------------------------------------------------------------------ Fly
+
+    private void checkAir(Player p, PlayerData d, int tick, Location now, double dy, double horizontal,
+                          boolean positionChanged, boolean rotationChanged) {
+        if (!plugin.settings().check(CheckType.FLY).enabled) return;
+
+        d.airTicks++;
+        d.airMaxY = Math.max(d.airMaxY, now.getY());
+        d.airYs.addLast(now.getY());
+        while (d.airYs.size() > WINDOW + 1) d.airYs.removeFirst();
+
+        double jumpVelocity = jumpVelocity(p);
+        String reason = null;
+
+        // 1) za wysoki skok
+        double maxHeight = Physics.maxJumpHeight(jumpVelocity, VANILLA_GRAVITY) + 0.2;
+        if (now.getY() - d.airStartY > maxHeight) {
+            reason = String.format("wysokosc %.2f > %.2f", now.getY() - d.airStartY, maxHeight);
+        }
+
+        // 2) za dlugie wznoszenie sie
+        if (dy > 1.0E-4) d.risingTicks++;
+        else if (dy < -1.0E-4) d.risingTicks = 0;
+        int maxRise = Physics.riseTicks(jumpVelocity, VANILLA_GRAVITY) + 3;
+        if (reason == null && d.risingTicks > maxRise) {
+            reason = "wznoszenie " + d.risingTicks + " tickow";
+        }
+
+        // 3) za wolne spadanie / wiszenie w powietrzu (glide, hover)
+        if (reason == null && d.airYs.size() == WINDOW + 1 && d.airTicks >= WINDOW + 2) {
+            double gain = d.airYs.peekLast() - d.airYs.peekFirst();
+            double legit = Physics.maxWindowGain(jumpVelocity, VANILLA_GRAVITY, WINDOW) + 3.0;
+            if (gain > legit) reason = String.format("szybowanie %.2f > %.2f", gain, legit);
+        }
+
+        // 4) stoi w powietrzu, ale sie rozglada (czyli pakiety dochodza)
+        if (!positionChanged && rotationChanged) d.hoverTicks++;
+        else if (positionChanged) d.hoverTicks = 0;
+        if (reason == null && d.hoverTicks > 8) reason = "wisi w powietrzu";
+
+        if (reason != null) {
+            double buf = d.addBuffer(CheckType.FLY, 1);
+            if (buf >= 2) {
+                d.setBuffer(CheckType.FLY, 0);
+                plugin.violations().flag(p, d, CheckType.FLY, reason);
+                setback(p, d, CheckType.FLY);
+            }
+            d.resetAir(now.getY());
+        } else if (d.airTicks % 20 == 0) {
+            d.addBuffer(CheckType.FLY, -0.5);
+        }
+    }
+
+    private double jumpVelocity(Player p) {
+        AttributeInstance strength = p.getAttribute(Attribute.JUMP_STRENGTH);
+        double v = strength == null ? VANILLA_JUMP : Math.max(VANILLA_JUMP, strength.getValue());
+        PotionEffect boost = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        if (boost != null) v += 0.1 * (boost.getAmplifier() + 1);
+        return v;
+    }
+
+    // ------------------------------------------------------------------ NoFall
+
+    private void onLanding(Player p, PlayerData d, int tick, Location now) {
+        if (!plugin.settings().check(CheckType.NOFALL).enabled) return;
+        double fall = d.airMaxY - now.getY();
+        AttributeInstance safeAttr = p.getAttribute(Attribute.SAFE_FALL_DISTANCE);
+        double safe = safeAttr == null ? 3.0 : safeAttr.getValue();
+        PotionEffect boost = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        if (boost != null) safe += boost.getAmplifier() + 1;
+        if (fall < safe + 2.0) return;
+        if (d.attackedInAir || p.isInvulnerable()) return;
+        if (Boolean.FALSE.equals(p.getWorld().getGameRuleValue(GameRule.FALL_DAMAGE))) return;
+        Material below = now.clone().subtract(0, 0.2, 0).getBlock().getType();
+        if (Collision.isBouncyOrSoft(below)) return;
+
+        d.pendingFall = fall - safe;
+        d.pendingFallTick = tick + p.getPing() / 50 + 6;
+        d.fallDamaged = false;
+    }
+
+    private void checkPendingFall(Player p, PlayerData d, int tick) {
+        if (d.pendingFall <= 0 || tick < d.pendingFallTick) return;
+        double damage = d.pendingFall;
+        d.pendingFall = 0;
+        if (d.fallDamaged || tick - d.lastDamagedTick < 20 || p.getNoDamageTicks() > 0) return;
+        if (tick < d.specialUntil) return;
+        plugin.violations().flag(p, d, CheckType.NOFALL, String.format("brak obrazen po upadku %.1f bloku", damage + 3));
+        if (plugin.settings().check(CheckType.NOFALL).b("apply-damage", true)) {
+            p.damage(Math.ceil(damage));
+        }
+    }
+
+    // ------------------------------------------------------------------ AntiKB
+
+    private void checkVelocity(Player p, PlayerData d, int tick, double dx, double dz, BoundingBox box, boolean exempt) {
+        Vector v = d.pendingVelocity;
+        if (v == null) return;
+        if (!plugin.settings().check(CheckType.VELOCITY).enabled || exempt || tick < d.specialUntil) {
+            d.pendingVelocity = null;
+            return;
+        }
+        double h = Math.hypot(v.getX(), v.getZ());
+        double nx = v.getX() / h, nz = v.getZ() / h;
+
+        // sciana za plecami = odrzut zablokowany legalnie
+        BoundingBox pushed = box.clone().shift(nx * 0.6, 0.05, nz * 0.6);
+        if (Collision.collides(p.getWorld(), pushed)) {
+            d.pendingVelocity = null;
+            return;
+        }
+
+        double projection = dx * nx + dz * nz;
+        d.velocityBest = Math.max(d.velocityBest, projection);
+
+        if (tick >= d.velocityEndTick) {
+            d.pendingVelocity = null;
+            double ratio = plugin.settings().check(CheckType.VELOCITY).d("min-ratio", 0.3);
+            if (d.velocityBest < h * ratio) {
+                double buf = d.addBuffer(CheckType.VELOCITY, 1);
+                if (buf >= 2) {
+                    d.setBuffer(CheckType.VELOCITY, 1);
+                    int percent = (int) Math.round(Math.max(0, d.velocityBest) / h * 100);
+                    plugin.violations().flag(p, d, CheckType.VELOCITY, "przyjal " + percent + "% odrzutu");
+                }
+            } else {
+                d.addBuffer(CheckType.VELOCITY, -0.5);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ cofanie
+
+    private void setback(Player p, PlayerData d, CheckType type) {
+        if (!plugin.settings().check(type).b("setback", true)) return;
+        Location target = d.lastGroundLoc;
+        if (target == null || target.getWorld() != p.getWorld() || target.distanceSquared(p.getLocation()) > 30 * 30) return;
+        Location to = target.clone();
+        to.setYaw(p.getLocation().getYaw());
+        to.setPitch(p.getLocation().getPitch());
+        p.teleport(to, PlayerTeleportEvent.TeleportCause.PLUGIN);
+    }
+}

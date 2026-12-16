@@ -1,0 +1,116 @@
+# ==========================================================
+#  BellHubAC - antycheat PvP dla serwera BellHub
+#  Po zmianach wpisz w grze lub w konsoli: /ac reload
+# ==========================================================
+
+# Prefiks wiadomosci (format MiniMessage)
+prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
+
+# Co ile sekund punkty naruszen (VL) spadaja o "decay" z danego checku
+decay-every-seconds: 30
+
+# Gracze z wiekszym pingiem nie sa sprawdzani z checkow ruchu (zeby lag nie dawal falszywek)
+max-ping-for-movement-checks: 400
+
+# Gdy serwer laguje (TPS ponizej tej wartosci), checki ruchu sie wylaczaja
+min-tps: 18.0
+
+# Zapisywac wszystkie wykrycia do pliku plugins/BellHubAC/violations.log
+log-to-file: true
+
+# Wspolny wpis dla kazdego checku:
+#   enabled  - czy check dziala
+#   decay    - o ile spada VL co "decay-every-seconds"
+#   alert-from-vl - od ilu VL admini dostaja alert
+#   punishments - komendy wykonywane z konsoli po przekroczeniu VL
+#                 %player% = nick gracza, %vl% = punkty, %check% = nazwa checku
+#   Przyklad bana (odkomentuj, jesli chcesz):  - "ban %player% [BellHubAC] Cheaty (%check%)"
+checks:
+  reach:
+    enabled: true
+    # Maksymalny dystans uderzenia (vanilla = 3.0) + zapas na lag
+    max-distance: 3.0
+    leniency: 0.35
+    cancel-hits: true
+    decay: 1
+    alert-from-vl: 2
+    punishments:
+      15:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (Reach)"
+  hitbox:
+    # KillAura / uderzanie bez patrzenia na przeciwnika
+    enabled: true
+    expand: 0.35
+    cancel-hits: true
+    decay: 1
+    alert-from-vl: 3
+    punishments:
+      20:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (KillAura)"
+  multiaura:
+    # Uderzanie kilku graczy w roznych kierunkach w jednej chwili
+    enabled: true
+    min-angle: 70
+    decay: 1
+    alert-from-vl: 2
+    punishments:
+      10:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (KillAura)"
+  autoclicker:
+    enabled: true
+    # Maksymalne CPS. Butterfly/jitter potrafi dac ~20, wiec nie ustawiaj za nisko.
+    max-cps: 20
+    # Zbyt rowne klikanie (odchylenie w ms). Im mniej, tym ostrzej.
+    min-deviation-ms: 12
+    decay: 1
+    alert-from-vl: 3
+    punishments:
+      20:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (AutoClicker)"
+  speed:
+    enabled: true
+    # Mnoznik limitu predkosci (1.0 = normalnie, wieksze = lagodniej)
+    multiplier: 1.0
+    setback: true
+    decay: 1
+    alert-from-vl: 3
+    punishments:
+      25:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (Speed)"
+  fly:
+    enabled: true
+    setback: true
+    decay: 1
+    alert-from-vl: 3
+    punishments:
+      20:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (Fly)"
+  nofall:
+    enabled: true
+    # Gracz dostaje obrazenia, ktore by dostal bez cheata
+    apply-damage: true
+    decay: 1
+    alert-from-vl: 2
+    punishments:
+      15:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (NoFall)"
+  velocity:
+    # AntiKnockback - gracz nie odlatuje po uderzeniu
+    enabled: true
+    # Minimalna czesc odrzutu, ktora gracz musi przyjac (0.3 = 30%)
+    min-ratio: 0.3
+    decay: 1
+    alert-from-vl: 3
+    punishments:
+      20:
+        - "kick %player% [BellHubAC] Nieuczciwa przewaga (AntiKB)"
+
+messages:
+  alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"
+  alert-hover: "<gray>Ping: <white>%ping%ms</white>\n<gray>Kliknij, aby sie przeteleportowac"
+  alerts-on: "<green>Alerty wlaczone."
+  alerts-off: "<red>Alerty wylaczone."
+  reloaded: "<green>Config przeladowany."
+  no-permission: "<red>Brak uprawnien."
+  player-not-found: "<red>Nie ma takiego gracza online."
+  reset: "<green>Wyzerowano punkty gracza %player%."
