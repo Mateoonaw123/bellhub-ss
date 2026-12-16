@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 17
+config-version: 18
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -167,6 +167,13 @@ checks:
     enabled: true
     # Blok musi byc kopany co najmniej 85% normalnego czasu (minus 2 ticki na lag)
     min-ratio: 0.85
+    # Uwaga: wysokie enchanty (np. Efficiency 40) sa liczone automatycznie - blok niszczony od razu nie jest sprawdzany.
+    # Bloki i swiaty, ktorych FastBreak i Nuker w ogole nie sprawdzaja (np. generatory). Nazwy jak w grze po angielsku.
+    ignored-blocks: []
+    #  - OAK_LOG
+    #  - STONE
+    ignored-worlds: []
+    #  - generatory
     decay: 1
     alert-from-vl: 1
     punishments: {}

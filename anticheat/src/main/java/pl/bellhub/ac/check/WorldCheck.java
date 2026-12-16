@@ -30,6 +30,16 @@ public final class WorldCheck implements Listener {
         this.plugin = plugin;
     }
 
+    /** Bloki i swiaty z listy w configu (np. generatory) nie sa sprawdzane przez FastBreak i Nuker. */
+    private boolean ignored(Block block) {
+        var cs = plugin.settings().check(CheckType.FASTBREAK);
+        if (cs.section == null) return false;
+        String type = block.getType().name();
+        String world = block.getWorld().getName();
+        return cs.section.getStringList("ignored-blocks").stream().anyMatch(type::equalsIgnoreCase)
+                || cs.section.getStringList("ignored-worlds").stream().anyMatch(world::equalsIgnoreCase);
+    }
+
     private boolean skip(Player p) {
         return p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR
                 || p.hasPermission("bellhubac.bypass");
@@ -41,6 +51,7 @@ public final class WorldCheck implements Listener {
         PlayerData d = plugin.data(p);
         int tick = Bukkit.getCurrentTick();
         float speed = e.getBlock().getBreakSpeed(p);
+        if (ignored(e.getBlock())) speed = 1.0f;
         // NoBreakDelay: gra robi 5 tickow przerwy po zniszczeniu bloku, zanim zacznie kopac nastepny
         var fast = plugin.settings().check(CheckType.FASTBREAK);
         if (fast.enabled && !skip(p) && d.lastBreakSlow && speed < 1.0f && tick - d.lastBreakTick < 2) {
@@ -64,15 +75,21 @@ public final class WorldCheck implements Listener {
         Block block = e.getBlock();
         int tick = Bukkit.getCurrentTick();
 
+        if (ignored(block)) {
+            plugin.debug(p, "<gray>kopanie: blok/swiat na liscie ignorowanych");
+            return;
+        }
+
         // ---- Nuker: niszczenie blokow, na ktore gracz nie patrzy / za daleko
         var nuker = plugin.settings().check(CheckType.NUKER);
         if (nuker.enabled) {
             Vector eye = p.getEyeLocation().toVector();
             BoundingBox box = BoundingBox.of(block).expand(0.4);
             double dist = eye.distance(box.getCenter());
+            // obecny obrot + 2 poprzednie ticki (szybkie przesuwanie myszka przy instamine)
             boolean looking = box.contains(eye) || box.rayTrace(eye, p.getEyeLocation().getDirection(), 7) != null
-                    || (d.prevBreakDir != null && box.rayTrace(eye, d.prevBreakDir, 7) != null);
-            d.prevBreakDir = p.getEyeLocation().getDirection();
+                    || (d.curLookDir != null && box.rayTrace(eye, d.curLookDir, 7) != null)
+                    || (d.prevLookDir != null && box.rayTrace(eye, d.prevLookDir, 7) != null);
             if (dist > 6.5 || !looking) {
                 e.setCancelled(true);
                 double buf = d.addBuffer(CheckType.NUKER, 1);
