@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 14
+config-version: 15
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -42,7 +42,7 @@ checks:
   reach:
     enabled: true
     # Do 3.1 kratki nic sie nie dzieje.
-    # Powyzej max-distance (3.1) adminy dostaja alert, ale gracz NIE dostaje punktow (to moze byc lag).
+    # Powyzej max-distance (3.1) cios jest blokowany i adminy dostaja alert, ale gracz NIE dostaje punktow (to moze byc lag).
     # Powyzej max-distance + leniency (3.4) uderzenie jest blokowane i liczy sie do bana.
     max-distance: 3.1
     leniency: 0.3
@@ -54,6 +54,8 @@ checks:
     # KillAura / Hitboxy / uderzanie bez patrzenia na przeciwnika (gracze i moby)
     enabled: true
     expand: 0.25
+    # Cios obok prawdziwego hitboxa (powiekszone hitboxy) sie nie liczy
+    cancel-hits: true
     # Sprawdzac reach/hitbox takze przy biciu mobow
     check-mobs: true
     # Moby z nietypowym hitboxem - nigdy nie sprawdzane (smok jest pomijany zawsze).
@@ -66,7 +68,6 @@ checks:
       - SLIME
       - MAGMA_CUBE
       - PHANTOM
-    cancel-hits: true
     decay: 1
     alert-from-vl: 1
     punishments: {}

@@ -105,6 +105,7 @@ public final class PlayerData {
     public boolean wasGround;
     public int ticksOffGround;
     public double lastDx, lastDz;
+    public Vector prevLookDir, curLookDir;
     public int waterTicks;
     public final ArrayDeque<Double> waterHorizontal = new ArrayDeque<>();
     public final List<Integer> pendingSwings = new ArrayList<>();

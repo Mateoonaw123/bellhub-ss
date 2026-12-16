@@ -52,7 +52,7 @@ public final class CombatCheck implements Listener {
         int tick = Bukkit.getCurrentTick();
         d.attackedInAir = true;
 
-        checkMultiAura(attacker, d, victim, tick);
+        if (checkMultiAura(attacker, d, victim, tick)) e.setCancelled(true);
 
         // ---------------- Criticals: cios krytyczny bez prawdziwego skoku (pakietowe krytyki)
         var crit = plugin.settings().check(CheckType.CRITICALS);
@@ -106,7 +106,9 @@ public final class CombatCheck implements Listener {
                 }
             } else if (best > alertFrom) {
                 // troche ponad 3.1: tylko alert dla adminow, bez punktow (moze to byc lag)
-                plugin.violations().alertOnly(attacker, d, CheckType.REACH, info + " - tylko ostrzezenie");
+                // cios sie nie liczy, ale bez punktow do bana
+                if (reach.b("cancel-hits", true)) e.setCancelled(true);
+                plugin.violations().alertOnly(attacker, d, CheckType.REACH, info + " - tylko ostrzezenie, cios zablokowany");
                 d.addBuffer(CheckType.REACH, -0.1);
             } else {
                 d.addBuffer(CheckType.REACH, -0.25);
@@ -122,6 +124,13 @@ public final class CombatCheck implements Listener {
             boolean look = looksAt(eye, eyeLoc.getDirection(), expanded);
             debug(attacker, String.format("<gray>cios: dystans <white>%.2f</white>, celownik na celu: %s", best,
                     look ? "<green>tak" : "<red>NIE (sprawdzam jeszcze 2 ticki)"));
+            if (!look && hitbox.b("cancel-hits", true)
+                    && d.curLookDir != null && !looksAt(eye, d.curLookDir, expanded)
+                    && (d.prevLookDir == null || !looksAt(eye, d.prevLookDir, expanded))) {
+                // ani obecny, ani poprzedni obrot nie celuje w cel -> cios sie nie liczy
+                e.setCancelled(true);
+                debug(attacker, "<red>cios zablokowany (obok hitboxa)");
+            }
             if (!look) {
                 // klient wysyla atak przed obrotem z tego samego ticka - sprawdzamy jeszcze 2 kolejne ticki
                 d.pendingHitboxes.add(new PlayerData.PendingHitbox(eye, expanded, tick + 2, (target instanceof Player tp ? tp.getName() : "moba " + target.getType().name().toLowerCase())));
@@ -133,6 +142,8 @@ public final class CombatCheck implements Listener {
 
     /** Wywolywane co tick - konczy sprawdzanie odlozonych uderzen. */
     public void tick(Player p, PlayerData d, int tick) {
+        d.prevLookDir = d.curLookDir;
+        d.curLookDir = p.getLocation().getDirection();
         if (!d.pendingSwings.isEmpty() && d.pendingSwings.get(0) <= tick) {
             d.pendingSwings.remove(0);
             double buf = d.addBuffer(CheckType.NOSWING, 1);
@@ -160,7 +171,8 @@ public final class CombatCheck implements Listener {
         }
     }
 
-    private void checkMultiAura(Player attacker, PlayerData d, LivingEntity victim, int tick) {
+    private boolean checkMultiAura(Player attacker, PlayerData d, LivingEntity victim, int tick) {
+        boolean bad = false;
         Settings multi = new Settings(plugin, CheckType.MULTIAURA);
         Vector to = victim.getLocation().toVector().subtract(attacker.getLocation().toVector());
         double yaw = Math.toDegrees(Math.atan2(-to.getX(), to.getZ()));
@@ -169,11 +181,13 @@ public final class CombatCheck implements Listener {
             if (diff > multi.d("min-angle", 70)) {
                 plugin.violations().flag(attacker, d, CheckType.MULTIAURA,
                         String.format("2 cele w 1 ticku, kat %.0f°", diff));
+                bad = true;
             }
         }
         d.lastAttackTick = tick;
         d.lastAttackEntity = victim.getEntityId();
         d.lastAttackYaw = yaw;
+        return bad;
     }
 
     /**

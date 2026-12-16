@@ -4,7 +4,7 @@ Plugin do serwera **Purpur / Paper 1.21.4** (Java 21).
 
 ## Jak wrzucić na serwer
 1. Wyłącz serwer.
-2. Wrzuć plik `BellHubAC-1.1.2.jar` do folderu `plugins/`.
+2. Wrzuć plik `BellHubAC-1.1.3.jar` do folderu `plugins/`.
 3. Włącz serwer. Plugin sam stworzy `plugins/BellHubAC/config.yml`.
 4. Sprawdź w konsoli: `plugins` – BellHubAC powinien być na zielono.
 
@@ -36,4 +36,4 @@ Każde wykrycie daje punkty (VL). Alert widzą admini, wszystko trafia do
 cd anticheat
 gradle build
 ```
-Gotowy plik: `build/libs/BellHubAC-1.1.2.jar`.
+Gotowy plik: `build/libs/BellHubAC-1.1.3.jar`.
