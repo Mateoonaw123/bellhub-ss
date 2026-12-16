@@ -38,6 +38,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private ElytraCheck elytra;
     private AimCheck aim;
     private CombatExtraCheck combatExtra;
+    private BossBarManager bossBar;
     private NoSlowCheck noSlow;
     private InventoryCheck inventory;
     private int decayTaskId = -1;
@@ -51,6 +52,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         updateConfigIfOld();
         settings = new Settings(getConfig());
         violations = new ViolationManager(this);
+        bossBar = new BossBarManager(this);
         movement = new MovementCheck(this);
         combat = new CombatCheck(this);
         clicks = new ClickCheck(this);
@@ -82,6 +84,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
 
         Bukkit.getScheduler().runTaskTimer(this, this::tick, 1L, 1L);
         scheduleDecay();
+        bossBar.start();
         getLogger().info("BellHubAC wlaczony.");
     }
 
@@ -123,6 +126,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         reloadConfig();
         settings = new Settings(getConfig());
         scheduleDecay();
+        bossBar.start();
     }
 
     private void scheduleDecay() {
@@ -175,11 +179,13 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         join(e.getPlayer());
+        bossBar.refreshViewer(e.getPlayer());
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         data.remove(e.getPlayer().getUniqueId());
+        bossBar.quit(e.getPlayer());
     }
 
     public PlayerData data(Player p) {
@@ -195,6 +201,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
 
     public ElytraCheck elytraCheck() { return elytra; }
     public AimCheck aimCheck() { return aim; }
+    public BossBarManager bossBar() { return bossBar; }
 
     public void debug(Player p, String msg) {
         if (debug.contains(p.getUniqueId())) {

@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 25
+config-version: 26
 
 # Nazwa antycheata - wstawiana wszedzie tam, gdzie jest %name% (zmiana w grze: /ac name <nazwa>)
 name: "BellHubAC"
@@ -321,6 +321,33 @@ checks:
     alert-from-vl: 1
     punishments: {}
 
+# BossBar dla administracji (permisja bellhubac.bossbar, komenda /ac bossbar [on|off]).
+# Strony zmieniaja sie co page-seconds. Kolor: zielony / zolty od yellow-detections / czerwony
+# od red-detections albo przy kazdym RAZACYM wykryciu. Pasek wypelnia sie do red-detections.
+# Placeholdery: %name% %status% %detections% %blatant% %warnings% %suspects% %window%
+#   %top_player% %top_check% %top_checks% %top_score% %top_ping% %top_cps% %server_top_check%
+#   %last% %last_info% %last_ago% %tps% %online% %bans% %total%
+# Strony z %top_...% pokazuja sie tylko, gdy ktos ma wykrycia.
+bossbar:
+  enabled: true
+  visible-by-default: true
+  update-interval-ticks: 20
+  page-seconds: 5
+  window-seconds: 120
+  yellow-detections: 3
+  red-detections: 10
+  # od tylu "punktow" w oknie gracz liczy sie jako podejrzany (razace wykrycie = 3)
+  suspect-detections: 2
+  status:
+    green: "<green>SPOKOJNIE"
+    yellow: "<yellow>PODEJRZANE"
+    red: "<red><bold>ALARM</bold>"
+  pages:
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> %status% <dark_gray>|</dark_gray> <white>Wykrycia: <yellow>%detections%</yellow> <gray>(razace: <red>%blatant%</red>)</gray> <dark_gray>|</dark_gray> <white>Podejrzani: <red>%suspects%</red> <dark_gray>|</dark_gray> <gray>ostatnie %window%s"
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> <white>Najbardziej podejrzany: <red>%top_player%</red> <dark_gray>|</dark_gray> <gray>%top_checks%</gray> <dark_gray>|</dark_gray> <white>Ping <yellow>%top_ping%ms</yellow> CPS <yellow>%top_cps%</yellow>"
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> <white>Ostatnie: <red>%last%</red> <gray>(%last_ago%)</gray> <dark_gray>|</dark_gray> <gray>%last_info%"
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> <white>TPS %tps%</white> <dark_gray>|</dark_gray> <white>Online: <aqua>%online%</aqua> <dark_gray>|</dark_gray> <white>Najczestszy cheat: <red>%server_top_check%</red> <dark_gray>|</dark_gray> <white>Wykryc: <yellow>%total%</yellow> Banow: <red>%bans%</red> <gray>(od startu)"
+
 # Wszystkie wiadomosci (zmiana w grze: /ac message <klucz> <tekst>). %name% = nazwa antycheata.
 messages:
   alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"
@@ -337,3 +364,5 @@ messages:
   debug-prefix: "<dark_gray>[AC debug]</dark_gray> "
   no-violations: "<green>Brak naruszen."
   changed: "<green>Zmieniono. Tak to teraz wyglada."
+  bossbar-on: "<green>BossBar wlaczony."
+  bossbar-off: "<red>BossBar wylaczony."

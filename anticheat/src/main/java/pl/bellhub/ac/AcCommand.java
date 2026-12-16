@@ -19,7 +19,7 @@ import java.util.List;
 public final class AcCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of("alerts", "info", "reset", "reload", "debug",
-            "name", "prefix", "reason", "message");
+            "name", "prefix", "reason", "message", "bossbar");
     private final BellHubAC plugin;
     private final MiniMessage mm = MiniMessage.miniMessage();
 
@@ -81,6 +81,15 @@ public final class AcCommand implements TabExecutor {
                     plugin.debugPlayers().add(p.getUniqueId());
                     send(p, msg("debug-on", "<green>Debug wlaczony - zobaczysz analize kazdego swojego uderzenia."));
                 }
+            }
+            case "bossbar" -> {
+                if (!(sender instanceof Player p) || !check(sender, sub)) return true;
+                if (!p.hasPermission("bellhubac.bossbar")) {
+                    send(p, msg("no-permission", "<red>Brak uprawnien."));
+                    return true;
+                }
+                boolean on = plugin.bossBar().toggle(p, args.length > 1 ? args[1] : null);
+                send(p, on ? msg("bossbar-on", "<green>BossBar wlaczony.") : msg("bossbar-off", "<red>BossBar wylaczony."));
             }
             case "reload" -> {
                 if (!check(sender, sub)) return true;
@@ -166,6 +175,7 @@ public final class AcCommand implements TabExecutor {
                         {"reset", "/ac reset <gracz>", "wyzeruj punkty"},
                         {"reload", "/ac reload", "przeladuj config"},
                         {"debug", "/ac debug", "analiza Twoich uderzen (do testow)"},
+                        {"bossbar", "/ac bossbar [on|off]", "pokaz/ukryj BossBar antycheata"},
                         {"name", "/ac name <nazwa>", "zmien nazwe antycheata"},
                         {"prefix", "/ac prefix <tekst>", "zmien prefix wiadomosci"},
                         {"reason", "/ac reason <tekst>", "zmien powod bana"},
@@ -189,6 +199,8 @@ public final class AcCommand implements TabExecutor {
                     || (s.equals("alerts") && sender.hasPermission("bellhubac.alerts")))) out.add(s);
         } else if (args.length == 2 && (args[0].equalsIgnoreCase("info") || args[0].equalsIgnoreCase("reset"))) {
             for (Player p : Bukkit.getOnlinePlayers()) if (p.getName().toLowerCase().startsWith(args[1].toLowerCase())) out.add(p.getName());
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("bossbar")) {
+            for (String s : List.of("on", "off")) if (s.startsWith(args[1].toLowerCase())) out.add(s);
         } else if (args.length == 2 && args[0].equalsIgnoreCase("message")) {
             var sec = plugin.getConfig().getConfigurationSection("messages");
             if (sec != null) for (String k : sec.getKeys(false)) if (k.startsWith(args[1])) out.add(k);

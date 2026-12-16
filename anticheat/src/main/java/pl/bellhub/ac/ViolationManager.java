@@ -71,6 +71,7 @@ public final class ViolationManager {
             }
         }
         log(player, type, vl, info);
+        plugin.bossBar().detection(player, type, data.lastBlatant, info);
         punish(player, data, type, cs, vl);
         autoBan(player, data, type);
     }
@@ -89,6 +90,7 @@ public final class ViolationManager {
         }
         if (data.blatantHits.size() < s.banAfter) return;
         data.banned = true;
+        plugin.bossBar().ban(player);
         String summary = data.vl.entrySet().stream()
                 .map(e -> e.getKey().display() + " x" + (int) Math.floor(e.getValue()))
                 .reduce((a, b) -> a + ", " + b).orElse("");
@@ -116,6 +118,7 @@ public final class ViolationManager {
         data.lastAlert.put(type, now);
         alert(player, type, data.vl(type), info);
         log(player, type, data.vl(type), info);
+        plugin.bossBar().warning(player, type, info);
     }
 
     private void alert(Player player, CheckType type, double vl, String info) {

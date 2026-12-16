@@ -15,12 +15,19 @@ permissions:
     default: op
     children:
       bellhubac.alerts: true
+      bellhubac.bossbar: true
       bellhubac.command.*: true
   bellhubac.command.*:
     description: Wszystkie komendy /ac
     default: op
     children:
-      bellhubac.command.alerts: true
+      bellhubac.bossbar:
+    description: Widzi BossBar antycheata
+    default: op
+  bellhubac.command.bossbar:
+    description: /ac bossbar - pokaz/ukryj BossBar
+    default: op
+  bellhubac.command.alerts: true
       bellhubac.command.info: true
       bellhubac.command.reset: true
       bellhubac.command.reload: true
@@ -29,8 +36,15 @@ permissions:
       bellhubac.command.prefix: true
       bellhubac.command.reason: true
       bellhubac.command.message: true
+      bellhubac.command.bossbar: true
   bellhubac.alerts:
     description: Widzi alerty i bany antycheata
+    default: op
+  bellhubac.bossbar:
+    description: Widzi BossBar antycheata
+    default: op
+  bellhubac.command.bossbar:
+    description: /ac bossbar - pokaz/ukryj BossBar
     default: op
   bellhubac.command.alerts:
     description: /ac alerts - wlacza/wylacza alerty
