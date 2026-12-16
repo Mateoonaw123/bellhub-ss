@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 18
+config-version: 19
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -162,24 +162,15 @@ checks:
     decay: 1
     alert-from-vl: 1
     punishments: {}
-  fastbreak:
-    # Niszczenie blokow szybciej niz pozwala narzedzie i efekty (FastBreak, PacketBreak)
-    enabled: true
-    # Blok musi byc kopany co najmniej 85% normalnego czasu (minus 2 ticki na lag)
-    min-ratio: 0.85
-    # Uwaga: wysokie enchanty (np. Efficiency 40) sa liczone automatycznie - blok niszczony od razu nie jest sprawdzany.
-    # Bloki i swiaty, ktorych FastBreak i Nuker w ogole nie sprawdzaja (np. generatory). Nazwy jak w grze po angielsku.
-    ignored-blocks: []
-    #  - OAK_LOG
-    #  - STONE
-    ignored-worlds: []
-    #  - generatory
-    decay: 1
-    alert-from-vl: 1
-    punishments: {}
   nuker:
-    # Niszczenie blokow, na ktore gracz nie patrzy, albo za daleko (Nuker, AutoMine)
+    # Nuker / AutoMine. Uczciwe kopanie (nawet Efficiency 40 na generatorze) to max 1 blok na tick,
+    # tylko ten, na ktory patrzysz, w zasiegu reki i nie za sciana. Wszystko inne jest blokowane.
     enabled: true
+    max-blocks-per-tick: 2
+    max-distance: 5.3
+    # Bloki i swiaty, ktorych Nuker w ogole nie sprawdza. Nazwy po angielsku, np. OAK_LOG.
+    ignored-blocks: []
+    ignored-worlds: []
     decay: 1
     alert-from-vl: 1
     punishments: {}

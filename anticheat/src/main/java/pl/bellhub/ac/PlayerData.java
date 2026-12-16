@@ -95,6 +95,8 @@ public final class PlayerData {
     // --- swiat / ekwipunek ---
     public Location breakBlock;
     public int breakStartTick;
+    public int breakTick;
+    public int breaksThisTick;
     public int lastBreakTick;
     public boolean lastBreakSlow;
     public float breakSpeedStart;

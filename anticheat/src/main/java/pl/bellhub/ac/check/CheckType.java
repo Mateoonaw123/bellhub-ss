@@ -14,7 +14,6 @@ public enum CheckType {
     TIMER("timer", "Timer"),
     FASTPLACE("fastplace", "FastPlace"),
     SCAFFOLD("scaffold", "Scaffold"),
-    FASTBREAK("fastbreak", "FastBreak"),
     NUKER("nuker", "Nuker"),
     GHOSTHAND("ghosthand", "GhostHand"),
     CHESTSTEALER("cheststealer", "ChestStealer"),
