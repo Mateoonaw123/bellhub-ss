@@ -10,7 +10,8 @@ public enum CheckType {
     NOFALL("nofall", "NoFall"),
     VELOCITY("velocity", "AntiKB"),
     ELYTRA("elytra", "Elytra (Komar)"),
-    NOSLOW("noslow", "NoSlow");
+    NOSLOW("noslow", "NoSlow"),
+    TIMER("timer", "Timer");
 
     private final String key;
     private final String display;

@@ -45,6 +45,10 @@ public final class PlayerData {
     public int glideUntil;
     public final ArrayDeque<Double> horizontal = new ArrayDeque<>();
 
+    // --- timer ---
+    public long lastMovePacket;
+    public double timerBalance;
+
     // --- fly ---
     public int airTicks;
     public double airStartY;

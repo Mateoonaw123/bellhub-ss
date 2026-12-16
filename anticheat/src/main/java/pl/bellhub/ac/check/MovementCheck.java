@@ -16,6 +16,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
@@ -53,9 +54,48 @@ public final class MovementCheck implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTeleport(PlayerTeleportEvent e) {
         PlayerData d = plugin.data(e.getPlayer());
+        d.timerBalance = 0;
+        // korekta serwera ("moved too quickly/wrongly") - nie zwalnia z checkow, tylko nie liczymy tego skoku
+        if (e.getCause() == PlayerTeleportEvent.TeleportCause.UNKNOWN && e.getTo() != null
+                && e.getFrom().getWorld() == e.getTo().getWorld() && e.getFrom().distanceSquared(e.getTo()) < 64) {
+            d.lastLoc = e.getTo().clone();
+            return;
+        }
         d.exemptUntil = Bukkit.getCurrentTick() + 10 + e.getPlayer().getPing() / 50;
         d.lastLoc = null;
         if (e.getTo() != null) d.lastGroundLoc = e.getTo().clone();
+    }
+
+    /**
+     * Timer: klient wysyla wiecej tickow ruchu niz 20 na sekunde.
+     * Liczymy "balans" czasu: kazdy pakiet ruchu to 50 ms gry, porownane z prawdziwym czasem.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent e) {
+        Player p = e.getPlayer();
+        PlayerData d = plugin.data(p);
+        long now = System.nanoTime();
+        if (d.lastMovePacket == 0) {
+            d.lastMovePacket = now;
+            return;
+        }
+        double elapsed = (now - d.lastMovePacket) / 1_000_000.0;
+        d.lastMovePacket = now;
+        var cs = plugin.settings().check(CheckType.TIMER);
+        int tick = Bukkit.getCurrentTick();
+        if (!cs.enabled || p.getGameMode() == GameMode.SPECTATOR || p.isInsideVehicle()
+                || tick < d.exemptUntil || Bukkit.getTPS()[0] < plugin.settings().minTps) {
+            d.timerBalance = 0;
+            return;
+        }
+        d.timerBalance += 50.0 - elapsed;
+        if (d.timerBalance < -1000) d.timerBalance = -1000; // zapas po lagu / staniu w miejscu
+        double max = cs.d("max-ahead-ms", 300);
+        if (d.timerBalance > max) {
+            d.timerBalance = 0;
+            plugin.violations().flag(p, d, CheckType.TIMER, "gra szybciej niz 20 tickow/s");
+            if (cs.b("setback", true)) setback(p, d, CheckType.TIMER);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

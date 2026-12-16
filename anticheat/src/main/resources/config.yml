@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 7
+config-version: 8
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -64,7 +64,7 @@ checks:
       - PHANTOM
     cancel-hits: true
     decay: 1
-    alert-from-vl: 3
+    alert-from-vl: 1
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
@@ -73,7 +73,7 @@ checks:
     enabled: true
     min-angle: 70
     decay: 1
-    alert-from-vl: 2
+    alert-from-vl: 1
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
@@ -84,7 +84,7 @@ checks:
     # Zbyt rowne klikanie (odchylenie w ms). Im mniej, tym ostrzej.
     min-deviation-ms: 12
     decay: 1
-    alert-from-vl: 3
+    alert-from-vl: 1
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
@@ -94,7 +94,7 @@ checks:
     multiplier: 1.0
     setback: true
     decay: 1
-    alert-from-vl: 3
+    alert-from-vl: 1
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
@@ -102,7 +102,7 @@ checks:
     enabled: true
     setback: true
     decay: 1
-    alert-from-vl: 3
+    alert-from-vl: 1
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
@@ -111,7 +111,7 @@ checks:
     # Gracz dostaje obrazenia, ktore by dostal bez cheata
     apply-damage: true
     decay: 1
-    alert-from-vl: 2
+    alert-from-vl: 1
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
@@ -121,7 +121,7 @@ checks:
     # Minimalna czesc odrzutu, ktora gracz musi przyjac (0.3 = 30%)
     min-ratio: 0.3
     decay: 1
-    alert-from-vl: 3
+    alert-from-vl: 1
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
@@ -144,6 +144,17 @@ checks:
     enabled: true
     max-speed-cobweb: 2.0
     max-speed-using-item: 2.5
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  timer:
+    # Timer: gra przyspieszona (wiecej niz 20 tickow na sekunde). Cofa gracza.
+    enabled: true
+    # Ile ms gracz moze "wyprzedzic" serwer, zanim zostanie zlapany (lag daje do ~200)
+    max-ahead-ms: 300
     setback: true
     decay: 1
     alert-from-vl: 1
