@@ -66,6 +66,30 @@ public final class ViolationManager {
         }
         log(player, type, vl, info);
         punish(player, data, type, cs, vl);
+        autoBan(player, data);
+    }
+
+    /** Wbudowany ban (bez innych pluginow): po X wykryciach lacznie ze wszystkich checkow. */
+    private void autoBan(Player player, PlayerData data) {
+        Settings s = plugin.settings();
+        if (!s.banEnabled || data.banned) return;
+        double total = 0;
+        for (double v : data.vl.values()) total += v;
+        if (total < s.banAfter) return;
+        data.banned = true;
+        String summary = data.vl.entrySet().stream()
+                .map(e -> e.getKey().display() + " x" + (int) Math.floor(e.getValue()))
+                .reduce((a, b) -> a + ", " + b).orElse("");
+        plugin.getLogger().warning("BAN " + player.getName() + " na " + s.banDays + " dni (" + summary + ")");
+        log(player, pl.bellhub.ac.check.CheckType.REACH, total, "BAN " + s.banDays + "d: " + summary);
+        Component note = mm.deserialize(s.prefix + "<red>" + player.getName() + "</red> <gray>zbanowany na <white>"
+                + s.banDays + " dni</white> (" + mm.escapeTags(summary) + ")");
+        for (Player admin : Bukkit.getOnlinePlayers()) {
+            if (admin.hasPermission("bellhubac.alerts")) admin.sendMessage(note);
+        }
+        // ban w nastepnym ticku, zeby nie wyrzucac gracza w srodku obslugi zdarzenia
+        Bukkit.getScheduler().runTask(plugin, () ->
+                player.ban(s.banReason, java.time.Duration.ofDays(s.banDays), "BellHubAC", true));
     }
 
     /** Alert dla adminow bez dodawania punktow. */

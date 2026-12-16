@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 11
+config-version: 12
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -21,17 +21,23 @@ min-tps: 18.0
 # Zapisywac wszystkie wykrycia do pliku plugins/BellHubAC/violations.log
 log-to-file: true
 
+# BAN - wbudowany, nie potrzebuje zadnego innego pluginu.
+# Gracz dostaje bana, gdy uzbiera tyle wykryc LACZNIE ze wszystkich checkow.
+# Ochrona przed niesluszna kara: ten sam check liczy sie najwyzej raz na sekunde,
+# a punkty spadaja o 1 co "decay-every-seconds". Alerty "tylko ostrzezenie" (reach 3.1-3.4) sie nie licza.
+ban:
+  enabled: true
+  after-detections: 10
+  days: 7
+  reason: "Cheaty - BellHubAC"
+
 # Wspolny wpis dla kazdego checku:
 #   enabled  - czy check dziala
 #   decay    - o ile spada VL co "decay-every-seconds"
 #   alert-from-vl - od ilu VL admini dostaja alert
 #   punishments - komendy wykonywane z konsoli po przekroczeniu VL
 #                 %player% = nick gracza, %vl% = punkty, %check% = nazwa checku
-#
-#   USTAWIENIE BELLHUB: ban na 7 dni dopiero przy 12 wykryciu za ten sam cheat.
-#   Punkty spadaja co "decay-every-seconds", wiec 12 trzeba nazbierac w krotkim czasie -
-#   pojedyncze fałszywki od lagu nigdy nie dojda do bana.
-#   Jesli Twoj plugin od banow ma inna komende, zmien "tempban %player% 7d ..." ponizej.
+#   Domyslnie puste - ban robi sekcja "ban" wyzej.
 checks:
   reach:
     enabled: true
@@ -43,9 +49,7 @@ checks:
     cancel-hits: true
     decay: 1
     alert-from-vl: 0
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   hitbox:
     # KillAura / Hitboxy / uderzanie bez patrzenia na przeciwnika (gracze i moby)
     enabled: true
@@ -65,18 +69,14 @@ checks:
     cancel-hits: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   multiaura:
     # Uderzanie kilku graczy w roznych kierunkach w jednej chwili
     enabled: true
     min-angle: 70
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   autoclicker:
     enabled: true
     # Maksymalne CPS. Butterfly/jitter potrafi dac ~20, wiec nie ustawiaj za nisko.
@@ -85,9 +85,7 @@ checks:
     min-deviation-ms: 12
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   speed:
     enabled: true
     # Mnoznik limitu predkosci (1.0 = normalnie, wieksze = lagodniej)
@@ -95,26 +93,20 @@ checks:
     setback: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   fly:
     enabled: true
     setback: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   nofall:
     enabled: true
     # Gracz dostaje obrazenia, ktore by dostal bez cheata
     apply-damage: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   velocity:
     # AntiKnockback - gracz nie odlatuje po uderzeniu
     enabled: true
@@ -122,9 +114,7 @@ checks:
     min-ratio: 0.3
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   elytra:
     # "Komar": gonienie na elytrze z fajerwerkami szybszymi niz pozwala gra.
     # Gra pozwala odpalic najwyzej 5 fajerwerkow na sekunde, a lot z nimi to ok. 34 kratki/s.
@@ -134,9 +124,7 @@ checks:
     max-speed: 45
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   noslow:
     # Normalne chodzenie w pajeczynie albo podczas jedzenia refow/koxow, picia, luku, tarczy.
     # Legalnie w pajeczynie idzie sie ok. 0.7 kratki/s, a jedzac ok. 1 kratke/s.
@@ -147,9 +135,7 @@ checks:
     setback: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   timer:
     # Timer: gra przyspieszona (wiecej niz 20 tickow na sekunde). Cofa gracza.
     enabled: true
@@ -158,18 +144,14 @@ checks:
     setback: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   fastplace:
     # Stawianie blokow szybciej niz pozwala gra (najwyzej 5 na sekunde). Nadmiarowe bloki sie nie stawiaja.
     enabled: true
     max-per-second: 9
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   scaffold:
     # Stawianie bloku na scianie, na ktora gracz nie patrzy (Scaffold / auto-bridge)
     enabled: true
@@ -177,9 +159,7 @@ checks:
     cancel: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   fastbreak:
     # Niszczenie blokow szybciej niz pozwala narzedzie i efekty (FastBreak, PacketBreak)
     enabled: true
@@ -187,85 +167,65 @@ checks:
     min-ratio: 0.7
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   nuker:
     # Niszczenie blokow, na ktore gracz nie patrzy, albo za daleko (Nuker, AutoMine)
     enabled: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   ghosthand:
     # Otwieranie skrzynek przez sciane (GhostHand)
     enabled: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   cheststealer:
     # Wyciaganie ze skrzynki szybciej, niz czlowiek zdazy ja zobaczyc
     enabled: true
     min-reaction-ms: 80
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   autototem:
     # Nowy totem w drugiej rece szybciej niz czlowiek zdazy (AutoTotem)
     enabled: true
     min-reaction-ms: 150
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   inventorymove:
     # Klikanie w ekwipunku w trakcie biegania (InventoryMove)
     enabled: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   step:
     # Wchodzenie na wysoki blok bez skoku (Step)
     enabled: true
     setback: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   waterwalk:
     # Chodzenie po wodzie lub lawie (WaterWalk / Jesus)
     enabled: true
     setback: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   noswing:
     # Bicie bez machania reka (NoSwing)
     enabled: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   criticals:
     # Ciosy krytyczne bez prawdziwego skoku (Criticals)
     enabled: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
   waterspeed:
     # Plywanie szybciej niz pozwala gra (WaterSpeed). Nie liczy Depth Strider i Dolphin's Grace.
     enabled: true
@@ -273,9 +233,7 @@ checks:
     setback: true
     decay: 1
     alert-from-vl: 1
-    punishments:
-      12:
-        - "tempban %player% 7d Cheaty - BellHubAC"
+    punishments: {}
 
 messages:
   alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"

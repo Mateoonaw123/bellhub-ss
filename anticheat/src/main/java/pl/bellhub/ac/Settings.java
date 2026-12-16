@@ -34,6 +34,10 @@ public final class Settings {
     public int maxPing;
     public double minTps;
     public boolean logToFile;
+    public boolean banEnabled;
+    public int banAfter;
+    public int banDays;
+    public String banReason;
     public final Map<CheckType, CheckSettings> checks = new EnumMap<>(CheckType.class);
     public ConfigurationSection messages;
 
@@ -44,6 +48,10 @@ public final class Settings {
         minTps = cfg.getDouble("min-tps", 18.0);
         logToFile = cfg.getBoolean("log-to-file", true);
         messages = cfg.getConfigurationSection("messages");
+        banEnabled = cfg.getBoolean("ban.enabled", true);
+        banAfter = Math.max(1, cfg.getInt("ban.after-detections", 10));
+        banDays = Math.max(1, cfg.getInt("ban.days", 7));
+        banReason = cfg.getString("ban.reason", "Cheaty - BellHubAC");
         for (CheckType type : CheckType.values()) {
             CheckSettings cs = new CheckSettings();
             ConfigurationSection sec = cfg.getConfigurationSection("checks." + type.key());

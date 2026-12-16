@@ -22,6 +22,7 @@ public final class PlayerData {
     public record PendingHitbox(Vector eye, List<BoundingBox> boxes, int deadlineTick, String victim) {}
 
     public final UUID uuid;
+    public boolean banned;
 
     // --- punkty naruszen ---
     public final Map<CheckType, Double> vl = new EnumMap<>(CheckType.class);
@@ -151,5 +152,6 @@ public final class PlayerData {
         vl.clear();
         buffer.clear();
         punished.clear();
+        banned = false;
     }
 }
