@@ -114,7 +114,7 @@ public final class WorldCheck implements Listener {
             double buf = d.addBuffer(CheckType.NUKER, 1);
             if (buf >= 3) {
                 d.setBuffer(CheckType.NUKER, 1);
-                plugin.violations().flag(p, d, CheckType.NUKER, "niszczy " + reason);
+                plugin.violations().flag(p, d, CheckType.NUKER, "niszczy " + reason, d.breaksThisTick >= 4 || dist >= 7.0);
             }
         } else {
             d.addBuffer(CheckType.NUKER, -0.1);

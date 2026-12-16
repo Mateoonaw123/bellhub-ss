@@ -23,6 +23,9 @@ public final class PlayerData {
 
     public final UUID uuid;
     public boolean banned;
+    public boolean lastBlatant;
+    public final ArrayDeque<Long> blatantHits = new ArrayDeque<>();
+    public long lastTimerFlag;
 
     // --- punkty naruszen ---
     public final Map<CheckType, Double> vl = new EnumMap<>(CheckType.class);
@@ -159,5 +162,6 @@ public final class PlayerData {
         buffer.clear();
         punished.clear();
         banned = false;
+        blatantHits.clear();
     }
 }

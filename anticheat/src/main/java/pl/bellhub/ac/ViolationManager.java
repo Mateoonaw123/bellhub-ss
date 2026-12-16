@@ -37,7 +37,13 @@ public final class ViolationManager {
     }
 
     public void flag(Player player, PlayerData data, CheckType type, String info) {
-        flag(player, data, type, info, 1.0);
+        flag(player, data, type, info, false);
+    }
+
+    /** blatant = bardzo oczywisty cheat ("duzy odpal") - tylko takie wykrycia licza sie do bana. */
+    public void flag(Player player, PlayerData data, CheckType type, String info, boolean blatant) {
+        data.lastBlatant = blatant;
+        flag(player, data, type, blatant ? info + " [RAZACE]" : info, 1.0);
     }
 
     public void flag(Player player, PlayerData data, CheckType type, String info, double amount) {
@@ -66,22 +72,28 @@ public final class ViolationManager {
         }
         log(player, type, vl, info);
         punish(player, data, type, cs, vl);
-        autoBan(player, data);
+        autoBan(player, data, type);
     }
 
-    /** Wbudowany ban (bez innych pluginow): po X wykryciach lacznie ze wszystkich checkow. */
-    private void autoBan(Player player, PlayerData data) {
+    /**
+     * Wbudowany ban (bez innych pluginow). Zwykle wykrycia tylko blokuja akcje.
+     * Do bana licza sie wylacznie RAZACE wykrycia z ostatnich X sekund.
+     */
+    private void autoBan(Player player, PlayerData data, CheckType type) {
         Settings s = plugin.settings();
-        if (!s.banEnabled || data.banned) return;
-        double total = 0;
-        for (double v : data.vl.values()) total += v;
-        if (total < s.banAfter) return;
+        if (!s.banEnabled || data.banned || !data.lastBlatant) return;
+        long now = System.currentTimeMillis();
+        data.blatantHits.addLast(now);
+        while (!data.blatantHits.isEmpty() && now - data.blatantHits.peekFirst() > s.banWindowSeconds * 1000L) {
+            data.blatantHits.removeFirst();
+        }
+        if (data.blatantHits.size() < s.banAfter) return;
         data.banned = true;
         String summary = data.vl.entrySet().stream()
                 .map(e -> e.getKey().display() + " x" + (int) Math.floor(e.getValue()))
                 .reduce((a, b) -> a + ", " + b).orElse("");
         plugin.getLogger().warning("BAN " + player.getName() + " na " + s.banDays + " dni (" + summary + ")");
-        log(player, pl.bellhub.ac.check.CheckType.REACH, total, "BAN " + s.banDays + "d: " + summary);
+        log(player, type, data.vl(type), "BAN " + s.banDays + "d: " + summary);
         Component note = mm.deserialize(s.prefix + "<red>" + player.getName() + "</red> <gray>zbanowany na <white>"
                 + s.banDays + " dni</white> (" + mm.escapeTags(summary) + ")");
         for (Player admin : Bukkit.getOnlinePlayers()) {

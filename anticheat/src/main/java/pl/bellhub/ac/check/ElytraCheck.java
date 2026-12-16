@@ -71,7 +71,7 @@ public final class ElytraCheck implements Listener {
                 d.setBuffer(CheckType.ELYTRA, 0);
                 d.glide.clear();
                 plugin.violations().flag(p, d, CheckType.ELYTRA,
-                        String.format("lot %.0f kratek/s (max ok. 34 z fajerwerkami)", horizontal));
+                        String.format("lot %.0f kratek/s (max ok. 34 z fajerwerkami)", horizontal), horizontal > 70);
             }
         } else {
             d.addBuffer(CheckType.ELYTRA, -0.2);

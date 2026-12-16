@@ -37,6 +37,7 @@ public final class Settings {
     public boolean banEnabled;
     public int banAfter;
     public int banDays;
+    public int banWindowSeconds;
     public String banReason;
     public final Map<CheckType, CheckSettings> checks = new EnumMap<>(CheckType.class);
     public ConfigurationSection messages;
@@ -49,7 +50,8 @@ public final class Settings {
         logToFile = cfg.getBoolean("log-to-file", true);
         messages = cfg.getConfigurationSection("messages");
         banEnabled = cfg.getBoolean("ban.enabled", true);
-        banAfter = Math.max(1, cfg.getInt("ban.after-detections", 10));
+        banAfter = Math.max(1, cfg.getInt("ban.blatant-detections", 5));
+        banWindowSeconds = Math.max(5, cfg.getInt("ban.within-seconds", 120));
         banDays = Math.max(1, cfg.getInt("ban.days", 7));
         banReason = cfg.getString("ban.reason", "Cheaty - BellHubAC");
         for (CheckType type : CheckType.values()) {

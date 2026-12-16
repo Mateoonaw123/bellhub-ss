@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 19
+config-version: 20
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -22,12 +22,16 @@ min-tps: 18.0
 log-to-file: true
 
 # BAN - wbudowany, nie potrzebuje zadnego innego pluginu.
-# Gracz dostaje bana, gdy uzbiera tyle wykryc LACZNIE ze wszystkich checkow.
-# Ochrona przed niesluszna kara: ten sam check liczy sie najwyzej raz na sekunde,
-# a punkty spadaja o 1 co "decay-every-seconds". Alerty "tylko ostrzezenie" (reach 3.1-3.4) sie nie licza.
+# Zwykle wykrycia NIE banuja - antycheat tylko blokuje akcje (cofa gracza, anuluje cios, blok itd.).
+# Do bana licza sie tylko RAZACE wykrycia ("duzy odpal"), np.:
+#   Reach 4+ kratki, latanie / wiszenie w powietrzu, skok 2+ kratki za wysoko, Speed 60% ponad limit,
+#   Timer wykryty 2 razy w 1.5 s, Nuker 4+ bloki na tick lub z 7+ kratek, 30+ CPS,
+#   multi-aura (cele za plecami), skret w powietrzu ponad 100 stopni, elytra 70+ kratek/s.
+# Ban: gdy gracz uzbiera "blatant-detections" razacych wykryc w ciagu "within-seconds" sekund.
 ban:
   enabled: true
-  after-detections: 10
+  blatant-detections: 5
+  within-seconds: 120
   days: 7
   reason: "Cheaty - BellHubAC"
 
@@ -46,6 +50,8 @@ checks:
     # Powyzej max-distance + leniency (3.4) uderzenie jest blokowane i liczy sie do bana.
     max-distance: 3.1
     leniency: 0.3
+    # Od tej odleglosci wykrycie jest "razace" i liczy sie do bana
+    blatant-distance: 4.0
     cancel-hits: true
     decay: 1
     alert-from-vl: 0

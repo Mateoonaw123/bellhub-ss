@@ -4,7 +4,7 @@ Plugin do serwera **Purpur / Paper 1.21.4** (Java 21).
 
 ## Jak wrzucić na serwer
 1. Wyłącz serwer.
-2. Wrzuć plik `BellHubAC-1.1.7.jar` do folderu `plugins/`.
+2. Wrzuć plik `BellHubAC-1.2.0.jar` do folderu `plugins/`.
 3. Włącz serwer. Plugin sam stworzy `plugins/BellHubAC/config.yml`.
 4. Sprawdź w konsoli: `plugins` – BellHubAC powinien być na zielono.
 
@@ -29,11 +29,11 @@ Elytra „komar” (za szybkie fajerwerki i za szybki lot), NoSlow (pajęczyny, 
 
 Każde wykrycie daje punkty (VL). Alert widzą admini, wszystko trafia do
 `plugins/BellHubAC/violations.log`, a po przekroczeniu progu wykonuje się komenda z configu
-(wbudowany ban na 7 dni po 10 wykryciach łącznie). Punkty same spadają z czasem.
+(zwykłe wykrycia tylko blokują akcje; ban 7 dni tylko za 5 rażących wykryć w 2 minuty). Punkty same spadają z czasem.
 
 ## Budowanie ze źródeł
 ```
 cd anticheat
 gradle build
 ```
-Gotowy plik: `build/libs/BellHubAC-1.1.7.jar`.
+Gotowy plik: `build/libs/BellHubAC-1.2.0.jar`.

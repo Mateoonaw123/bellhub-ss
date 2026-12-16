@@ -93,7 +93,11 @@ public final class MovementCheck implements Listener {
         double max = cs.d("max-ahead-ms", 300);
         if (d.timerBalance > max) {
             d.timerBalance = 0;
-            plugin.violations().flag(p, d, CheckType.TIMER, "gra szybciej niz 20 tickow/s");
+            long nowMs = System.currentTimeMillis();
+            // dwa wykrycia w 1.5 s = gra wyraznie przyspieszona (Timer x1.2 i wiecej)
+            boolean blatant = nowMs - d.lastTimerFlag < 1500;
+            d.lastTimerFlag = nowMs;
+            plugin.violations().flag(p, d, CheckType.TIMER, "gra szybciej niz 20 tickow/s", blatant);
             if (cs.b("setback", true)) setback(p, d, CheckType.TIMER);
         }
     }
@@ -281,7 +285,7 @@ public final class MovementCheck implements Listener {
             plugin.debug(p, String.format("<gray>strafe: skret pedu w powietrzu <red>%.0f°</red> (max %.0f°), licznik %d/4", angle, maxAngle, (int) buf));
             if (buf >= 4) {
                 d.setBuffer(CheckType.STRAFE, 1);
-                plugin.violations().flag(p, d, CheckType.STRAFE, String.format("skret w powietrzu o %.0f°", angle));
+                plugin.violations().flag(p, d, CheckType.STRAFE, String.format("skret w powietrzu o %.0f°", angle), angle > 100);
                 setback(p, d, CheckType.STRAFE);
             }
         } else {
@@ -384,7 +388,7 @@ public final class MovementCheck implements Listener {
                 d.setBuffer(CheckType.SPEED, 0);
                 d.horizontal.clear();
                 plugin.violations().flag(p, d, CheckType.SPEED,
-                        String.format("%.1f/%.1f bloku/s", sum, limit));
+                        String.format("%.1f/%.1f bloku/s", sum, limit), sum > limit * 1.6);
                 setback(p, d, CheckType.SPEED);
             }
         } else {
@@ -406,10 +410,12 @@ public final class MovementCheck implements Listener {
         double jumpVelocity = jumpVelocity(p);
         double[] lim = Physics.limits(jumpVelocity, VANILLA_GRAVITY, WINDOW);
         String reason = null;
+        boolean blatant = false;
 
         // 1) za wysoki skok
         double maxHeight = lim[0] + 0.2;
         if (now.getY() - d.airStartY > maxHeight) {
+            blatant = now.getY() - d.airStartY > maxHeight + 2.0;
             reason = String.format("wysokosc %.2f > %.2f", now.getY() - d.airStartY, maxHeight);
         }
 
@@ -425,19 +431,25 @@ public final class MovementCheck implements Listener {
         if (reason == null && d.airYs.size() == WINDOW + 1 && d.airTicks >= WINDOW + 2) {
             double gain = d.airYs.peekLast() - d.airYs.peekFirst();
             double legit = lim[2] + 3.0;
-            if (gain > legit) reason = String.format("szybowanie %.2f > %.2f", gain, legit);
+            if (gain > legit) {
+                reason = String.format("szybowanie %.2f > %.2f", gain, legit);
+                blatant = gain > -0.5; // przez sekunde w powietrzu prawie nie spada = latanie
+            }
         }
 
         // 4) stoi w powietrzu, ale sie rozglada (czyli pakiety dochodza)
         if (!positionChanged && rotationChanged) d.hoverTicks++;
         else if (positionChanged) d.hoverTicks = 0;
-        if (reason == null && d.hoverTicks > 8) reason = "wisi w powietrzu";
+        if (reason == null && d.hoverTicks > 8) {
+            reason = "wisi w powietrzu";
+            blatant = true;
+        }
 
         if (reason != null) {
             double buf = d.addBuffer(CheckType.FLY, 1);
             if (buf >= 2) {
                 d.setBuffer(CheckType.FLY, 0);
-                plugin.violations().flag(p, d, CheckType.FLY, reason);
+                plugin.violations().flag(p, d, CheckType.FLY, reason, blatant);
                 setback(p, d, CheckType.FLY);
             }
             d.resetAir(now.getY());

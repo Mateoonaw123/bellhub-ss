@@ -100,7 +100,7 @@ public final class CombatCheck implements Listener {
                 double buf = d.addBuffer(CheckType.REACH, 1);
                 if (reach.b("cancel-hits", true)) e.setCancelled(true);
                 if (buf >= 2) {
-                    plugin.violations().flag(attacker, d, CheckType.REACH, info);
+                    plugin.violations().flag(attacker, d, CheckType.REACH, info, best >= reach.d("blatant-distance", 4.0));
                 } else {
                     plugin.violations().alertOnly(attacker, d, CheckType.REACH, info);
                 }
@@ -180,7 +180,7 @@ public final class CombatCheck implements Listener {
             double diff = Math.abs(((yaw - d.lastAttackYaw) % 360 + 540) % 360 - 180);
             if (diff > multi.d("min-angle", 70)) {
                 plugin.violations().flag(attacker, d, CheckType.MULTIAURA,
-                        String.format("2 cele w 1 ticku, kat %.0f°", diff));
+                        String.format("2 cele w 1 ticku, kat %.0f°", diff), diff > 120);
                 bad = true;
             }
         }

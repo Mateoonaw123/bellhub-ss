@@ -92,7 +92,7 @@ public final class ClickCheck implements Listener {
             d.lastCpsFlag = now;
             double buf = d.addBuffer(CheckType.AUTOCLICKER, 1);
             if (buf >= 2) {
-                plugin.violations().flag(p, d, CheckType.AUTOCLICKER, cps + " CPS (limit " + maxCps + ")");
+                plugin.violations().flag(p, d, CheckType.AUTOCLICKER, cps + " CPS (limit " + maxCps + ")", cps >= 30);
             }
         }
 
