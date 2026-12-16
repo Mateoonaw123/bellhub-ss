@@ -24,7 +24,8 @@ public enum CheckType {
     NOSWING("noswing", "NoSwing"),
     CRITICALS("criticals", "Criticals"),
     WATERSPEED("waterspeed", "WaterSpeed"),
-    STRAFE("strafe", "Strafe");
+    STRAFE("strafe", "Strafe"),
+    AIM("aim", "KillAura (Silent Aim)");
 
     private final String key;
     private final String display;

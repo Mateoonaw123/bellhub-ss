@@ -96,6 +96,19 @@ public final class PlayerData {
     public int komarSnapTick = -1000;
     public int komarBlockUntil = -1000;
     public int komarSnapBacks;
+    // --- aim (silent rotations) ---
+    public final ArrayDeque<Double> aimPitch = new ArrayDeque<>();
+    public int aimGcdFails;
+    public int aimTarget = -1;
+    public int aimTargetTick = -1000;
+    public final ArrayDeque<Boolean> aimLock = new ArrayDeque<>();
+    public org.bukkit.util.Vector aimPrevToTarget;
+    public org.bukkit.util.Vector aimSnapDir;
+    public int aimSnapTick = -1000;
+    public int aimSnapBacks;
+    public int aimSnapBackTick = -1000;
+    public int aimBlockUntil = -1000;
+    public long lastAimFlag;
     public int komarSnapBackTick = -1000;
     public long lastKomarFlag;
 

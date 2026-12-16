@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 22
+config-version: 23
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -255,6 +255,28 @@ checks:
     enabled: true
     max-speed: 7.0
     setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  aim:
+    # KillAura z "silent rotations" - cheat obraca glowe tylko dla serwera (u cheatera kamera stoi).
+    # Sprawdzane tylko w walce (3 s od ciosu). Po wykryciu ciosy nie licza sie przez block-ticks.
+    enabled: true
+    # 1) Obroty bez kroku myszki (cheat liczy katy sam). Moze sie mylic przy padzie/kontrolerze
+    #    i kamerze kinowej (F8) - dlatego bez punktow "razacych", tylko blokada ciosow.
+    gcd-enabled: true
+    gcd-samples: 25
+    gcd-fails: 3
+    # 2) Skok celownika na cel przy ciosie (o snap-angle stopni w 1 tick) i powrot zaraz po nim,
+    #    snap-backs razy w 10 s. Skok >= snap-cancel-angle od razu anuluje cios.
+    snap-angle: 45
+    snap-backs: 3
+    snap-cancel-angle: 90
+    # 3) Celownik przyklejony do srodka szybko ruszajacego sie celu (blad <= lock-max-error stopni)
+    lock-max-error: 1.5
+    lock-min-target-move: 5
+    lock-ticks: 12
+    block-ticks: 100
     decay: 1
     alert-from-vl: 1
     punishments: {}

@@ -54,6 +54,7 @@ public final class CombatCheck implements Listener {
 
         if (checkMultiAura(attacker, d, victim, tick)) e.setCancelled(true);
         if (plugin.elytraCheck() != null && plugin.elytraCheck().onGlideAttack(attacker, d, victim, tick)) e.setCancelled(true);
+        if (plugin.aimCheck() != null && plugin.aimCheck().onAttack(attacker, d, victim, tick)) e.setCancelled(true);
 
         // ---------------- Criticals: cios krytyczny bez prawdziwego skoku (pakietowe krytyki)
         var crit = plugin.settings().check(CheckType.CRITICALS);

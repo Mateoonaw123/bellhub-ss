@@ -12,6 +12,7 @@ import pl.bellhub.ac.check.ClickCheck;
 import pl.bellhub.ac.check.InventoryCheck;
 import pl.bellhub.ac.check.WorldCheck;
 import pl.bellhub.ac.check.CombatCheck;
+import pl.bellhub.ac.check.AimCheck;
 import pl.bellhub.ac.check.ElytraCheck;
 import pl.bellhub.ac.check.NoSlowCheck;
 import pl.bellhub.ac.check.MovementCheck;
@@ -34,6 +35,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private CombatCheck combat;
     private ClickCheck clicks;
     private ElytraCheck elytra;
+    private AimCheck aim;
     private NoSlowCheck noSlow;
     private InventoryCheck inventory;
     private int decayTaskId = -1;
@@ -52,6 +54,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         clicks = new ClickCheck(this);
         elytra = new ElytraCheck(this);
         noSlow = new NoSlowCheck(this);
+        aim = new AimCheck(this);
 
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(movement, this);
@@ -62,6 +65,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         inventory = new InventoryCheck(this);
         Bukkit.getPluginManager().registerEvents(inventory, this);
         Bukkit.getPluginManager().registerEvents(elytra, this);
+        Bukkit.getPluginManager().registerEvents(aim, this);
 
         AcCommand cmd = new AcCommand(this);
         var command = getCommand("ac");
@@ -129,6 +133,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
                 movement.tick(p, d, tick, lagging);
                 combat.tick(p, d, tick);
                 elytra.tick(p, d, tick, lagging);
+                aim.tick(p, d, tick, lagging);
                 noSlow.tick(p, d, tick, lagging);
                 inventory.tick(p, d, tick);
             } catch (RuntimeException ex) {
@@ -169,6 +174,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     public java.util.Set<UUID> debugPlayers() { return debug; }
 
     public ElytraCheck elytraCheck() { return elytra; }
+    public AimCheck aimCheck() { return aim; }
 
     public void debug(Player p, String msg) {
         if (debug.contains(p.getUniqueId())) {
