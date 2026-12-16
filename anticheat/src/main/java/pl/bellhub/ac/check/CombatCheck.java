@@ -58,7 +58,7 @@ public final class CombatCheck implements Listener {
         }
         Settings reach = new Settings(plugin, CheckType.REACH);
         if (reach.enabled()) {
-            double alertFrom = reach.d("max-distance", 3.0);
+            double alertFrom = reach.d("max-distance", 3.1);
             double max = alertFrom + reach.d("leniency", 0.3);
             String info = String.format("%.2f kratki (ping %d)", best, attacker.getPing());
             if (best > max) {
@@ -71,7 +71,7 @@ public final class CombatCheck implements Listener {
                     plugin.violations().alertOnly(attacker, d, CheckType.REACH, info);
                 }
             } else if (best > alertFrom) {
-                // troche ponad 3.0: tylko alert dla adminow, bez punktow (moze to byc lag)
+                // troche ponad 3.1: tylko alert dla adminow, bez punktow (moze to byc lag)
                 plugin.violations().alertOnly(attacker, d, CheckType.REACH, info + " - tylko ostrzezenie");
                 d.addBuffer(CheckType.REACH, -0.1);
             } else {

@@ -1,7 +1,7 @@
 plugins { java }
 
 group = "pl.bellhub"
-version = "1.0.3"
+version = "1.0.4"
 
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(21)) }
 
