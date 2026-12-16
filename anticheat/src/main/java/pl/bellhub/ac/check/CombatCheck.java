@@ -39,8 +39,14 @@ public final class CombatCheck implements Listener {
         if (e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK) return;
         if (!(e.getDamager() instanceof Player attacker)) return;
         if (!(e.getEntity() instanceof LivingEntity victim)) return;
-        if (attacker.getGameMode() == GameMode.CREATIVE || attacker.getGameMode() == GameMode.SPECTATOR) return;
-        if (attacker.hasPermission("bellhubac.bypass")) return;
+        if (attacker.getGameMode() == GameMode.CREATIVE || attacker.getGameMode() == GameMode.SPECTATOR) {
+            debug(attacker, "<gray>pominiety: jestes w kreatywie");
+            return;
+        }
+        if (attacker.hasPermission("bellhubac.bypass")) {
+            debug(attacker, "<gray>pominiety: masz bellhubac.bypass");
+            return;
+        }
 
         PlayerData d = plugin.data(attacker);
         int tick = Bukkit.getCurrentTick();
@@ -62,8 +68,17 @@ public final class CombatCheck implements Listener {
         }
         if (plugin.settings().check(CheckType.NOSWING).enabled) d.pendingSwings.add(tick + 3 + attacker.getPing() / 100);
 
-        if (!(victim instanceof Player) && skipMob(victim)) return;
-        if (attacker.isInsideVehicle() || victim.isInsideVehicle()) return;
+        if (!(victim instanceof Player)) {
+            String why = skipReason(victim);
+            if (why != null) {
+                debug(attacker, "<gray>pominiety mob: " + why);
+                return;
+            }
+        }
+        if (attacker.isInsideVehicle() || victim.isInsideVehicle()) {
+            debug(attacker, "<gray>pominiety: pojazd");
+            return;
+        }
         LivingEntity target = victim;
 
         Location eyeLoc = attacker.getEyeLocation();
@@ -104,7 +119,10 @@ public final class CombatCheck implements Listener {
             double expand = hitbox.d("expand", 0.25);
             List<BoundingBox> expanded = new ArrayList<>(boxes.size());
             for (BoundingBox b : boxes) expanded.add(b.clone().expand(expand));
-            if (!looksAt(eye, eyeLoc.getDirection(), expanded)) {
+            boolean look = looksAt(eye, eyeLoc.getDirection(), expanded);
+            debug(attacker, String.format("<gray>cios: dystans <white>%.2f</white>, celownik na celu: %s", best,
+                    look ? "<green>tak" : "<red>NIE (sprawdzam jeszcze 2 ticki)"));
+            if (!look) {
                 // klient wysyla atak przed obrotem z tego samego ticka - sprawdzamy jeszcze 2 kolejne ticki
                 d.pendingHitboxes.add(new PlayerData.PendingHitbox(eye, expanded, tick + 2, (target instanceof Player tp ? tp.getName() : "moba " + target.getType().name().toLowerCase())));
             } else {
@@ -134,7 +152,8 @@ public final class CombatCheck implements Listener {
             } else if (tick >= ph.deadlineTick()) {
                 it.remove();
                 double buf = d.addBuffer(CheckType.HITBOX, 1);
-                if (buf >= 3) {
+                debug(p, "<red>cios obok celu</red> <gray>(licznik " + (int) buf + "/2)");
+                if (buf >= 2) {
                     plugin.violations().flag(p, d, CheckType.HITBOX, "uderzyl " + ph.victim() + " nie patrzac na niego");
                 }
             }
@@ -162,16 +181,25 @@ public final class CombatCheck implements Listener {
      * smok, moby z listy w configu, moby z innych pluginow (MythicMobs, ModelEngine itp. -
      * maja wlasne dane albo nazwe), niewidzialne, z pasazerami i powiekszone/pomniejszone.
      */
-    private boolean skipMob(LivingEntity mob) {
+    private String skipReason(LivingEntity mob) {
         var cs = plugin.settings().check(CheckType.HITBOX);
-        if (!cs.b("check-mobs", true)) return true;
-        if (mob instanceof ComplexLivingEntity || mob instanceof ComplexEntityPart) return true;
+        if (!cs.b("check-mobs", true)) return "check-mobs: false";
+        if (mob instanceof ComplexLivingEntity || mob instanceof ComplexEntityPart) return "smok";
         if (cs.section != null && cs.section.getStringList("ignored-mobs").stream()
-                .anyMatch(n -> n.equalsIgnoreCase(mob.getType().name()))) return true;
-        if (mob.isInvisible() || mob.customName() != null || !mob.getPassengers().isEmpty()) return true;
-        if (!mob.getPersistentDataContainer().getKeys().isEmpty() || !mob.getScoreboardTags().isEmpty()) return true;
+                .anyMatch(n -> n.equalsIgnoreCase(mob.getType().name()))) return "na liscie ignored-mobs";
+        if (mob.isInvisible()) return "niewidzialny (custom model)";
+        if (mob.customName() != null) return "ma wlasna nazwe (boss / mob z pluginu)";
+        if (!mob.getPassengers().isEmpty()) return "ma pasazera";
         AttributeInstance scale = mob.getAttribute(Attribute.SCALE);
-        return scale != null && Math.abs(scale.getValue() - 1.0) > 1.0E-3;
+        if (scale != null && Math.abs(scale.getValue() - 1.0) > 1.0E-3) return "zmieniony rozmiar";
+        return null;
+    }
+
+    /** /ac debug - admin widzi analize kazdego swojego uderzenia. */
+    private void debug(Player p, String msg) {
+        if (plugin.debugPlayers().contains(p.getUniqueId())) {
+            p.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize("<dark_gray>[AC debug]</dark_gray> " + msg));
+        }
     }
 
     /** Pozycje celu, ktore atakujacy mogl widziec przy swoim pingu. */

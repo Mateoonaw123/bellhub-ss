@@ -42,6 +42,14 @@ public final class AcCommand implements TabExecutor {
                     send(p, plugin.settings().message("alerts-off", "<red>Alerty wylaczone."));
                 }
             }
+            case "debug" -> {
+                if (!(sender instanceof Player p) || !admin(sender)) return true;
+                if (plugin.debugPlayers().remove(p.getUniqueId())) send(p, "<red>Debug wylaczony.");
+                else {
+                    plugin.debugPlayers().add(p.getUniqueId());
+                    send(p, "<green>Debug wlaczony - zobaczysz analize kazdego swojego uderzenia.");
+                }
+            }
             case "reload" -> {
                 if (!admin(sender)) return true;
                 plugin.reload();
@@ -81,6 +89,7 @@ public final class AcCommand implements TabExecutor {
                 send(sender, "<gray>/ac info <gracz> <dark_gray>-</dark_gray> punkty, ping, CPS gracza");
                 send(sender, "<gray>/ac reset <gracz> <dark_gray>-</dark_gray> wyzeruj punkty");
                 send(sender, "<gray>/ac reload <dark_gray>-</dark_gray> przeladuj config");
+                send(sender, "<gray>/ac debug <dark_gray>-</dark_gray> pokazuje analize Twoich uderzen (do testow)");
             }
         }
         return true;
@@ -96,7 +105,7 @@ public final class AcCommand implements TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            for (String s : List.of("alerts", "info", "reset", "reload")) if (s.startsWith(args[0].toLowerCase())) out.add(s);
+            for (String s : List.of("alerts", "info", "reset", "reload", "debug")) if (s.startsWith(args[0].toLowerCase())) out.add(s);
         } else if (args.length == 2 && (args[0].equalsIgnoreCase("info") || args[0].equalsIgnoreCase("reset"))) {
             for (Player p : Bukkit.getOnlinePlayers()) if (p.getName().toLowerCase().startsWith(args[1].toLowerCase())) out.add(p.getName());
         }

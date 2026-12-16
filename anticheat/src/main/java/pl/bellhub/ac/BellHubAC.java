@@ -165,6 +165,9 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         return data.values();
     }
 
+    private final java.util.Set<UUID> debug = new java.util.HashSet<>();
+    public java.util.Set<UUID> debugPlayers() { return debug; }
+
     public Settings settings() { return settings; }
     public ViolationManager violations() { return violations; }
     public ClickCheck clicks() { return clicks; }

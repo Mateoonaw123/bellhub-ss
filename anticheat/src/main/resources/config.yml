@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 12
+config-version: 13
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
