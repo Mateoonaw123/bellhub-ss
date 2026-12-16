@@ -32,16 +32,16 @@ public final class ElytraCheck implements Listener {
         PlayerData d = plugin.data(p);
         long now = System.currentTimeMillis();
         d.boosts.addLast(now);
-        while (!d.boosts.isEmpty() && now - d.boosts.peekFirst() > 1000) d.boosts.removeFirst();
+        while (!d.boosts.isEmpty() && now - d.boosts.peekFirst() > 2000) d.boosts.removeFirst();
 
-        int max = (int) cs.d("max-fireworks-per-second", 6);
-        if (d.boosts.size() > max) {
-            e.setCancelled(true); // nadmiarowy fajerwerk po prostu nie dziala
-            if (now - d.lastBoostFlag > 1000) {
-                d.lastBoostFlag = now;
-                plugin.violations().flag(p, d, CheckType.ELYTRA,
-                        d.boosts.size() + " fajerwerkow/s (gra pozwala na 5)");
-            }
+        // spam fajerwerkami jest legalny (gra daje max ~5/s) - nic nie blokujemy,
+        // wykrywamy tylko tempo niemozliwe do wyklikania, liczone z 2 sekund (lag nie przeszkadza)
+        double perSecond = d.boosts.size() / 2.0;
+        double max = cs.d("max-fireworks-per-second", 10);
+        if (perSecond > max && now - d.lastBoostFlag > 2000) {
+            d.lastBoostFlag = now;
+            plugin.violations().flag(p, d, CheckType.ELYTRA,
+                    String.format("%.0f fajerwerkow/s (gra pozwala na ok. 5)", perSecond));
         }
     }
 

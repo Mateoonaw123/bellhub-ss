@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 15
+config-version: 16
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -121,7 +121,8 @@ checks:
     # Gra pozwala odpalic najwyzej 5 fajerwerkow na sekunde, a lot z nimi to ok. 34 kratki/s.
     # Bicie gracza bez patrzenia na niego w locie lapie check "hitbox".
     enabled: true
-    max-fireworks-per-second: 6
+    # Spam fajerwerkami NIE jest blokowany. Wykrycie dopiero przy tempie niemozliwym bez cheata.
+    max-fireworks-per-second: 10
     max-speed: 45
     decay: 1
     alert-from-vl: 1
