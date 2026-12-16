@@ -13,6 +13,7 @@ import pl.bellhub.ac.check.InventoryCheck;
 import pl.bellhub.ac.check.WorldCheck;
 import pl.bellhub.ac.check.CombatCheck;
 import pl.bellhub.ac.check.AimCheck;
+import pl.bellhub.ac.check.CombatExtraCheck;
 import pl.bellhub.ac.check.ElytraCheck;
 import pl.bellhub.ac.check.NoSlowCheck;
 import pl.bellhub.ac.check.MovementCheck;
@@ -36,6 +37,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private ClickCheck clicks;
     private ElytraCheck elytra;
     private AimCheck aim;
+    private CombatExtraCheck combatExtra;
     private NoSlowCheck noSlow;
     private InventoryCheck inventory;
     private int decayTaskId = -1;
@@ -55,6 +57,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         elytra = new ElytraCheck(this);
         noSlow = new NoSlowCheck(this);
         aim = new AimCheck(this);
+        combatExtra = new CombatExtraCheck(this);
 
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(movement, this);
@@ -66,6 +69,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(inventory, this);
         Bukkit.getPluginManager().registerEvents(elytra, this);
         Bukkit.getPluginManager().registerEvents(aim, this);
+        Bukkit.getPluginManager().registerEvents(combatExtra, this);
 
         AcCommand cmd = new AcCommand(this);
         var command = getCommand("ac");
@@ -134,6 +138,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
                 combat.tick(p, d, tick);
                 elytra.tick(p, d, tick, lagging);
                 aim.tick(p, d, tick, lagging);
+                combatExtra.tick(p, d, tick);
                 noSlow.tick(p, d, tick, lagging);
                 inventory.tick(p, d, tick);
             } catch (RuntimeException ex) {

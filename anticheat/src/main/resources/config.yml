@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 23
+config-version: 24
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -277,6 +277,35 @@ checks:
     lock-min-target-move: 5
     lock-ticks: 12
     block-ticks: 100
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  triggerbot:
+    # TriggerBot: cios zawsze dokladnie w ticku naladowania broni, choc celownik byl na celu wczesniej.
+    # Czlowiek reaguje z opoznieniem i rozrzutem. Wykrycie: "perfect" idealnych z ostatnich "samples" ciosow.
+    enabled: true
+    samples: 12
+    perfect: 11
+    block-ticks: 100
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  weaponswap:
+    # ShieldBreaker / MaceSwap: siekiera albo mace wyjeta w tym samym ticku co cios i od razu schowana.
+    # Reczny swap jest legalny - liczy sie dopiero "swaps" takich ciosow w 20 s. Potem takie ciosy nie licza sie przez block-ticks.
+    enabled: true
+    swaps: 3
+    block-ticks: 200
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  wallhit:
+    # Bicie przez sciane: cel calkiem zasloniety pelnymi blokami (szklo, liscie, plotki nie licza sie).
+    # Taki cios zawsze sie nie liczy; wykrycie po "hits" w 10 s, razace od "blatant-hits".
+    enabled: true
+    cancel-hits: true
+    hits: 3
+    blatant-hits: 6
     decay: 1
     alert-from-vl: 1
     punishments: {}

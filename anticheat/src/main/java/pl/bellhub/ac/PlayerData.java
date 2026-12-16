@@ -109,6 +109,23 @@ public final class PlayerData {
     public int aimSnapBackTick = -1000;
     public int aimBlockUntil = -1000;
     public long lastAimFlag;
+    // --- walka: trigger / swap / sciana ---
+    public int lastSwingTick = -1000;
+    public java.lang.ref.WeakReference<org.bukkit.entity.LivingEntity> trigTarget;
+    public int trigTargetTick = -1000;
+    public int trigOnSince = -1;
+    public final ArrayDeque<Integer> trigDelays = new ArrayDeque<>();
+    public int trigBlockUntil = -1000;
+    public int prevSlot = -1;
+    public int slotTick = -1000;
+    public int swapHitTick = -1000;
+    public int swapFromSlot = -1;
+    public String swapWeapon = "";
+    public int swapCount;
+    public int swapCountTick = -1000;
+    public int swapBlockUntil = -1000;
+    public int wallCount;
+    public int wallTick = -1000;
     public int komarSnapBackTick = -1000;
     public long lastKomarFlag;
 

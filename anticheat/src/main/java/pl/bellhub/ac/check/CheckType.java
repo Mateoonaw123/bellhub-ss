@@ -25,7 +25,10 @@ public enum CheckType {
     CRITICALS("criticals", "Criticals"),
     WATERSPEED("waterspeed", "WaterSpeed"),
     STRAFE("strafe", "Strafe"),
-    AIM("aim", "KillAura (Silent Aim)");
+    AIM("aim", "KillAura (Silent Aim)"),
+    TRIGGERBOT("triggerbot", "TriggerBot"),
+    WEAPONSWAP("weaponswap", "ShieldBreaker / MaceSwap"),
+    WALLHIT("wallhit", "KillAura (przez sciane)");
 
     private final String key;
     private final String display;
