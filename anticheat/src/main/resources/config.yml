@@ -110,6 +110,18 @@ checks:
     punishments:
       12:
         - "tempban %player% 7d Cheaty - BellHubAC"
+  elytra:
+    # "Komar": gonienie na elytrze z fajerwerkami szybszymi niz pozwala gra.
+    # Gra pozwala odpalic najwyzej 5 fajerwerkow na sekunde, a lot z nimi to ok. 34 kratki/s.
+    # Bicie gracza bez patrzenia na niego w locie lapie check "hitbox".
+    enabled: true
+    max-fireworks-per-second: 6
+    max-speed: 45
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
 
 messages:
   alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"

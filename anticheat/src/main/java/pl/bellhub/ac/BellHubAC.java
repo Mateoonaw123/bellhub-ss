@@ -9,6 +9,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import pl.bellhub.ac.check.ClickCheck;
 import pl.bellhub.ac.check.CombatCheck;
+import pl.bellhub.ac.check.ElytraCheck;
 import pl.bellhub.ac.check.MovementCheck;
 
 import java.util.Collection;
@@ -24,6 +25,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private MovementCheck movement;
     private CombatCheck combat;
     private ClickCheck clicks;
+    private ElytraCheck elytra;
     private int decayTaskId = -1;
 
     @Override
@@ -34,11 +36,13 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         movement = new MovementCheck(this);
         combat = new CombatCheck(this);
         clicks = new ClickCheck(this);
+        elytra = new ElytraCheck(this);
 
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(movement, this);
         Bukkit.getPluginManager().registerEvents(combat, this);
         Bukkit.getPluginManager().registerEvents(clicks, this);
+        Bukkit.getPluginManager().registerEvents(elytra, this);
 
         AcCommand cmd = new AcCommand(this);
         var command = getCommand("ac");
@@ -82,6 +86,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
             try {
                 movement.tick(p, d, tick, lagging);
                 combat.tick(p, d, tick);
+                elytra.tick(p, d, tick, lagging);
             } catch (RuntimeException ex) {
                 getLogger().warning("Blad sprawdzania " + p.getName() + ": " + ex);
             }

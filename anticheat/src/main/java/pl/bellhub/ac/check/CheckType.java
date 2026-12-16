@@ -8,7 +8,8 @@ public enum CheckType {
     SPEED("speed", "Speed"),
     FLY("fly", "Fly"),
     NOFALL("nofall", "NoFall"),
-    VELOCITY("velocity", "AntiKB");
+    VELOCITY("velocity", "AntiKB"),
+    ELYTRA("elytra", "Elytra (Komar)");
 
     private final String key;
     private final String display;

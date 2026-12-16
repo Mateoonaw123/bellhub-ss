@@ -73,6 +73,11 @@ public final class PlayerData {
     public long lastDig;
     public long lastCpsFlag;
 
+    // --- elytra / komar ---
+    public final ArrayDeque<Long> boosts = new ArrayDeque<>();
+    public final ArrayDeque<double[]> glide = new ArrayDeque<>();
+    public long lastBoostFlag;
+
     // --- walka ---
     public int lastAttackTick = -1;
     public int lastAttackEntity = -1;
