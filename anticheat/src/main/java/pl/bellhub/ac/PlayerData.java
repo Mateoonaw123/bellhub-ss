@@ -85,6 +85,19 @@ public final class PlayerData {
     public final ArrayDeque<Long> boosts = new ArrayDeque<>();
     public final ArrayDeque<double[]> glide = new ArrayDeque<>();
     public long lastBoostFlag;
+    public long lastBoostMs;
+    public int komarTarget = -1;
+    public int komarTargetTick = -1000;
+    public double komarAz = Double.NaN;
+    public final ArrayDeque<double[]> komarOrbit = new ArrayDeque<>(); // {tick, zmiana kata}
+    public final ArrayDeque<Boolean> komarLock = new ArrayDeque<>();
+    public org.bukkit.util.Vector komarPrevToTarget;
+    public org.bukkit.util.Vector komarSnapDir;
+    public int komarSnapTick = -1000;
+    public int komarBlockUntil = -1000;
+    public int komarSnapBacks;
+    public int komarSnapBackTick = -1000;
+    public long lastKomarFlag;
 
     // --- noslow ---
     public final ArrayDeque<Location> noSlowPath = new ArrayDeque<>();

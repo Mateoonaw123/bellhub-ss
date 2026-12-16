@@ -168,6 +168,8 @@ public final class BellHubAC extends JavaPlugin implements Listener {
     private final java.util.Set<UUID> debug = new java.util.HashSet<>();
     public java.util.Set<UUID> debugPlayers() { return debug; }
 
+    public ElytraCheck elytraCheck() { return elytra; }
+
     public void debug(Player p, String msg) {
         if (debug.contains(p.getUniqueId())) {
             p.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()

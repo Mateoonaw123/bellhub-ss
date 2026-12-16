@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 21
+config-version: 22
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -132,6 +132,22 @@ checks:
     # Spam fajerwerkami NIE jest blokowany. Wykrycie dopiero przy tempie niemozliwym bez cheata.
     max-fireworks-per-second: 10
     max-speed: 45
+    # --- KOMAR (elytra + aura). Bicie w locie jest normalne (SkyPvP) - lapiemy tylko rzeczy nieludzkie.
+    # Po wykryciu ciosy w locie nie licza sie przez block-ticks (100 = 5 s).
+    komar-enabled: true
+    # Celownik skacze na cel o tyle stopni w 1 tick przy ciosie -> cios nie liczy sie;
+    # jesli zaraz wraca (cicha aura) 2 razy -> wykrycie.
+    snap-angle: 90
+    # Krazenie wokol uderzonego celu w odleglosci do orbit-distance: pelne kolo w orbit-window-ticks.
+    orbit-distance: 6
+    orbit-degrees: 360
+    orbit-window-ticks: 60
+    # Celownik przyklejony do celu: blad <= lock-max-error stopni, gdy cel przesuwa sie na ekranie
+    # o >= lock-min-target-move stopni/tick, przez lock-ticks z ostatnich 20 tickow.
+    lock-max-error: 1.5
+    lock-min-target-move: 5
+    lock-ticks: 12
+    block-ticks: 100
     decay: 1
     alert-from-vl: 1
     punishments: {}

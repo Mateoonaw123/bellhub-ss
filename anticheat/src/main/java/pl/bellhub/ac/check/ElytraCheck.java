@@ -3,7 +3,10 @@ package pl.bellhub.ac.check;
 import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -32,6 +35,7 @@ public final class ElytraCheck implements Listener {
         PlayerData d = plugin.data(p);
         long now = System.currentTimeMillis();
         d.boosts.addLast(now);
+        d.lastBoostMs = now;
         while (!d.boosts.isEmpty() && now - d.boosts.peekFirst() > 2000) d.boosts.removeFirst();
 
         // spam fajerwerkami jest legalny (gra daje max ~5/s) - nic nie blokujemy,
@@ -45,8 +49,149 @@ public final class ElytraCheck implements Listener {
         }
     }
 
+    // ================= KOMAR (elytra + aura) =================
+
+    /**
+     * Wywolywane przy kazdym ciosie. Zwraca true, gdy cios ma sie nie liczyc.
+     * Blokujemy ciosy w locie, gdy gracz: krazy wokol celu (orbita), ma celownik "przyklejony"
+     * do szybko przesuwajacego sie celu, albo celownik skacze na cel tylko na moment ciosu.
+     */
+    public boolean onGlideAttack(Player p, PlayerData d, LivingEntity victim, int tick) {
+        var cs = plugin.settings().check(CheckType.ELYTRA);
+        if (!cs.enabled || !cs.b("komar-enabled", true) || !p.isGliding()) return false;
+        if (d.komarTarget != victim.getEntityId()) {
+            d.komarTarget = victim.getEntityId();
+            d.komarAz = Double.NaN;
+            d.komarOrbit.clear();
+            d.komarLock.clear();
+            d.komarPrevToTarget = null;
+        }
+        d.komarTargetTick = tick;
+        boolean cancel = false;
+
+        Vector attackDir = p.getEyeLocation().getDirection();
+        double snap = d.curLookDir == null ? 0 : Math.toDegrees(attackDir.angle(d.curLookDir));
+        long sinceBoost = System.currentTimeMillis() - d.lastBoostMs;
+        plugin.debug(p, String.format("<gray>[komar] cios w locie: skok celownika %.0f°, fajerwerka %d ms temu, orbita %.0f°",
+                snap, Math.min(sinceBoost, 99999), orbitSum(d)));
+
+        double snapAngle = cs.d("snap-angle", 90);
+        if (snap > snapAngle) {
+            // celownik przeskoczyl na cel w 1 tick - sprawdzimy, czy zaraz wroci (cicha rotacja aury)
+            d.komarSnapDir = attackDir.clone();
+            d.komarSnapTick = tick;
+            cancel = true;
+            plugin.debug(p, "<red>[komar] cios zablokowany (celownik przeskoczyl o " + (int) snap + "°)");
+        }
+        if (tick < d.komarBlockUntil) {
+            cancel = true;
+            plugin.debug(p, "<red>[komar] cios zablokowany (wykryty komar)");
+        }
+        return cancel;
+    }
+
+    private static double orbitSum(PlayerData d) {
+        double sum = 0;
+        for (double[] o : d.komarOrbit) sum += o[1];
+        return Math.abs(sum);
+    }
+
+    private void komarFlag(Player p, PlayerData d, int tick, String info, boolean blatant) {
+        var cs = plugin.settings().check(CheckType.ELYTRA);
+        d.komarBlockUntil = tick + (int) cs.d("block-ticks", 100);
+        long now = System.currentTimeMillis();
+        if (now - d.lastKomarFlag < 1000) return;
+        d.lastKomarFlag = now;
+        plugin.violations().flag(p, d, CheckType.ELYTRA, "komar: " + info, blatant);
+    }
+
+    private void komarTick(Player p, PlayerData d, int tick) {
+        var cs = plugin.settings().check(CheckType.ELYTRA);
+        if (!cs.b("komar-enabled", true)) return;
+        // co sprawdzamy tylko, gdy gracz leci na elytrze i niedawno (3 s) uderzyl cel
+        if (!p.isGliding() || tick - d.komarTargetTick > 60 || p.getGameMode() == GameMode.CREATIVE) {
+            d.komarAz = Double.NaN;
+            d.komarOrbit.clear();
+            d.komarLock.clear();
+            d.komarPrevToTarget = null;
+            return;
+        }
+        Entity t = null;
+        for (Entity e : p.getNearbyEntities(8, 8, 8)) {
+            if (e.getEntityId() == d.komarTarget) { t = e; break; }
+        }
+        if (!(t instanceof LivingEntity target) || target.isDead()) {
+            d.komarAz = Double.NaN;
+            d.komarPrevToTarget = null;
+            return;
+        }
+        Vector look = p.getLocation().getDirection();
+
+        // 1) cicha rotacja: celownik skoczyl na cel przy ciosie i od razu wrocil
+        if (d.komarSnapDir != null && tick - d.komarSnapTick >= 1) {
+            double back = Math.toDegrees(look.angle(d.komarSnapDir));
+            if (back > cs.d("snap-angle", 90) * 0.75) {
+                // licznik zeruje sie po 10 s bez takiego ciosu
+                if (tick - d.komarSnapBackTick > 200) d.komarSnapBacks = 0;
+                d.komarSnapBackTick = tick;
+                int n = ++d.komarSnapBacks;
+                plugin.debug(p, "<red>[komar] celownik wrocil po ciosie o " + (int) back + "° (licznik " + n + "/2)");
+                if (n >= 2) {
+                    d.komarSnapBacks = 0;
+                    komarFlag(p, d, tick, "celownik skacze na cel tylko na cios (cicha aura)", true);
+                }
+            }
+            d.komarSnapDir = null;
+        }
+
+        Vector center = target.getBoundingBox().getCenter();
+        Vector eye = p.getEyeLocation().toVector();
+        Vector toTarget = center.clone().subtract(eye);
+        double dist = toTarget.length();
+        if (dist < 0.5 || dist > cs.d("orbit-distance", 6)) {
+            d.komarAz = Double.NaN;
+            d.komarPrevToTarget = null;
+            return;
+        }
+
+        // 2) orbita: krazenie dookola celu
+        Vector rel = p.getLocation().toVector().subtract(target.getLocation().toVector());
+        double az = Math.toDegrees(Math.atan2(rel.getZ(), rel.getX()));
+        if (!Double.isNaN(d.komarAz)) {
+            double delta = ((az - d.komarAz) % 360 + 540) % 360 - 180;
+            d.komarOrbit.addLast(new double[]{tick, delta});
+        }
+        d.komarAz = az;
+        int window = (int) cs.d("orbit-window-ticks", 60);
+        while (!d.komarOrbit.isEmpty() && tick - d.komarOrbit.peekFirst()[0] > window) d.komarOrbit.removeFirst();
+        double orbit = orbitSum(d);
+        double orbitMax = cs.d("orbit-degrees", 360);
+        if (orbit >= orbitMax) {
+            d.komarOrbit.clear();
+            komarFlag(p, d, tick, String.format("krazy wokol celu (%.0f° w %.1f s)", orbit, window / 20.0), orbit >= orbitMax * 2);
+        }
+
+        // 3) celownik przyklejony do szybko przesuwajacego sie celu
+        Vector dirTo = toTarget.clone().normalize();
+        if (d.komarPrevToTarget != null) {
+            double move = Math.toDegrees(dirTo.angle(d.komarPrevToTarget));
+            if (move >= cs.d("lock-min-target-move", 5)) {
+                double err = Math.toDegrees(look.angle(dirTo));
+                d.komarLock.addLast(err <= cs.d("lock-max-error", 1.5));
+                while (d.komarLock.size() > 20) d.komarLock.removeFirst();
+                long locked = d.komarLock.stream().filter(b -> b).count();
+                if (d.komarLock.size() >= 15 && locked >= cs.d("lock-ticks", 12)) {
+                    d.komarLock.clear();
+                    komarFlag(p, d, tick, "celownik przyklejony do celu w locie (" + locked + " tickow)", true);
+                }
+            }
+        }
+        d.komarPrevToTarget = dirTo;
+    }
+
     public void tick(Player p, PlayerData d, int tick, boolean lagging) {
         var cs = plugin.settings().check(CheckType.ELYTRA);
+        if (cs.enabled && !lagging && p.getPing() <= plugin.settings().maxPing) komarTick(p, d, tick);
         if (!cs.enabled || !p.isGliding() || p.isRiptiding() || lagging
                 || p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR
                 || p.getPing() > plugin.settings().maxPing
