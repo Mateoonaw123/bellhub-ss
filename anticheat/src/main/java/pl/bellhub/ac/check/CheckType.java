@@ -11,7 +11,9 @@ public enum CheckType {
     VELOCITY("velocity", "AntiKB"),
     ELYTRA("elytra", "Elytra (Komar)"),
     NOSLOW("noslow", "NoSlow"),
-    TIMER("timer", "Timer");
+    TIMER("timer", "Timer"),
+    FASTPLACE("fastplace", "FastPlace"),
+    SCAFFOLD("scaffold", "Scaffold");
 
     private final String key;
     private final String display;

@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 8
+config-version: 9
 
 prefix: "<dark_gray>[<red>BellHubAC</red>]</dark_gray> "
 
@@ -156,6 +156,25 @@ checks:
     # Ile ms gracz moze "wyprzedzic" serwer, zanim zostanie zlapany (lag daje do ~200)
     max-ahead-ms: 300
     setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  fastplace:
+    # Stawianie blokow szybciej niz pozwala gra (najwyzej 5 na sekunde). Nadmiarowe bloki sie nie stawiaja.
+    enabled: true
+    max-per-second: 9
+    decay: 1
+    alert-from-vl: 1
+    punishments:
+      12:
+        - "tempban %player% 7d Cheaty - BellHubAC"
+  scaffold:
+    # Stawianie bloku na scianie, na ktora gracz nie patrzy (Scaffold / auto-bridge)
+    enabled: true
+    expand: 0.3
+    cancel: true
     decay: 1
     alert-from-vl: 1
     punishments:

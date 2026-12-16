@@ -387,6 +387,9 @@ Dwm2V[Kw
 HOEHv3xZ
 i2nkhYbY
 pkohge
+// 16.12: loader Doomsday podszyty pod addon "Full Bright" (L3nnart_), klasy net/java/a..y,
+// zaszyfrowany ladunek w pliku o losowej nazwie. NIESPRAWDZONE na czystym kliencie.
+64FV7OQUIMC8I
 
 // ---- Doomsday: zaciemnione pakiety z porownania przed/po injecie (15.12) ----
 // NIESPRAWDZONE: pojawily sie dopiero po injecie Doomsday na Fabric. Moga sie zmieniac

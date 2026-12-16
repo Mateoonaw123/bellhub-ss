@@ -86,6 +86,11 @@ public final class PlayerData {
     public final ArrayDeque<Location> noSlowPath = new ArrayDeque<>();
     public String noSlowMode;
 
+    // --- bloki ---
+    public final ArrayDeque<Long> places = new ArrayDeque<>();
+    public long lastPlaceFlag;
+    public Vector prevPlaceDir;
+
     // --- walka ---
     public int lastAttackTick = -1;
     public int lastAttackEntity = -1;

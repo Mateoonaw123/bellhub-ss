@@ -7,6 +7,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import pl.bellhub.ac.check.BlockCheck;
 import pl.bellhub.ac.check.ClickCheck;
 import pl.bellhub.ac.check.CombatCheck;
 import pl.bellhub.ac.check.ElytraCheck;
@@ -53,6 +54,7 @@ public final class BellHubAC extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(movement, this);
         Bukkit.getPluginManager().registerEvents(combat, this);
         Bukkit.getPluginManager().registerEvents(clicks, this);
+        Bukkit.getPluginManager().registerEvents(new BlockCheck(this), this);
         Bukkit.getPluginManager().registerEvents(elytra, this);
 
         AcCommand cmd = new AcCommand(this);
