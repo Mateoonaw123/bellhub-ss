@@ -91,6 +91,12 @@ public final class ViolationManager {
 
     private static final java.util.Map<PlayerData, java.util.Map<CheckType, java.util.ArrayDeque<Long>>> OSTATNIE = new java.util.WeakHashMap<>();
 
+    // 1.7.11 (decyzja Mateusza): ban po 5 WYKRYCIACH LACZNIE (dowolny check) w oknie 10 min.
+    // Liczone sa tylko potwierdzone wykrycia (nie same ostrzezenia).
+    private static final int PROG_BAN_WYKRYC = 5;
+    private static final long OKNO_BAN_WYKRYC_MS = 600000L;
+    private static final java.util.Map<PlayerData, java.util.ArrayDeque<Long>> WYKRYCIA = new java.util.WeakHashMap<>();
+
     public ViolationManager(BellHubAC bellHubAC) {
         this.plugin = bellHubAC;
     }
@@ -137,6 +143,19 @@ public final class ViolationManager {
         double d = playerData.vl(checkType) + 1.0;
         playerData.vl.put(checkType, d);
         this.blockHits(player, playerData, checkSettings, d);
+        // 1.7.11: ban po 5 wykryciach lacznie (dowolny check) w oknie 10 min.
+        if (settings.banEnabled && !BellHubAC.bypass((Permissible)player)) {
+            java.util.ArrayDeque<Long> wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new java.util.ArrayDeque<>());
+            wyk.addLast(l);
+            while (!wyk.isEmpty() && l - wyk.peekFirst() > OKNO_BAN_WYKRYC_MS) wyk.removeFirst();
+            if (wyk.size() >= PROG_BAN_WYKRYC) {
+                wyk.clear();
+                this.alert(player, playerData, checkType, d, object + " [" + PROG_BAN_WYKRYC + " wykryc = ban]", l);
+                this.log(player, checkType, d, object + " BAN za " + PROG_BAN_WYKRYC + " wykryc lacznie");
+                this.ban(player, playerData, checkType, settings);
+                return;
+            }
+        }
         if (!bl && !LAGODNE.contains((Object)checkType) && playerData.repeat(checkType, 180000L) >= 4) {
             bl = true;
         }
