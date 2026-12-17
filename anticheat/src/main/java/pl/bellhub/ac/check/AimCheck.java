@@ -58,10 +58,11 @@ public final class AimCheck implements Listener {
         if (g < 0) {
             int n = ++d.aimGcdFails;
             plugin.debug(p, String.format("<red>[aim] obroty nie pasuja do myszki (licznik %d/%d)",
-                    n, (int) cs.d("gcd-fails", 3)));
-            if (n >= cs.d("gcd-fails", 3)) {
+                    n, (int) cs.d("gcd-fails", 6)));
+            if (n >= cs.d("gcd-fails", 6)) {
                 d.aimGcdFails = 0;
-                flag(p, d, tick, "obroty bez kroku myszki (wyliczane przez cheata)", false);
+                // tylko alert: smooth camera / zoom moga dawac takie obroty
+                plugin.violations().alertOnly(p, d, CheckType.AIM, "obroty bez kroku myszki (mozliwa aura)");
             }
         } else {
             plugin.debug(p, String.format("<gray>[aim] obroty OK (krok myszki %.4f°)", g));
@@ -106,11 +107,11 @@ public final class AimCheck implements Listener {
         if (!p.isGliding() && d.curLookDir != null) {
             Vector attackDir = p.getEyeLocation().getDirection();
             double snap = Math.toDegrees(attackDir.angle(d.curLookDir));
-            if (snap >= cs.d("snap-angle", 45)) {
+            if (snap >= cs.d("snap-angle", 80)) {
                 d.aimSnapDir = attackDir.clone();
                 d.aimSnapTick = tick;
                 plugin.debug(p, "<yellow>[aim] celownik skoczyl na cel o " + (int) snap + "° przy ciosie");
-                if (snap >= cs.d("snap-cancel-angle", 90)) {
+                if (snap >= cs.d("snap-cancel-angle", 150)) {
                     cancel = true;
                     plugin.debug(p, "<red>[aim] cios zablokowany (skok celownika " + (int) snap + "°)");
                 }
@@ -145,11 +146,11 @@ public final class AimCheck implements Listener {
 
         if (d.aimSnapDir != null && tick - d.aimSnapTick >= 1) {
             double back = Math.toDegrees(look.angle(d.aimSnapDir));
-            if (back >= cs.d("snap-angle", 45) * 0.75) {
+            if (back >= cs.d("snap-angle", 80) * 0.75) {
                 if (tick - d.aimSnapBackTick > 200) d.aimSnapBacks = 0;
                 d.aimSnapBackTick = tick;
                 int n = ++d.aimSnapBacks;
-                int need = (int) cs.d("snap-backs", 3);
+                int need = (int) cs.d("snap-backs", 5);
                 plugin.debug(p, "<red>[aim] celownik wrocil po ciosie o " + (int) back + "° (licznik " + n + "/" + need + ")");
                 if (n >= need) {
                     d.aimSnapBacks = 0;
@@ -173,10 +174,10 @@ public final class AimCheck implements Listener {
             double move = Math.toDegrees(dirTo.angle(d.aimPrevToTarget));
             if (move >= cs.d("lock-min-target-move", 5)) {
                 double err = Math.toDegrees(look.angle(dirTo));
-                d.aimLock.addLast(err <= cs.d("lock-max-error", 1.5));
+                d.aimLock.addLast(err <= cs.d("lock-max-error", 1.0));
                 while (d.aimLock.size() > 20) d.aimLock.removeFirst();
                 long locked = d.aimLock.stream().filter(b -> b).count();
-                if (d.aimLock.size() >= 15 && locked >= cs.d("lock-ticks", 12)) {
+                if (d.aimLock.size() >= 15 && locked >= cs.d("lock-ticks", 14)) {
                     d.aimLock.clear();
                     flag(p, d, tick, "celownik przyklejony do srodka celu (" + locked + " tickow)", true);
                 }

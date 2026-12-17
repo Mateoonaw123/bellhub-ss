@@ -168,8 +168,9 @@ public final class CombatCheck implements Listener {
             } else if (tick >= ph.deadlineTick()) {
                 it.remove();
                 double buf = d.addBuffer(CheckType.HITBOX, 1);
-                debug(p, "<red>cios obok celu</red> <gray>(licznik " + (int) buf + "/2)");
-                if (buf >= 2) {
+                debug(p, "<red>cios obok celu</red> <gray>(licznik " + (int) buf + "/4)");
+                if (buf >= 4) {
+                    d.setBuffer(CheckType.HITBOX, 2);
                     plugin.violations().flag(p, d, CheckType.HITBOX, "uderzyl " + ph.victim() + " nie patrzac na niego");
                 }
             }
@@ -184,9 +185,14 @@ public final class CombatCheck implements Listener {
         if (multi.enabled() && d.lastAttackTick == tick && d.lastAttackEntity != victim.getEntityId()) {
             double diff = Math.abs(((yaw - d.lastAttackYaw) % 360 + 540) % 360 - 180);
             if (diff > multi.d("min-angle", 70)) {
-                plugin.violations().flag(attacker, d, CheckType.MULTIAURA,
-                        String.format("2 cele w 1 ticku, kat %.0f°", diff), diff > 120);
-                bad = true;
+                // po lagu kilka ciosow potrafi dojsc w jednym ticku - liczymy dopiero powtorki
+                double buf = d.addBuffer(CheckType.MULTIAURA, 1);
+                bad = buf >= 2;
+                if (buf >= 3) {
+                    d.setBuffer(CheckType.MULTIAURA, 1);
+                    plugin.violations().flag(attacker, d, CheckType.MULTIAURA,
+                            String.format("2 cele w 1 ticku, kat %.0f°", diff), diff > 150);
+                }
             }
         }
         d.lastAttackTick = tick;
