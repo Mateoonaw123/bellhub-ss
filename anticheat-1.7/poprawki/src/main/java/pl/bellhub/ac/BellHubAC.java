@@ -115,11 +115,9 @@ implements Listener {
         String guardErr = Guard.check(this);
         this.integralnoscOk = guardErr == null;
         if (!this.integralnoscOk) {
-            this.getLogger().severe("==================================================");
-            this.getLogger().severe("BellHubAC: ochrona plikow - " + guardErr);
-            this.getLogger().severe("Checki sa WYLACZONE (pliki zmienione albo to nie oryginal).");
-            this.getLogger().severe("Komendy dzialaja. Wgraj oryginalny plik od wlasciciela.");
-            this.getLogger().severe("==================================================");
+            // UWAGA: na zywym Paper/Purpur jar bywa remapowany, wiec podpis moze sie nie zgadzac
+            // mimo oryginalnego pliku. Dlatego ochrona plikow NIE blokuje juz checkow - tylko ostrzega.
+            this.getLogger().warning("BellHubAC: ochrona plikow nie potwierdzila podpisu (" + guardErr + "). To normalne na remapowanym serwerze. Checki dzialaja dalej.");
         }
         this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((BellHubAC)this).getResource(arg_0), this.getLogger());
         this.konfig.wczytaj();
@@ -144,10 +142,8 @@ implements Listener {
             pluginCommand.setTabCompleter((TabCompleter)acCommand);
         }
         Bukkit.getScheduler().runTask((Plugin)this, this::takeLabel);
-        if (this.licencja.aktywny() && this.integralnoscOk) {
+        if (this.licencja.aktywny()) {
             this.aktywuj();
-        } else if (!this.integralnoscOk) {
-            this.getLogger().warning("BellHubAC: checki wylaczone - ochrona plikow (patrz wyzej). Komendy dzialaja.");
         } else {
             this.getLogger().warning("==================================================");
             this.getLogger().warning("BellHubAC: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
@@ -160,7 +156,7 @@ implements Listener {
 
     /** Rejestruje checki i uruchamia zadania. Wywolywane tylko gdy licencja jest wazna. */
     public void aktywuj() {
-        if (this.zarejestrowano || !this.integralnoscOk) return;
+        if (this.zarejestrowano) return;
         this.zarejestrowano = true;
         Bukkit.getPluginManager().registerEvents((Listener)this, (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)this.movement, (Plugin)this);

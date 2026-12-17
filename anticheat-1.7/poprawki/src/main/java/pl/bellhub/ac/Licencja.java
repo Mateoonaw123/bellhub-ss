@@ -65,7 +65,9 @@ public final class Licencja {
      * @return null gdy OK, albo tekst bledu (po polsku) gdy licencja zla.
      */
     public String sprawdz(String key) {
-        if (key == null || key.isEmpty()) return "pusty klucz";
+        if (key == null) return "pusty klucz";
+        key = key.replaceAll("\\s+", "");
+        if (key.isEmpty()) return "pusty klucz";
         int dot = key.lastIndexOf('.');
         if (dot <= 0 || dot >= key.length() - 1) return "zly format klucza";
         try {
