@@ -105,6 +105,8 @@ implements Listener {
     private PacketCheck packets;
     private final SpinCheck spin = new SpinCheck(this);
     private final Set<UUID> debug = new HashSet<UUID>();
+    private Licencja licencja;
+    private boolean zarejestrowano;
 
     public void onEnable() {
         String guardErr = Guard.check(this);
@@ -129,6 +131,32 @@ implements Listener {
         this.noSlow = new NoSlowCheck(this);
         this.aim = new AimCheck(this);
         this.combatExtra = new CombatExtraCheck(this);
+        this.licencja = new Licencja(this);
+        this.licencja.loadStored();
+        AcCommand acCommand = new AcCommand(this);
+        for (String string : List.of("ac", "alerts")) {
+            PluginCommand pluginCommand = this.getCommand(string);
+            if (pluginCommand == null) continue;
+            pluginCommand.setExecutor((CommandExecutor)acCommand);
+            pluginCommand.setTabCompleter((TabCompleter)acCommand);
+        }
+        Bukkit.getScheduler().runTask((Plugin)this, this::takeLabel);
+        if (this.licencja.aktywny()) {
+            this.aktywuj();
+        } else {
+            this.getLogger().warning("==================================================");
+            this.getLogger().warning("BellHubAC: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
+            this.getLogger().warning("ID tego serwera: " + this.licencja.serverId());
+            this.getLogger().warning("Wpisz w grze/konsoli:  /ac acces <klucz>");
+            this.getLogger().warning("Klucz generuje wlasciciel (Mateusz / BellHub) dla tego ID.");
+            this.getLogger().warning("==================================================");
+        }
+    }
+
+    /** Rejestruje checki i uruchamia zadania. Wywolywane tylko gdy licencja jest wazna. */
+    public void aktywuj() {
+        if (this.zarejestrowano) return;
+        this.zarejestrowano = true;
         Bukkit.getPluginManager().registerEvents((Listener)this, (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)this.movement, (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)this.combat, (Plugin)this);
@@ -147,13 +175,6 @@ implements Listener {
         this.packets = new PacketCheck(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.packets, (Plugin)this);
         Bukkit.getOnlinePlayers().forEach(this.packets::add);
-        AcCommand acCommand = new AcCommand(this);
-        for (String string : List.of("ac", "alerts")) {
-            PluginCommand pluginCommand = this.getCommand(string);
-            if (pluginCommand == null) continue;
-            pluginCommand.setExecutor((CommandExecutor)acCommand);
-            pluginCommand.setTabCompleter((TabCompleter)acCommand);
-        }
         for (Player pl : Bukkit.getOnlinePlayers()) {
             this.join(pl);
         }
@@ -161,11 +182,12 @@ implements Listener {
         this.scheduleDecay();
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::flushLog, 40L, 40L);
         this.bossBar.start();
-        this.getLogger().info("BellHubAC wlaczony.");
-        Bukkit.getScheduler().runTask((Plugin)this, () -> {
-            this.takeLabel();
-            this.getLogger().info(this.violations.banInfo());
-        });
+        this.getLogger().info("BellHubAC aktywny (licencja OK).");
+        Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
+    }
+
+    public Licencja licencja() {
+        return this.licencja;
     }
 
     private void takeLabel() {
