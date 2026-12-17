@@ -34,9 +34,8 @@ public final class Guard {
     /** @return null gdy OK, albo tekst bledu gdy pliki sa zmienione / podpis sie nie zgadza. */
     public static String check(Object plugin) {
         try {
-            URI uri = plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI();
-            java.io.File file = new java.io.File(uri);
-            if (!file.isFile()) return "nie moge znalezc pliku jar (" + file + ")";
+            java.io.File file = oryginalnyJar(plugin);
+            if (file == null || !file.isFile()) return "nie moge znalezc pliku jar (" + file + ")";
             byte[] sig;
             String canon;
             try (JarFile jar = new JarFile(file)) {
@@ -55,6 +54,27 @@ public final class Guard {
         } catch (Exception e) {
             return "blad sprawdzania podpisu: " + e;
         }
+    }
+
+    /**
+     * Zwraca ORYGINALNY plik jar na dysku (w folderze plugins). Na Paper/Purpur CodeSource moze
+     * wskazywac na przemapowany jar w cache (inne bajty klas), dlatego najpierw probujemy
+     * JavaPlugin.getFile() (oryginalny plik), potem CodeSource.
+     */
+    private static java.io.File oryginalnyJar(Object plugin) {
+        // 1) JavaPlugin.getFile() - chroniona metoda zwracajaca oryginalny jar z plugins/
+        try {
+            java.lang.reflect.Method m = org.bukkit.plugin.java.JavaPlugin.class.getDeclaredMethod("getFile");
+            m.setAccessible(true);
+            Object f = m.invoke(plugin);
+            if (f instanceof java.io.File file && file.isFile()) return file;
+        } catch (Throwable ignored) {}
+        // 2) fallback: CodeSource
+        try {
+            URI uri = plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI();
+            return new java.io.File(uri);
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     /** Ten sam porzadek po stronie podpisywania i sprawdzania: posortowane "nazwa:sha256\n". */

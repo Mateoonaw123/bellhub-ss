@@ -107,17 +107,19 @@ implements Listener {
     private final Set<UUID> debug = new HashSet<UUID>();
     private Licencja licencja;
     private boolean zarejestrowano;
+    private boolean integralnoscOk = true;
 
     public void onEnable() {
+        // Guard NIE wylacza juz calego pluginu (bo /ac id musi zawsze dzialac). Przy problemie
+        // z podpisem tylko ostrzega i nie wlacza checkow (jak brak licencji). Komendy dzialaja zawsze.
         String guardErr = Guard.check(this);
-        if (guardErr != null) {
+        this.integralnoscOk = guardErr == null;
+        if (!this.integralnoscOk) {
             this.getLogger().severe("==================================================");
-            this.getLogger().severe("BellHubAC NIE WYSTARTUJE: " + guardErr);
-            this.getLogger().severe("Pliki w srodku pluginu zostaly zmienione albo to nie jest");
-            this.getLogger().severe("oryginalny plik od wlasciciela (Mateusz / BellHub).");
+            this.getLogger().severe("BellHubAC: ochrona plikow - " + guardErr);
+            this.getLogger().severe("Checki sa WYLACZONE (pliki zmienione albo to nie oryginal).");
+            this.getLogger().severe("Komendy dzialaja. Wgraj oryginalny plik od wlasciciela.");
             this.getLogger().severe("==================================================");
-            Bukkit.getPluginManager().disablePlugin((org.bukkit.plugin.Plugin)this);
-            return;
         }
         this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((BellHubAC)this).getResource(arg_0), this.getLogger());
         this.konfig.wczytaj();
@@ -141,8 +143,10 @@ implements Listener {
             pluginCommand.setTabCompleter((TabCompleter)acCommand);
         }
         Bukkit.getScheduler().runTask((Plugin)this, this::takeLabel);
-        if (this.licencja.aktywny()) {
+        if (this.licencja.aktywny() && this.integralnoscOk) {
             this.aktywuj();
+        } else if (!this.integralnoscOk) {
+            this.getLogger().warning("BellHubAC: checki wylaczone - ochrona plikow (patrz wyzej). Komendy dzialaja.");
         } else {
             this.getLogger().warning("==================================================");
             this.getLogger().warning("BellHubAC: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
@@ -155,7 +159,7 @@ implements Listener {
 
     /** Rejestruje checki i uruchamia zadania. Wywolywane tylko gdy licencja jest wazna. */
     public void aktywuj() {
-        if (this.zarejestrowano) return;
+        if (this.zarejestrowano || !this.integralnoscOk) return;
         this.zarejestrowano = true;
         Bukkit.getPluginManager().registerEvents((Listener)this, (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)this.movement, (Plugin)this);
@@ -188,6 +192,10 @@ implements Listener {
 
     public Licencja licencja() {
         return this.licencja;
+    }
+
+    public boolean integralnoscOk() {
+        return this.integralnoscOk;
     }
 
     private void takeLabel() {

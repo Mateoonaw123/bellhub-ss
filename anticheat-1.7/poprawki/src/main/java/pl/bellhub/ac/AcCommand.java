@@ -283,6 +283,11 @@ implements TabExecutor {
                     this.send(commandSender, "<red>Licencja odrzucona: <white>" + err);
                     return true;
                 }
+                if (!this.plugin.integralnoscOk()) {
+                    this.send(commandSender, "<green>Licencja OK, <red>ale pliki pluginu sa zmienione - checki pozostaja wylaczone.");
+                    this.send(commandSender, "<gray>Wgraj oryginalny plik od wlasciciela i zrestartuj.");
+                    return true;
+                }
                 this.plugin.aktywuj();
                 this.send(commandSender, "<green>Licencja OK! BellHubAC w\u0142\u0105czony na tym serwerze.");
                 return true;
