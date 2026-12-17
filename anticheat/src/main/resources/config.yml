@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 28
+config-version: 29
 
 # Nazwa antycheata - wstawiana wszedzie tam, gdzie jest %name% (zmiana w grze: /ac name <nazwa>)
 name: "BellHubAC"
@@ -162,6 +162,8 @@ checks:
     max-speed-cobweb: 2.0
     # Jedzenie / picie / luk / tarcza: do tylu kratek na sekunde wolno sie ruszac (decyzja: 3.2)
     max-speed-using-item: 3.2
+    # zapas pomiaru: alert dopiero powyzej max + leniency
+    leniency: 0.3
     setback: true
     decay: 1
     alert-from-vl: 1

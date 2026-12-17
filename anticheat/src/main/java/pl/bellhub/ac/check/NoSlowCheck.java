@@ -52,7 +52,8 @@ public final class NoSlowCheck {
         double factor = Math.max(1.0, speed / 0.1);
         double limit = (mode.equals("pajeczyna") ? cs.d("max-speed-cobweb", 2.0) : cs.d("max-speed-using-item", 3.2)) * factor;
 
-        if (perSecond > limit) {
+        // zapas na pomiar (skoki, lag) - zeby rowno 3.2 nigdy nie dawalo alertu
+        if (perSecond > limit + cs.d("leniency", 0.3)) {
             // cofamy od razu, punkt dopiero gdy sie powtarza
             if (cs.b("setback", true)) {
                 Location back = from.clone();
