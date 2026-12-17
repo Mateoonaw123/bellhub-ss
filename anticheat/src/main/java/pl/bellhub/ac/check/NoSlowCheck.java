@@ -50,7 +50,7 @@ public final class NoSlowCheck {
         double speed = attr == null ? 0.1 : attr.getValue();
         if (p.isSprinting()) speed /= 1.3;
         double factor = Math.max(1.0, speed / 0.1);
-        double limit = (mode.equals("pajeczyna") ? cs.d("max-speed-cobweb", 2.0) : cs.d("max-speed-using-item", 2.5)) * factor;
+        double limit = (mode.equals("pajeczyna") ? cs.d("max-speed-cobweb", 2.0) : cs.d("max-speed-using-item", 3.2)) * factor;
 
         if (perSecond > limit) {
             // cofamy od razu, punkt dopiero gdy sie powtarza

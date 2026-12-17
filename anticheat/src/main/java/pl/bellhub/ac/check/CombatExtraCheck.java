@@ -188,15 +188,15 @@ public final class CombatExtraCheck implements Listener {
             int ready = d.lastSwingTick + (int) Math.ceil(cooldown);
             // liczymy tylko ciosy, gdzie celownik byl na celu co najmniej 3 ticki przed naladowaniem broni
             // (wtedy czlowiek reaguje z opoznieniem, a trigger bot bije dokladnie w ticku naladowania)
-            if (d.trigOnSince <= ready - 3 && tick >= ready - 1) {
+            if (d.trigOnSince <= ready - (int) cs.d("aim-before-ticks", 5) && tick >= ready - 1) {
                 int delay = tick - ready;
                 d.trigDelays.addLast(delay);
-                while (d.trigDelays.size() > (int) cs.d("samples", 12)) d.trigDelays.removeFirst();
+                while (d.trigDelays.size() > (int) cs.d("samples", 20)) d.trigDelays.removeFirst();
                 long perfect = d.trigDelays.stream().filter(x -> x >= -1 && x <= 1).count();
                 plugin.debug(p, "<gray>[trigger] cios " + delay + " tick po naladowaniu broni (idealnych " + perfect + "/" + d.trigDelays.size() + ")");
-                if (d.trigDelays.size() >= (int) cs.d("samples", 12) && perfect >= cs.d("perfect", 11)) {
+                if (d.trigDelays.size() >= (int) cs.d("samples", 20) && perfect >= cs.d("perfect", 19)) {
                     d.trigDelays.clear();
-                    d.trigBlockUntil = tick + (int) cs.d("block-ticks", 100);
+                    d.trigBlockUntil = tick + (int) cs.d("block-ticks", 0);
                     plugin.violations().flag(p, d, CheckType.TRIGGERBOT, "ciosy zawsze idealnie w momencie naladowania");
                 }
             }

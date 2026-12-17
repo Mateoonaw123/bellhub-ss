@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 27
+config-version: 28
 
 # Nazwa antycheata - wstawiana wszedzie tam, gdzie jest %name% (zmiana w grze: /ac name <nazwa>)
 name: "BellHubAC"
@@ -160,7 +160,8 @@ checks:
     # Za szybkiego gracza od razu cofa (setback), punkt dostaje dopiero gdy sie powtarza.
     enabled: true
     max-speed-cobweb: 2.0
-    max-speed-using-item: 2.5
+    # Jedzenie / picie / luk / tarcza: do tylu kratek na sekunde wolno sie ruszac (decyzja: 3.2)
+    max-speed-using-item: 3.2
     setback: true
     decay: 1
     alert-from-vl: 1
@@ -288,9 +289,12 @@ checks:
     # TriggerBot: cios zawsze dokladnie w ticku naladowania broni, choc celownik byl na celu wczesniej.
     # Czlowiek reaguje z opoznieniem i rozrzutem. Wykrycie: "perfect" idealnych z ostatnich "samples" ciosow.
     enabled: true
-    samples: 12
-    perfect: 11
-    block-ticks: 100
+    # Bardzo ostro, zeby nie bylo falszywek: 19 z 20 ciosow idealnie w tick naladowania,
+    # przy celowniku na celu min. 5 tickow wczesniej. Domyslnie tylko alert, bez blokowania ciosow.
+    samples: 20
+    perfect: 19
+    aim-before-ticks: 5
+    block-ticks: 0
     decay: 1
     alert-from-vl: 1
     punishments: {}
