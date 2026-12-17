@@ -15,6 +15,11 @@
  */
 package pl.bellhub.ac;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -50,6 +55,30 @@ implements TabExecutor {
 
     private void send(CommandSender commandSender, String string) {
         commandSender.sendMessage(Kolory.tekst(this.plugin.settings().prefix + string));
+    }
+
+    /** Dopisuje bufor nagrania celownika gracza do pliku (zeby krotkie nagrania tez sie zapisaly). Zwraca liczbe linii. */
+    private int zapiszNagranie(Player player) {
+        PlayerData pd = this.plugin.data(player);
+        if (pd == null) {
+            return 0;
+        }
+        String tekst = pd.nagranie.toString();
+        pd.nagranie.setLength(0);
+        if (tekst.isEmpty()) {
+            return 0;
+        }
+        int linie = tekst.split("\n").length;
+        String nazwa = player.getName().replaceAll("[^A-Za-z0-9_]", "_");
+        try {
+            Path dir = this.plugin.getDataFolder().toPath().resolve("nagrania");
+            Files.createDirectories(dir);
+            Files.write(dir.resolve(nazwa + ".csv"), tekst.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+        catch (IOException iOException) {
+            this.plugin.getLogger().warning("Nie zapisano nagrania: " + iOException.getMessage());
+        }
+        return linie;
     }
 
     private boolean can(CommandSender commandSender, String string) {
@@ -125,8 +154,12 @@ implements TabExecutor {
                     boolean bl2 = bl = !this.plugin.debugPlayers().remove(player.getUniqueId());
                     if (bl) {
                         this.plugin.debugPlayers().add(player.getUniqueId());
+                    } else {
+                        int zapisane = this.zapiszNagranie(player);
+                        this.send(commandSender, "<red>Koniec nagrywania gracza " + player.getName() + ". <gray>Zapisano " + zapisane + " linii do plugins/BellHubAC/nagrania/" + player.getName().replaceAll("[^A-Za-z0-9_]", "_") + ".csv");
+                        return true;
                     }
-                    this.send(commandSender, bl ? "<green>Nagrywam celownik gracza " + player.getName() + ". Plik: plugins/BellHubAC/nagrania" : "<red>Koniec nagrywania gracza " + player.getName() + ".");
+                    this.send(commandSender, "<green>Nagrywam celownik gracza " + player.getName() + ". Plik: plugins/BellHubAC/nagrania (wyslij go Claude po skonczeniu)");
                     return true;
                 }
                 if (!(commandSender instanceof Player)) return true;
