@@ -226,14 +226,13 @@ implements Listener {
             return;
         }
         playerData.still = 0;
-        // 1.7.6: gracz zbugowany w bloku (np. po perle, lagu, postawionym bloku) - nie sprawdzamy
         if (Collision.collides(player.getWorld(), player.getBoundingBox().clone().expand(-0.05))) {
             FlyCheck.forget(playerData);
             return;
         }
         BoundingBox boundingBox = player.getBoundingBox();
         boundingBox.shift(location.getX() - boundingBox.getCenterX(), location.getY() - boundingBox.getMinY(), location.getZ() - boundingBox.getCenterZ());
-        boolean bl4 = Collision.standing(player.getWorld(), boundingBox) || playerData.edgeGround && Math.abs(location.getY() - playerData.edgeY) < 0.001;
+        boolean bl4 = Collision.standing(player.getWorld(), boundingBox) || this.maBlokPonizej(player) || playerData.edgeGround && Math.abs(location.getY() - playerData.edgeY) < 0.001;
         double d4 = 0.42;
         double d5 = 0.0;
         if (d2 > 0.03) {
@@ -288,13 +287,13 @@ implements Listener {
 
     @EventHandler(priority=EventPriority.MONITOR)
     public void onClientTick(ClientTickEndEvent clientTickEndEvent) {
-        double d;
-        double d2;
         Player player = clientTickEndEvent.getPlayer();
         PlayerData playerData = this.plugin.data(player);
         Location location = player.getLocation();
-        double d3 = location.getX() - playerData.stillX;
-        if (d3 * d3 + (d2 = location.getY() - playerData.stillY) * d2 + (d = location.getZ() - playerData.stillZ) * d > 0.0064) {
+        double d32 = location.getX() - playerData.stillX;
+        double d22 = location.getY() - playerData.stillY;
+        double d = location.getZ() - playerData.stillZ;
+        if (d32 * d32 + d22 * d22 + d * d > 0.0064) {
             playerData.stillX = location.getX();
             playerData.stillY = location.getY();
             playerData.stillZ = location.getZ();
@@ -305,14 +304,39 @@ implements Listener {
             return;
         }
         int n = Bukkit.getCurrentTick();
-        if (this.free(player, playerData, n) || Collision.standing(player.getWorld(), player.getBoundingBox()) || Collision.nearStandableEntity(player)
-                || Collision.collides(player.getWorld(), player.getBoundingBox().clone().expand(0.3, 0.1, 0.3))) {
+        if (this.free(player, playerData, n) || this.maBlokPonizej(player) || Collision.standing(player.getWorld(), player.getBoundingBox()) || Collision.nearStandableEntity(player) || Collision.collides(player.getWorld(), player.getBoundingBox().clone().expand(0.3, 0.1, 0.3))) {
             playerData.still = 0;
             return;
         }
         if (playerData.still >= 30 + Math.min(20, player.getPing() / 50)) {
             this.caught(player, playerData, n, 0.0);
         }
+    }
+
+    /** Dodatkowe, pewne sprawdzenie podloza: czy pod graczem (do 2 kratek) jest jakikolwiek staly blok.
+     *  Chroni przed falszywym "wisi w powietrzu", gdy gracz po prostu stoi na ziemi, a wbudowana
+     *  detekcja kolizji zawiedzie (inne bloki serwera / Purpur). Sprawdza rogi hitboxa (~0.6 szer). */
+    private boolean maBlokPonizej(Player player) {
+        Location loc = player.getLocation();
+        World w = loc.getWorld();
+        if (w == null) {
+            return false;
+        }
+        double[] off = new double[]{-0.3, 0.0, 0.3};
+        for (int dy = 0; dy >= -1; --dy) {
+            for (double ox : off) {
+                for (double oz : off) {
+                    int bx = (int)Math.floor(loc.getX() + ox);
+                    int by = (int)Math.floor((loc.getY() - 0.02) + (double)dy);
+                    int bz = (int)Math.floor(loc.getZ() + oz);
+                    Material m = w.getBlockAt(bx, by, bz).getType();
+                    if (!m.isAir() && m.isSolid()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private int need(Player player, PlayerData playerData, int n) {
