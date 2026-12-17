@@ -45,7 +45,7 @@ public final class NoSlowCheck {
         if (checkSettings.enabled && !this.exempt(player, playerData, n, bl)) {
             if (this.inCobweb(player.getWorld(), player.getBoundingBox())) {
                 object = "paj\u0119czyna";
-            } else if (player.isHandRaised() && player.getActiveItemUsedTime() >= 6) {
+            } else if (player.isHandRaised() && player.getActiveItemUsedTime() >= 10) {
                 object = "u\u017cywa " + this.itemName(player);
             }
         }
@@ -57,15 +57,15 @@ public final class NoSlowCheck {
             }
         }
         playerData.noSlowPath.addLast(player.getLocation());
-        while (playerData.noSlowPath.size() > 11) {
+        while (playerData.noSlowPath.size() > 21) {
             playerData.noSlowPath.removeFirst();
         }
-        if (playerData.noSlowPath.size() < 11) {
+        if (playerData.noSlowPath.size() < 21) {
             return;
         }
         Location location = playerData.noSlowPath.peekFirst();
         Location location2 = playerData.noSlowPath.peekLast();
-        double d2 = Math.hypot(location2.getX() - location.getX(), location2.getZ() - location.getZ()) * 2.0;
+        double d2 = Math.hypot(location2.getX() - location.getX(), location2.getZ() - location.getZ()) * 1.0;
         AttributeInstance attributeInstance = player.getAttribute(Attribute.MOVEMENT_SPEED);
         double d3 = d = attributeInstance == null ? 0.1 : attributeInstance.getValue();
         if (player.isSprinting()) {
@@ -75,15 +75,15 @@ public final class NoSlowCheck {
         double d5 = (((String)object).equals("paj\u0119czyna") ? checkSettings.d("max-speed-cobweb", 2.0) : Math.max(3.2, checkSettings.d("max-speed-using-item", 2.5))) * d4 * this.plugin.tempo();
         if (d2 > d5 + 0.3) { // 1.7.6: 3.2 kr/s przy jedzeniu dozwolone + zapas pomiaru
             double d6 = playerData.addBuffer(CheckType.NOSLOW, 1.0);
-            if (d6 >= 2.0 && checkSettings.b("setback", true)) {
+            if (d6 >= 3.0 && checkSettings.b("setback", true)) {
                 Location location3 = location.clone();
                 location3.setYaw(player.getLocation().getYaw());
                 location3.setPitch(player.getLocation().getPitch());
                 player.teleport(location3, PlayerTeleportEvent.TeleportCause.PLUGIN);
             }
             playerData.noSlowPath.clear();
-            if (d6 >= 2.0) {
-                playerData.setBuffer(CheckType.NOSLOW, 1.0);
+            if (d6 >= 3.0) {
+                playerData.setBuffer(CheckType.NOSLOW, 1.5);
                 this.plugin.violations().flag(player, playerData, CheckType.NOSLOW, String.format("%s: %.1f kratki/s (max %.1f)", object, d2, d5));
             }
         } else if (n % 20 == 0) {
@@ -93,7 +93,7 @@ public final class NoSlowCheck {
 
     private boolean exempt(Player player, PlayerData playerData, int n, boolean bl) {
         GameMode gameMode = player.getGameMode();
-        return gameMode == GameMode.CREATIVE || gameMode == GameMode.SPECTATOR || player.getAllowFlight() || player.isFlying() || player.isGliding() || player.isRiptiding() || player.isInsideVehicle() || player.isDead() || bl || player.getPing() > this.plugin.settings().maxPing || BellHubAC.bypass((Permissible)player) || n < playerData.exemptUntil || n < playerData.velocityExemptUntil || n < playerData.iceUntil || n < playerData.vehicleUntil || n < playerData.glideUntil;
+        return gameMode == GameMode.CREATIVE || gameMode == GameMode.SPECTATOR || player.getAllowFlight() || player.isFlying() || player.isGliding() || player.isRiptiding() || player.isInsideVehicle() || player.isDead() || bl || player.getPing() > this.plugin.settings().maxPing || BellHubAC.bypass((Permissible)player) || n < playerData.exemptUntil || n < playerData.velocityExemptUntil || n < playerData.iceUntil || n < playerData.vehicleUntil || n < playerData.glideUntil || n - playerData.lastDamagedTick < 30;
     }
 
     private boolean inCobweb(World world, BoundingBox boundingBox) {
