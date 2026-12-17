@@ -66,8 +66,10 @@ public final class ViolationManager {
 
     private static final Set<CheckType> POTWIERDZ = EnumSet.of(CheckType.HITBOX, new CheckType[]{CheckType.MULTIAURA,
             CheckType.AIM, CheckType.WALLHIT, CheckType.MULTITASK, CheckType.TRIGGERBOT, CheckType.FLY, CheckType.INVMOVE, CheckType.VELOCITY, CheckType.NOSLOW});
+    // 1.9.1: ELYTRA (komar) i ELYTRAFLY to checki WALKI w locie, nie ruchu - nie wolno ich pomijac
+    // przy custom knocku (lewitacji), bo wtedy komar nigdy sie nie pokazywal. Zostaja tylko ruchowe.
     private static final Set<CheckType> RUCH = EnumSet.of(CheckType.VELOCITY, new CheckType[]{CheckType.FLY, CheckType.SPEED,
-            CheckType.STRAFE, CheckType.NOFALL, CheckType.TIMER, CheckType.STEP, CheckType.FASTCLIMB, CheckType.ELYTRA, CheckType.ELYTRAFLY});
+            CheckType.STRAFE, CheckType.NOFALL, CheckType.TIMER, CheckType.STEP, CheckType.FASTCLIMB});
     private static final java.util.Map<PlayerData, Long> LEWITACJA = new java.util.WeakHashMap<>();
 
     private static boolean lewituje(org.bukkit.entity.LivingEntity e) {
@@ -117,7 +119,10 @@ public final class ViolationManager {
             Long last = q.peekLast();
             if (last == null || l - last >= 1000L) q.addLast(l);
             while (!q.isEmpty() && l - q.peekFirst() > 60000L) q.removeFirst();
-            int need = checkType == CheckType.TRIGGERBOT ? Integer.MAX_VALUE : 3;
+            // 1.9.1: hitbox i multiaura pokazuja sie szybciej (po 2 zamiast 3), zeby admin widzial czitera;
+            // reszta dalej po 3, triggerbot tylko ostrzezenie.
+            int need = checkType == CheckType.TRIGGERBOT ? Integer.MAX_VALUE
+                    : (checkType == CheckType.HITBOX || checkType == CheckType.MULTIAURA) ? 2 : 3;
             if (q.size() < need) {
                 this.alertOnly(player, playerData, checkType, object + (checkType == CheckType.TRIGGERBOT
                         ? " (tylko ostrzezenie)" : " (ostrzezenie " + q.size() + "/" + need + ")"));
