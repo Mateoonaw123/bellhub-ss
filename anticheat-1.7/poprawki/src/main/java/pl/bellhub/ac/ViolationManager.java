@@ -82,7 +82,9 @@ public final class ViolationManager {
     private static final Map<PlayerData, ArrayDeque<Long>> WYKRYCIA = new WeakHashMap<PlayerData, ArrayDeque<Long>>();
     public static volatile boolean trybNauki = false;
     private static final Map<CheckType, Double> WYUCZONE = new EnumMap<CheckType, Double>(CheckType.class);
-    private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER, CheckType.WEBBYPASS);
+    private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER, CheckType.WEBBYPASS, CheckType.ELYTRA);
+    // Tylko te checki pokazuja alert na czacie i moga liczyc sie do bana. Reszta tylko cofa ruch (setback), bez alertu i bana.
+    private static final Set<CheckType> ALERTOWE = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.MULTIAURA, CheckType.ELYTRA);
     private boolean nauczono = false;
 
     private static double liczbaZ(String s) {
@@ -219,6 +221,12 @@ public final class ViolationManager {
         Double prog = WYUCZONE.get(checkType);
         if (prog != null && !Double.isNaN(wartosc) && wartosc <= prog + 1.0E-4) {
             this.plugin.debug(player, "<gray>[nauka] pominiete (wyuczone jako poprawne): " + checkType.display() + " " + wartosc + " <= " + prog);
+            return;
+        }
+        if (!ALERTOWE.contains((Object)checkType)) {
+            // Reszta checkow (ruch itd.): NIE pokazuj alertu, nie dawaj punktow, nie banuj.
+            // Samo cofanie ruchu (setback) robia juz poszczegolne checki niezaleznie.
+            this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - tylko cofniecie, bez alertu (" + (String)object + ")");
             return;
         }
         if (POTWIERDZ.contains((Object)checkType)) {
