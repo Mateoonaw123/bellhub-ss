@@ -36,7 +36,7 @@ import pl.bellhub.ac.util.Kolory;
 
 public final class AcCommand
 implements TabExecutor {
-    private static final List<String> SUBS = List.of("alerts", "info", "reset", "reload", "debug", "name", "prefix", "reason", "message", "bossbar", "acces", "id");
+    private static final List<String> SUBS = List.of("alerts", "info", "reset", "reload", "debug", "name", "prefix", "reason", "message", "bossbar", "acces", "id", "testuj");
     private final BellHubAC plugin;
     private final MiniMessage mm = MiniMessage.miniMessage();
 
@@ -154,6 +154,24 @@ implements TabExecutor {
                 }
                 boolean bl = this.plugin.bossBar().toggle(player, stringArray.length > 1 ? stringArray[1] : null);
                 this.send((CommandSender)player, bl ? this.msg("bossbar-on", "<green>BossBar w\u0142\u0105czony.") : this.msg("bossbar-off", "<red>BossBar wy\u0142\u0105czony."));
+                return true;
+            }
+            case "testuj":
+            case "test": {
+                if (!this.check(commandSender, "testuj")) {
+                    return true;
+                }
+                boolean wl = stringArray.length > 1 ? stringArray[1].equalsIgnoreCase("on") || stringArray[1].equalsIgnoreCase("wlacz") : !ViolationManager.trybNauki;
+                if (stringArray.length > 1 && (stringArray[1].equalsIgnoreCase("off") || stringArray[1].equalsIgnoreCase("wylacz"))) {
+                    wl = false;
+                }
+                ViolationManager.trybNauki = wl;
+                if (wl) {
+                    this.send(commandSender, "<green>Tryb nauki W\u0141\u0104CZONY.</green> <gray>Nikt nie dostanie bana. Gram normalnie (jedzenie refek, picie, bieganie) a antycheat zapamietuje to jako POPRAWNE zachowanie.");
+                    this.send(commandSender, "<gray>Gdy skonczysz, wpisz <white>/ac testuj off</white> - od tej pory takie zachowanie nie bedzie juz zg-\u0142aszane.");
+                } else {
+                    this.send(commandSender, "<red>Tryb nauki WY\u0141\u0104CZONY.</red> <gray>Antycheat znowu dziala normalnie. Nauczone (poprawne) wartosci sa zapamietane.");
+                }
                 return true;
             }
             case "reload": {
@@ -299,7 +317,7 @@ implements TabExecutor {
                 if (this.can(commandSender, "info")) {
                     this.send(commandSender, "<gray>Wersja <white>" + this.plugin.getPluginMeta().getVersion() + "</white>. " + this.mm.escapeTags(this.plugin.violations().banInfo()));
                 }
-                for (String[] stringArray2 : new String[][]{{"alerts", "/ac alerts [off]", "w\u0142\u0105cz alerty (off - wy\u0142\u0105cz)"}, {"info", "/ac info <gracz>", "punkty, ping, CPS gracza"}, {"reset", "/ac reset <gracz>", "wyzeruj punkty"}, {"reload", "/ac reload", "prze\u0142aduj config"}, {"debug", "/ac debug", "analiza Twoich uderze\u0144 (do test\u00f3w)"}, {"bossbar", "/ac bossbar [on|off]", "poka\u017c/ukryj BossBar"}, {"name", "/ac name <nazwa>", "zmie\u0144 nazw\u0119 antycheata"}, {"prefix", "/ac prefix <tekst>", "zmie\u0144 prefix wiadomo\u015bci"}, {"reason", "/ac reason <tekst>", "zmie\u0144 pow\u00f3d bana"}, {"message", "/ac message <klucz> <tekst>", "zmie\u0144 dowoln\u0105 wiadomo\u015b\u0107"}, {"id", "/ac id", "poka\u017c ID serwera (do licencji)"}, {"acces", "/ac acces <klucz>", "aktywuj plugin licencj\u0105"}}) {
+                for (String[] stringArray2 : new String[][]{{"alerts", "/ac alerts [off]", "w\u0142\u0105cz alerty (off - wy\u0142\u0105cz)"}, {"info", "/ac info <gracz>", "punkty, ping, CPS gracza"}, {"reset", "/ac reset <gracz>", "wyzeruj punkty"}, {"reload", "/ac reload", "prze\u0142aduj config"}, {"debug", "/ac debug", "analiza Twoich uderze\u0144 (do test\u00f3w)"}, {"bossbar", "/ac bossbar [on|off]", "poka\u017c/ukryj BossBar"}, {"name", "/ac name <nazwa>", "zmie\u0144 nazw\u0119 antycheata"}, {"prefix", "/ac prefix <tekst>", "zmie\u0144 prefix wiadomo\u015bci"}, {"reason", "/ac reason <tekst>", "zmie\u0144 pow\u00f3d bana"}, {"message", "/ac message <klucz> <tekst>", "zmie\u0144 dowoln\u0105 wiadomo\u015b\u0107"}, {"id", "/ac id", "poka\u017c ID serwera (do licencji)"}, {"acces", "/ac acces <klucz>", "aktywuj plugin licencj\u0105"}, {"testuj", "/ac testuj [on|off]", "tryb nauki - uczy sie co jest poprawne, bez banow"}}) {
                     if (!this.can(commandSender, stringArray2[0]) && (!stringArray2[0].equals("alerts") || !commandSender.hasPermission("bellhubac.alerts"))) continue;
                     this.send(commandSender, "<gray>" + this.mm.escapeTags(stringArray2[1]) + " <dark_gray>-</dark_gray> " + stringArray2[2]);
                     bl = true;

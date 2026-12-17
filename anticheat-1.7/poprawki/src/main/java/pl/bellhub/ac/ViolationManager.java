@@ -9,9 +9,12 @@
  *  net.kyori.adventure.text.minimessage.MiniMessage
  *  org.bukkit.Bukkit
  *  org.bukkit.command.CommandSender
+ *  org.bukkit.entity.Entity
+ *  org.bukkit.entity.LivingEntity
  *  org.bukkit.entity.Player
  *  org.bukkit.permissions.Permissible
  *  org.bukkit.plugin.Plugin
+ *  org.bukkit.potion.PotionEffectType
  */
 package pl.bellhub.ac;
 
@@ -26,7 +29,9 @@ import java.nio.file.attribute.FileAttribute;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -34,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -44,10 +50,14 @@ import net.kyori.adventure.text.event.HoverEventSource;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.Permissible;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionEffectType;
 import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Kary;
 import pl.bellhub.ac.PlayerData;
 import pl.bellhub.ac.Settings;
 import pl.bellhub.ac.check.CheckType;
@@ -63,39 +73,115 @@ public final class ViolationManager {
     private final AtomicInteger logSize = new AtomicInteger();
     public final Set<UUID> alertsDisabled = new HashSet<UUID>();
     private static final Set<CheckType> LAGODNE = EnumSet.of(CheckType.AIM, new CheckType[]{CheckType.INVMOVE, CheckType.BLINK, CheckType.NOFALL, CheckType.FLY, CheckType.TIMER, CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT, CheckType.PACKETSPAM, CheckType.NOSLOW, CheckType.VELOCITY, CheckType.TRIGGERBOT});
+    private static final Set<CheckType> POTWIERDZ = EnumSet.of(CheckType.HITBOX, new CheckType[]{CheckType.MULTIAURA, CheckType.AIM, CheckType.WALLHIT, CheckType.MULTITASK, CheckType.TRIGGERBOT, CheckType.FLY, CheckType.INVMOVE, CheckType.VELOCITY, CheckType.NOSLOW});
+    private static final Set<CheckType> RUCH = EnumSet.of(CheckType.VELOCITY, new CheckType[]{CheckType.FLY, CheckType.SPEED, CheckType.STRAFE, CheckType.NOFALL, CheckType.TIMER, CheckType.STEP, CheckType.FASTCLIMB});
+    private static final Map<PlayerData, Long> LEWITACJA = new WeakHashMap<PlayerData, Long>();
+    private static final Map<PlayerData, Map<CheckType, ArrayDeque<Long>>> OSTATNIE = new WeakHashMap<PlayerData, Map<CheckType, ArrayDeque<Long>>>();
+    private static final int PROG_BAN_WYKRYC = 5;
+    private static final long OKNO_BAN_WYKRYC_MS = 600000L;
+    private static final Map<PlayerData, ArrayDeque<Long>> WYKRYCIA = new WeakHashMap<PlayerData, ArrayDeque<Long>>();
+    public static volatile boolean trybNauki = false;
+    private static final Map<CheckType, Double> WYUCZONE = new EnumMap<CheckType, Double>(CheckType.class);
+    private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER);
+    private boolean nauczono = false;
 
-    private static final Set<CheckType> POTWIERDZ = EnumSet.of(CheckType.HITBOX, new CheckType[]{CheckType.MULTIAURA,
-            CheckType.AIM, CheckType.WALLHIT, CheckType.MULTITASK, CheckType.TRIGGERBOT, CheckType.FLY, CheckType.INVMOVE, CheckType.VELOCITY, CheckType.NOSLOW});
-    // 1.9.1: ELYTRA (komar) i ELYTRAFLY to checki WALKI w locie, nie ruchu - nie wolno ich pomijac
-    // przy custom knocku (lewitacji), bo wtedy komar nigdy sie nie pokazywal. Zostaja tylko ruchowe.
-    private static final Set<CheckType> RUCH = EnumSet.of(CheckType.VELOCITY, new CheckType[]{CheckType.FLY, CheckType.SPEED,
-            CheckType.STRAFE, CheckType.NOFALL, CheckType.TIMER, CheckType.STEP, CheckType.FASTCLIMB});
-    private static final java.util.Map<PlayerData, Long> LEWITACJA = new java.util.WeakHashMap<>();
+    private static double liczbaZ(String s) {
+        if (s == null) {
+            return Double.NaN;
+        }
+        double best = Double.NaN;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); ++i) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9' || c == '.' && sb.length() > 0 && sb.indexOf(".") < 0) {
+                sb.append(c);
+                continue;
+            }
+            if (sb.length() > 0) {
+                try {
+                    double v = Double.parseDouble(sb.toString());
+                    if (Double.isNaN(best) || v > best) {
+                        best = v;
+                    }
+                }
+                catch (NumberFormatException numberFormatException) {}
+                sb.setLength(0);
+            }
+        }
+        if (sb.length() > 0) {
+            try {
+                double v = Double.parseDouble(sb.toString());
+                if (Double.isNaN(best) || v > best) {
+                    best = v;
+                }
+            }
+            catch (NumberFormatException numberFormatException) {}
+        }
+        return best;
+    }
 
-    private static boolean lewituje(org.bukkit.entity.LivingEntity e) {
-        return e.hasPotionEffect(org.bukkit.potion.PotionEffectType.LEVITATION)
-                || e.hasPotionEffect(org.bukkit.potion.PotionEffectType.SLOW_FALLING);
+    public void wczytajNauke() {
+        try {
+            Path p = this.plugin.getDataFolder().toPath().resolve("nauka.yml");
+            if (!Files.exists(p, new LinkOption[0])) {
+                return;
+            }
+            WYUCZONE.clear();
+            for (String line : Files.readAllLines(p, StandardCharsets.UTF_8)) {
+                String t = line.trim();
+                int idx;
+                if (t.isEmpty() || t.startsWith("#") || (idx = t.indexOf(58)) <= 0) continue;
+                String klucz = t.substring(0, idx).trim();
+                String war = t.substring(idx + 1).trim();
+                try {
+                    CheckType ct = CheckType.valueOf((String)klucz.toUpperCase());
+                    WYUCZONE.put(ct, Double.parseDouble(war));
+                }
+                catch (Exception exception) {}
+            }
+        }
+        catch (Exception exception) {
+            this.plugin.getLogger().warning("Nie moge wczytac nauka.yml: " + exception.getMessage());
+        }
+    }
+
+    private void zapiszNauke() {
+        try {
+            Path dir = this.plugin.getDataFolder().toPath();
+            Files.createDirectories(dir, new FileAttribute[0]);
+            Path p = dir.resolve("nauka.yml");
+            StringBuilder sb = new StringBuilder();
+            sb.append("# Wyuczone (poprawne) maksymalne wartosci - tryb /ac testuj\n");
+            for (Map.Entry<CheckType, Double> e : WYUCZONE.entrySet()) {
+                sb.append(((CheckType)e.getKey()).name()).append(": ").append(e.getValue()).append("\n");
+            }
+            Files.write(p, sb.toString().getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        }
+        catch (Exception exception) {
+            this.plugin.getLogger().warning("Nie moge zapisac nauka.yml: " + exception.getMessage());
+        }
+    }
+
+    private static boolean lewituje(LivingEntity e) {
+        return e.hasPotionEffect(PotionEffectType.LEVITATION) || e.hasPotionEffect(PotionEffectType.SLOW_FALLING);
     }
 
     private boolean lewitacja(Player player, PlayerData playerData, long l) {
-        boolean teraz = lewituje(player);
+        Long last;
+        boolean teraz = ViolationManager.lewituje((LivingEntity)player);
         if (!teraz && Bukkit.isPrimaryThread()) {
-            for (org.bukkit.entity.Entity e : player.getNearbyEntities(6.0, 6.0, 6.0)) {
-                if (e instanceof org.bukkit.entity.LivingEntity le && lewituje(le)) { teraz = true; break; }
+            for (Entity e : player.getNearbyEntities(6.0, 6.0, 6.0)) {
+                LivingEntity le;
+                if (!(e instanceof LivingEntity) || !ViolationManager.lewituje(le = (LivingEntity)e)) continue;
+                teraz = true;
+                break;
             }
         }
-        if (teraz) LEWITACJA.put(playerData, l);
-        Long last = LEWITACJA.get(playerData);
-        return last != null && l - last < 3000L;
+        if (teraz) {
+            LEWITACJA.put(playerData, l);
+        }
+        return (last = LEWITACJA.get(playerData)) != null && l - last < 3000L;
     }
-
-    private static final java.util.Map<PlayerData, java.util.Map<CheckType, java.util.ArrayDeque<Long>>> OSTATNIE = new java.util.WeakHashMap<>();
-
-    // 1.7.11 (decyzja Mateusza): ban po 5 WYKRYCIACH LACZNIE (dowolny check) w oknie 10 min.
-    // Liczone sa tylko potwierdzone wykrycia (nie same ostrzezenia).
-    private static final int PROG_BAN_WYKRYC = 5;
-    private static final long OKNO_BAN_WYKRYC_MS = 600000L;
-    private static final java.util.Map<PlayerData, java.util.ArrayDeque<Long>> WYKRYCIA = new java.util.WeakHashMap<>();
 
     public ViolationManager(BellHubAC bellHubAC) {
         this.plugin = bellHubAC;
@@ -106,52 +192,68 @@ public final class ViolationManager {
     }
 
     public void flag(Player player, PlayerData playerData, CheckType checkType, String object, boolean bl) {
+        Long l2;
         Settings settings = this.plugin.settings();
         Settings.CheckSettings checkSettings = settings.check(checkType);
         if (!checkSettings.enabled || playerData.banned || BellHubAC.bypass((Permissible)player)) {
             return;
         }
         long l = System.currentTimeMillis();
-        // 1.7.7: custom knock serwera (lod na patyku - lewitacja i mniejszy odrzut). Gdy gracz albo ktos obok
-        // lewituje / ma slow falling (teraz lub w ostatnich 3 s), ruch i odrzut nie sa sprawdzane.
-        if (RUCH.contains(checkType) && lewitacja(player, playerData, l)) {
+        if (RUCH.contains((Object)checkType) && this.lewitacja(player, playerData, l)) {
             this.plugin.debug(player, "<gray>[ruch] pominiete: lewitacja / custom knock (" + checkType.display() + ")");
             return;
         }
-        // 1.7.6: ochrona przed falszywkami - pierwsze wykrycia KillAury/Fly/TriggerBota w minucie to tylko ostrzezenie
-        if (POTWIERDZ.contains(checkType)) {
-            java.util.ArrayDeque<Long> q = OSTATNIE.computeIfAbsent(playerData, k -> new java.util.EnumMap<>(CheckType.class))
-                    .computeIfAbsent(checkType, k -> new java.util.ArrayDeque<>());
-            Long last = q.peekLast();
-            if (last == null || l - last >= 1000L) q.addLast(l);
-            while (!q.isEmpty() && l - q.peekFirst() > 60000L) q.removeFirst();
-            // 1.9.1: hitbox i multiaura pokazuja sie szybciej (po 2 zamiast 3), zeby admin widzial czitera;
-            // reszta dalej po 3, triggerbot tylko ostrzezenie.
-            int need = checkType == CheckType.TRIGGERBOT ? Integer.MAX_VALUE
-                    : (checkType == CheckType.HITBOX || checkType == CheckType.MULTIAURA) ? 2 : 3;
-            if (q.size() < need) {
-                this.alertOnly(player, playerData, checkType, object + (checkType == CheckType.TRIGGERBOT
-                        ? " (tylko ostrzezenie)" : " (ostrzezenie " + q.size() + "/" + need + ")"));
+        double wartosc = ViolationManager.liczbaZ((String)object);
+        if (trybNauki) {
+            if (!Double.isNaN(wartosc)) {
+                Double stare = WYUCZONE.get(checkType);
+                if (stare == null || wartosc > stare) {
+                    WYUCZONE.put(checkType, wartosc);
+                    this.nauczono = true;
+                    this.zapiszNauke();
+                }
+            }
+            this.plugin.debug(player, "<aqua>[nauka] zapamietane jako POPRAWNE: " + checkType.display() + " " + (Double.isNaN(wartosc) ? "" : String.valueOf(wartosc)));
+            return;
+        }
+        Double prog = WYUCZONE.get(checkType);
+        if (prog != null && !Double.isNaN(wartosc) && wartosc <= prog + 1.0E-4) {
+            this.plugin.debug(player, "<gray>[nauka] pominiete (wyuczone jako poprawne): " + checkType.display() + " " + wartosc + " <= " + prog);
+            return;
+        }
+        if (POTWIERDZ.contains((Object)checkType)) {
+            int need = checkType == CheckType.HITBOX || checkType == CheckType.MULTIAURA ? 2 : 3;
+            int n = checkType == CheckType.TRIGGERBOT ? Integer.MAX_VALUE : need;
+            ArrayDeque q = (ArrayDeque)OSTATNIE.computeIfAbsent(playerData, k -> new EnumMap(CheckType.class)).computeIfAbsent(checkType, k -> new ArrayDeque());
+            Long last = (Long)q.peekLast();
+            if (last == null || l - last >= 1000L) {
+                q.addLast(l);
+            }
+            while (!q.isEmpty() && l - (Long)q.peekFirst() > 60000L) {
+                q.removeFirst();
+            }
+            if (q.size() < n) {
+                this.alertOnly(player, playerData, checkType, (String)object + (String)(checkType == CheckType.TRIGGERBOT ? " (tylko ostrzezenie)" : " (ostrzezenie " + q.size() + "/" + need + ")"));
                 return;
             }
         }
-        Long l2 = playerData.lastCounted.get((Object)checkType);
-        if (l2 != null && l - l2 < 1000L) {
+        if ((l2 = playerData.lastCounted.get((Object)checkType)) != null && l - l2 < 1000L) {
             return;
         }
         playerData.lastCounted.put(checkType, l);
         double d = playerData.vl(checkType) + 1.0;
         playerData.vl.put(checkType, d);
         this.blockHits(player, playerData, checkSettings, d);
-        // 1.7.11: ban po 5 wykryciach lacznie (dowolny check) w oknie 10 min.
-        if (settings.banEnabled && !BellHubAC.bypass((Permissible)player)) {
-            java.util.ArrayDeque<Long> wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new java.util.ArrayDeque<>());
+        if (!BEZ_BANU.contains((Object)checkType) && Kary.liczy(settings.banEnabled, checkType, bl, this.plugin.lagging()) && !BellHubAC.bypass((Permissible)player)) {
+            ArrayDeque wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new ArrayDeque());
             wyk.addLast(l);
-            while (!wyk.isEmpty() && l - wyk.peekFirst() > OKNO_BAN_WYKRYC_MS) wyk.removeFirst();
-            if (wyk.size() >= PROG_BAN_WYKRYC) {
+            while (!wyk.isEmpty() && l - (Long)wyk.peekFirst() > 600000L) {
+                wyk.removeFirst();
+            }
+            if (wyk.size() >= 5) {
                 wyk.clear();
-                this.alert(player, playerData, checkType, d, object + " [" + PROG_BAN_WYKRYC + " wykryc = ban]", l);
-                this.log(player, checkType, d, object + " BAN za " + PROG_BAN_WYKRYC + " wykryc lacznie");
+                this.alert(player, playerData, checkType, d, (String)object + " [5 wykryc = ban]", l);
+                this.log(player, checkType, d, (String)object + " BAN za 5 wykryc lacznie");
                 this.ban(player, playerData, checkType, settings);
                 return;
             }
@@ -209,7 +311,7 @@ public final class ViolationManager {
             arrayList.add(checkType2.display());
         }
         String string = String.join((CharSequence)", ", arrayList);
-        return settings.banReason.contains("%module%") ? settings.banReason.replace("%module%", string) : settings.banReason + ": " + (String)string;
+        return settings.banReason.contains("%module%") ? settings.banReason.replace("%module%", string) : settings.banReason + ": " + string;
     }
 
     public void alertOnly(Player player, PlayerData playerData, CheckType checkType, String string) {
@@ -332,7 +434,8 @@ public final class ViolationManager {
         Set set = playerData.punished.computeIfAbsent(checkType2, checkType -> new HashSet());
         for (Map.Entry entry : checkSettings.punishments.headMap((int)Math.floor(d), true).entrySet()) {
             if (!set.add((Integer)entry.getKey())) continue;
-            for (Object stringO : (List)entry.getValue()) { String string = (String)stringO;
+            for (Object stringO : (List)entry.getValue()) {
+                String string = (String)stringO;
                 String string2 = string.replace("%player%", player.getName()).replace("%vl%", String.valueOf((int)Math.floor(d))).replace("%check%", checkType2.display());
                 String string3 = string2.startsWith("/") ? string2.substring(1) : string2;
                 this.plugin.getLogger().info("Kara dla " + player.getName() + ": " + string3);
@@ -371,14 +474,14 @@ public final class ViolationManager {
     }
 
     public synchronized void flushLog() {
-        Object object;
+        String object;
         if (this.logQueue.isEmpty()) {
             return;
         }
         StringBuilder stringBuilder = new StringBuilder();
         while ((object = this.logQueue.poll()) != null) {
             this.logSize.decrementAndGet();
-            stringBuilder.append((String)object).append(System.lineSeparator());
+            stringBuilder.append(object).append(System.lineSeparator());
         }
         Path pathO = this.plugin.getDataFolder().toPath().resolve("violations.log");
         try {

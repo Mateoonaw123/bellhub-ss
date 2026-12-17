@@ -125,6 +125,7 @@ implements Listener {
         this.konfig.wczytaj();
         this.settings = new Settings(this.getConfig());
         this.violations = new ViolationManager(this);
+        this.violations.wczytajNauke();
         this.bossBar = new BossBarManager(this);
         this.movement = new MovementCheck(this);
         this.combat = new CombatCheck(this);
