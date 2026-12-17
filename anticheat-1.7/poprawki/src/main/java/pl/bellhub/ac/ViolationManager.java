@@ -72,7 +72,7 @@ public final class ViolationManager {
     private final ConcurrentLinkedQueue<String> logQueue = new ConcurrentLinkedQueue();
     private final AtomicInteger logSize = new AtomicInteger();
     public final Set<UUID> alertsDisabled = new HashSet<UUID>();
-    private static final Set<CheckType> LAGODNE = EnumSet.of(CheckType.AIM, new CheckType[]{CheckType.INVMOVE, CheckType.BLINK, CheckType.NOFALL, CheckType.FLY, CheckType.TIMER, CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT, CheckType.PACKETSPAM, CheckType.NOSLOW, CheckType.VELOCITY, CheckType.TRIGGERBOT});
+    private static final Set<CheckType> LAGODNE = EnumSet.of(CheckType.AIM, new CheckType[]{CheckType.INVMOVE, CheckType.BLINK, CheckType.NOFALL, CheckType.FLY, CheckType.TIMER, CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT, CheckType.PACKETSPAM, CheckType.NOSLOW, CheckType.VELOCITY, CheckType.TRIGGERBOT, CheckType.WEBBYPASS});
     private static final Set<CheckType> POTWIERDZ = EnumSet.of(CheckType.HITBOX, new CheckType[]{CheckType.MULTIAURA, CheckType.AIM, CheckType.WALLHIT, CheckType.MULTITASK, CheckType.TRIGGERBOT, CheckType.FLY, CheckType.INVMOVE, CheckType.VELOCITY, CheckType.NOSLOW});
     private static final Set<CheckType> RUCH = EnumSet.of(CheckType.VELOCITY, new CheckType[]{CheckType.FLY, CheckType.SPEED, CheckType.STRAFE, CheckType.NOFALL, CheckType.TIMER, CheckType.STEP, CheckType.FASTCLIMB});
     private static final Map<PlayerData, Long> LEWITACJA = new WeakHashMap<PlayerData, Long>();
@@ -82,7 +82,7 @@ public final class ViolationManager {
     private static final Map<PlayerData, ArrayDeque<Long>> WYKRYCIA = new WeakHashMap<PlayerData, ArrayDeque<Long>>();
     public static volatile boolean trybNauki = false;
     private static final Map<CheckType, Double> WYUCZONE = new EnumMap<CheckType, Double>(CheckType.class);
-    private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER);
+    private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER, CheckType.WEBBYPASS);
     private boolean nauczono = false;
 
     private static double liczbaZ(String s) {

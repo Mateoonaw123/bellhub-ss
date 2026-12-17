@@ -24,8 +24,9 @@ import pl.bellhub.ac.Settings;
  * sie o wiele szybciej niz pozwala pajeczyna - to niemozliwe legalnie.
  */
 public final class WebCheck implements Listener {
-    private static final double PROG_SZYBKOSC = 0.12; // kratki/tick poziomo w pajeczynie
-    private static final int POTRZEBA_TICKOW = 4;      // tyle ticikow z rzedu, zeby bylo pewne
+    private static final double PROG_SZYBKOSC = 0.22; // kratki/tick poziomo w pajeczynie (bardzo wysoko, zeby nie lapac normalnej gry)
+    private static final int POTRZEBA_TICKOW = 8;      // tyle ticikow Z RZEDU, zeby bylo pewne (nie knockback/wejscie z rozpedu)
+    private static final double PROG_PION = 0.08;       // jesli gracz skacze/opada mocno w pionie - pomijamy (wejscie/wyjscie z pajeczyny)
     private final BellHubAC plugin;
     private final Map<UUID, Integer> licznik = new HashMap<UUID, Integer>();
 
@@ -67,8 +68,19 @@ public final class WebCheck implements Listener {
         }
         // gracz, ktorego przed chwila odrzucilo (knockback) tez jest spowolniony w pajeczynie,
         // wiec szybki ruch w pajeczynie i tak jest nielegalny; wymagamy jednak kilku ticikow z rzedu.
+        // gracz, ktory wlasnie zostal uderzony (knockback), moze przez chwile leciec szybciej - pomijamy
+        if (player.getNoDamageTicks() > 0) {
+            this.licznik.remove(id);
+            return;
+        }
         double dx = to.getX() - from.getX();
+        double dy = to.getY() - from.getY();
         double dz = to.getZ() - from.getZ();
+        // skok / mocne opadanie = wejscie lub wyjscie z pajeczyny z rozpedem - pomijamy
+        if (Math.abs(dy) > PROG_PION) {
+            this.licznik.remove(id);
+            return;
+        }
         double szybkosc = Math.sqrt(dx * dx + dz * dz);
         if (szybkosc <= PROG_SZYBKOSC) {
             this.licznik.remove(id);
