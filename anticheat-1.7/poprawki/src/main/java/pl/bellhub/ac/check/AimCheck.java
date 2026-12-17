@@ -67,7 +67,6 @@ implements Listener {
 
     @EventHandler(priority=EventPriority.MONITOR, ignoreCancelled=true)
     public void onLook(PlayerMoveEvent playerMoveEvent) {
-        boolean bl;
         Player player = playerMoveEvent.getPlayer();
         float f = playerMoveEvent.getFrom().getPitch();
         float f2 = playerMoveEvent.getTo().getPitch();
@@ -82,7 +81,8 @@ implements Listener {
         }
         PlayerData playerData = this.plugin.data(player);
         int n = Bukkit.getCurrentTick();
-        boolean bl2 = bl = n - playerData.aimTargetTick <= 60;
+        boolean bl = n - playerData.aimTargetTick <= 60;
+        boolean bl2 = bl;
         if (d2 >= 0.01 && d2 <= 20.0 && (double)Math.abs(f2) <= 89.5 && (double)Math.abs(f) <= 89.5) {
             this.step(player, playerData, n, bl, bl ? playerData.aimPitch : playerData.aimPitchCalm, d2, false, checkSettings);
         }
@@ -92,14 +92,15 @@ implements Listener {
     }
 
     private void step(Player player, PlayerData playerData, int n, boolean bl, ArrayDeque<Double> arrayDeque, double d, boolean bl2, Settings.CheckSettings checkSettings) {
-        int n2;
+        int n5;
         arrayDeque.addLast(d);
         if (arrayDeque.size() < (int)checkSettings.d("gcd-samples", 25.0)) {
             return;
         }
         boolean bl3 = AimCheck.mouseStep(arrayDeque) > 0.0;
         arrayDeque.clear();
-        int n3 = n2 = bl2 ? 1 : 0;
+        int n2 = bl2 ? 1 : 0;
+        int n3 = n2;
         if (!bl) {
             playerData.aimClean[n2] = bl3 ? Math.min(20, playerData.aimClean[n2] + 1) : 0;
             return;
@@ -109,8 +110,7 @@ implements Listener {
             return;
         }
         int n4 = n2;
-        int n5 = playerData.aimFails[n4] + 1;
-        playerData.aimFails[n4] = n5;
+        playerData.aimFails[n4] = n5 = playerData.aimFails[n4] + 1;
         int n6 = n5;
         int n7 = (int)Math.max(6.0, checkSettings.d("gcd-fails", 3.0));
         boolean bl4 = playerData.aimClean[n2] >= 4;
@@ -178,8 +178,6 @@ implements Listener {
     }
 
     public boolean onAttack(Player player, PlayerData playerData, LivingEntity livingEntity, int n) {
-        Vector vector;
-        double d;
         if (!this.active(player)) {
             return false;
         }
@@ -192,13 +190,17 @@ implements Listener {
         }
         playerData.aimTargetTick = n;
         boolean bl = false;
-        if (!player.isGliding() && playerData.curLookDir != null && (d = Math.toDegrees((vector = player.getEyeLocation().getDirection()).angle(playerData.curLookDir))) >= Math.max(80.0, checkSettings.d("snap-angle", 45.0))) {
-            playerData.aimSnapDir = vector.clone();
-            playerData.aimSnapTick = n;
-            this.plugin.debug(player, "<yellow>[aim] celownik skoczy\u0142 na cel o " + (int)d + "\u00b0 przy ciosie");
-            if (d >= Math.max(150.0, checkSettings.d("snap-cancel-angle", 90.0)) && playerData.aimSnapBacks > 0 && n - playerData.aimSnapBackTick <= 200) {
-                bl = true;
-                this.plugin.debug(player, "<red>[aim] cios zablokowany (skok celownika " + (int)d + "\u00b0)");
+        if (!player.isGliding() && playerData.curLookDir != null) {
+            Vector vector = player.getEyeLocation().getDirection();
+            double d2 = Math.toDegrees(vector.angle(playerData.curLookDir));
+            if (d2 >= Math.max(80.0, checkSettings.d("snap-angle", 45.0))) {
+                playerData.aimSnapDir = vector.clone();
+                playerData.aimSnapTick = n;
+                this.plugin.debug(player, "<yellow>[aim] celownik skoczy\u0142 na cel o " + (int)d2 + "\u00b0 przy ciosie");
+                if (d2 >= Math.max(150.0, checkSettings.d("snap-cancel-angle", 90.0)) && playerData.aimSnapBacks > 0 && n - playerData.aimSnapBackTick <= 200) {
+                    bl = true;
+                    this.plugin.debug(player, "<red>[aim] cios zablokowany (skok celownika " + (int)d2 + "\u00b0)");
+                }
             }
         }
         if (n < playerData.aimBlockUntil) {
@@ -209,10 +211,9 @@ implements Listener {
     }
 
     private void flag(Player player, PlayerData playerData, int n, String string, boolean bl) {
-        long l;
         Settings.CheckSettings checkSettings = this.plugin.settings().check(CheckType.AIM);
-        // 1.7.6: blokade ciosow ustawia ViolationManager dopiero po potwierdzeniu
-        if ((l = System.currentTimeMillis()) - playerData.lastAimFlag < 1000L) {
+        long l = System.currentTimeMillis();
+        if (l - playerData.lastAimFlag < 1000L) {
             return;
         }
         playerData.lastAimFlag = l;
@@ -221,18 +222,17 @@ implements Listener {
 
     private void reakcja(Player player, PlayerData playerData, int n, boolean bl) {
         double[] dArray;
-        int n2;
-        ArrayList player22h;
         Settings.CheckSettings checkSettings = this.plugin.settings().check(CheckType.AIM);
         Player player3 = null;
-        if (checkSettings.b("reaction-enabled", true) && this.active(player) && !bl && n - playerData.hitTick <= 60 && !player.isGliding()) {
+        if (checkSettings.b("reaction-enabled", true) && this.active(player) && !bl && n - playerData.hitTick <= 60 && (!player.isGliding() || this.plugin.debugging(player))) {
             for (Player player22 : player.getWorld().getPlayers()) {
                 if (player22.getEntityId() != playerData.hitEntity) continue;
                 player3 = player22;
                 break;
             }
         }
-        int n3 = n2 = player3 == null ? -1 : player3.getEntityId();
+        int n2 = player3 == null ? -1 : player3.getEntityId();
+        int n3 = n2;
         if (n2 != playerData.aimCel) {
             playerData.aimCel = n2;
             playerData.klatki.clear();
@@ -242,7 +242,7 @@ implements Listener {
         if (player3 == null) {
             return;
         }
-        player22h = new ArrayList(this.plugin.data(player3).history);
+        ArrayList<PlayerData.Snapshot> player22h = new ArrayList<PlayerData.Snapshot>(this.plugin.data(player3).history);
         int n4 = this.plugin.tickNow();
         PlayerData.Klatka klatka = playerData.klatki.poll();
         while (klatka != null) {
@@ -292,7 +292,7 @@ implements Listener {
 
     private void nagraj(Player player, PlayerData playerData, double d, double d2, double d3, double d4, double d5) {
         playerData.nagranie.append(String.format(Locale.US, "%d;%.3f;%.3f;%.3f;%.3f;%.2f%n", this.plugin.tickNow(), d, d2, d3, d4, d5));
-        if (playerData.nagranie.length() < 4000) {
+        if (playerData.nagranie.length() < 800) {
             return;
         }
         String string = playerData.nagranie.toString();
@@ -318,7 +318,7 @@ implements Listener {
     }
 
     public void tick(Player player, PlayerData playerData, int n, boolean bl2) {
-        double d;
+        LivingEntity livingEntity;
         this.reakcja(player, playerData, n, bl2);
         if (!this.active(player) || bl2 || n - playerData.aimTargetTick > 60) {
             playerData.aimLock.clear();
@@ -350,10 +350,7 @@ implements Listener {
             return;
         }
         Entity entity = null;
-        LivingEntity livingEntity;
-        java.util.Iterator<Entity> itE = player.getNearbyEntities(7.0, 7.0, 7.0).iterator();
-        while (itE.hasNext()) {
-            Entity entity2 = (Entity)itE.next();
+        for (Entity entity2 : player.getNearbyEntities(7.0, 7.0, 7.0)) {
             if (entity2.getEntityId() != playerData.aimTarget) continue;
             entity = entity2;
             break;
@@ -370,22 +367,25 @@ implements Listener {
             return;
         }
         Vector vector3 = vector2.normalize();
-        if (playerData.aimPrevToTarget != null && (d = Math.toDegrees(vector3.angle(playerData.aimPrevToTarget))) >= checkSettings.d("lock-min-target-move", 5.0)) {
-            double d4 = Math.toDegrees(vector.angle(vector3));
-            playerData.aimLock.addLast(d4 <= Math.min(1.0, checkSettings.d("lock-max-error", 1.5)));
-            while (playerData.aimLock.size() > 20) {
-                playerData.aimLock.removeFirst();
-            }
-            long l = playerData.aimLock.stream().filter(bl -> bl).count();
-            if (playerData.aimLock.size() >= 15 && (double)l >= Math.max(14.0, checkSettings.d("lock-ticks", 12.0))) {
-                playerData.aimLock.clear();
-                this.flag(player, playerData, n, "celownik przyklejony do \u015brodka celu (" + l + " tick\u00f3w)", true);
+        if (playerData.aimPrevToTarget != null) {
+            double d2 = Math.toDegrees(vector3.angle(playerData.aimPrevToTarget));
+            if (d2 >= checkSettings.d("lock-min-target-move", 5.0)) {
+                double d4 = Math.toDegrees(vector.angle(vector3));
+                playerData.aimLock.addLast(d4 <= Math.min(1.0, checkSettings.d("lock-max-error", 1.5)));
+                while (playerData.aimLock.size() > 20) {
+                    playerData.aimLock.removeFirst();
+                }
+                long l = playerData.aimLock.stream().filter(bl -> bl).count();
+                if (playerData.aimLock.size() >= 15 && (double)l >= Math.max(14.0, checkSettings.d("lock-ticks", 12.0))) {
+                    playerData.aimLock.clear();
+                    this.flag(player, playerData, n, "celownik przyklejony do \u015brodka celu (" + l + " tick\u00f3w)", true);
+                }
             }
         }
         playerData.aimPrevToTarget = vector3;
     }
 
-    private static /* synthetic */ double[] cfrL_reakcja_0(ArrayList arrayList, int n, int n2) {
+    private static double[] cfrL_reakcja_0(ArrayList arrayList, int n, int n2) {
         int n3 = arrayList.size() - 1 - (n - n2);
         if (n3 < 0 || n3 >= arrayList.size()) {
             return null;
