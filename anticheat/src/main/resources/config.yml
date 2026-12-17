@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 26
+config-version: 27
 
 # Nazwa antycheata - wstawiana wszedzie tam, gdzie jest %name% (zmiana w grze: /ac name <nazwa>)
 name: "BellHubAC"
@@ -168,9 +168,10 @@ checks:
   timer:
     # Timer: gra przyspieszona (wiecej niz 20 tickow na sekunde). Cofa gracza.
     enabled: true
-    # Ile ms gracz moze "wyprzedzic" serwer, zanim zostanie zlapany (lag daje do ~200)
-    max-ahead-ms: 300
-    setback: true
+    # Ile ms gracz moze "wyprzedzic" serwer, zanim zostanie zlapany (lag daje do ~200, skoki sieci wiecej)
+    max-ahead-ms: 500
+    # Cofanie za timer wylaczone - skoki pingu dawaly cofanie normalnym graczom
+    setback: false
     decay: 1
     alert-from-vl: 1
     punishments: {}

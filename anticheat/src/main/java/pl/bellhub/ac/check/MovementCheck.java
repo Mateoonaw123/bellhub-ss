@@ -98,7 +98,7 @@ public final class MovementCheck implements Listener {
             boolean blatant = nowMs - d.lastTimerFlag < 1500;
             d.lastTimerFlag = nowMs;
             plugin.violations().flag(p, d, CheckType.TIMER, "gra szybciej niz 20 tickow/s", blatant);
-            if (cs.b("setback", true)) setback(p, d, CheckType.TIMER);
+            if (cs.b("setback", true)) setback(p, d, CheckType.TIMER, "timer");
         }
     }
 
@@ -220,7 +220,7 @@ public final class MovementCheck implements Listener {
             d.horizontal.clear();
             d.resetAir(now.getY());
             d.pendingFall = 0;
-            if (ground) d.lastGroundLoc = now.clone();
+            if (ground) { d.lastGroundLoc = now.clone(); d.lastGroundTick = tick; }
             return;
         }
 
@@ -235,8 +235,8 @@ public final class MovementCheck implements Listener {
             if (buf >= 2) {
                 d.setBuffer(CheckType.STEP, 1);
                 plugin.violations().flag(p, d, CheckType.STEP, String.format("wszedl %.2f kratki w gore bez skoku", dy));
+                setback(p, d, CheckType.STEP, "step");
             }
-            setback(p, d, CheckType.STEP);
         }
         d.wasGround = ground;
 
@@ -248,6 +248,7 @@ public final class MovementCheck implements Listener {
             if (d.airTicks > 0) onLanding(p, d, tick, now);
             d.resetAir(now.getY());
             d.lastGroundLoc = now.clone();
+            d.lastGroundTick = tick;
         } else if (tick < d.specialUntil || tick < d.velocityExemptUntil) {
             d.resetAir(now.getY());
         } else {
@@ -282,11 +283,11 @@ public final class MovementCheck implements Listener {
         double maxAngle = Math.max(cs.d("min-angle", 20), Math.toDegrees(Math.asin(Math.min(1, 0.06 * factor / Math.min(v, pv)))) * 2);
         if (angle > maxAngle) {
             double buf = d.addBuffer(CheckType.STRAFE, 1);
-            plugin.debug(p, String.format("<gray>strafe: skret pedu w powietrzu <red>%.0f°</red> (max %.0f°), licznik %d/4", angle, maxAngle, (int) buf));
-            if (buf >= 4) {
+            plugin.debug(p, String.format("<gray>strafe: skret pedu w powietrzu <red>%.0f°</red> (max %.0f°), licznik %d/6", angle, maxAngle, (int) buf));
+            if (buf >= 6) {
                 d.setBuffer(CheckType.STRAFE, 1);
                 plugin.violations().flag(p, d, CheckType.STRAFE, String.format("skret w powietrzu o %.0f°", angle), angle > 100);
-                setback(p, d, CheckType.STRAFE);
+                setback(p, d, CheckType.STRAFE, String.format("strafe %.0f°", angle));
             }
         } else {
             d.addBuffer(CheckType.STRAFE, -0.1);
@@ -316,7 +317,7 @@ public final class MovementCheck implements Listener {
         if (sum > limit) {
             d.waterHorizontal.clear();
             plugin.violations().flag(p, d, CheckType.WATERSPEED, String.format("%.1f kratki/s w wodzie (max %.1f)", sum, limit));
-            setback(p, d, CheckType.WATERSPEED);
+            setback(p, d, CheckType.WATERSPEED, "waterspeed");
         }
     }
 
@@ -334,7 +335,7 @@ public final class MovementCheck implements Listener {
             if (++d.waterWalkTicks > 20) {
                 d.waterWalkTicks = 0;
                 plugin.violations().flag(p, d, CheckType.WATERWALK, "chodzi po " + (below.getType() == Material.LAVA ? "lawie" : "wodzie"));
-                setback(p, d, CheckType.WATERWALK);
+                setback(p, d, CheckType.WATERWALK, "waterwalk");
             }
         } else if (!onWater) {
             d.waterWalkTicks = 0;
@@ -358,7 +359,7 @@ public final class MovementCheck implements Listener {
 
     private void checkSpeed(Player p, PlayerData d, int tick, double horizontal, boolean positionChanged) {
         if (!plugin.settings().check(CheckType.SPEED).enabled) return;
-        if (tick < d.velocityExemptUntil || p.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE)) {
+        if (tick < d.velocityExemptUntil || tick - d.lastDamagedTick < 20 || p.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE)) {
             d.horizontal.clear();
             return;
         }
@@ -374,7 +375,7 @@ public final class MovementCheck implements Listener {
         if (p.isSprinting()) speed /= 1.3;
         speed = Math.max(speed, 0.1);
 
-        double limit = 7.6 * (speed / 0.1) * plugin.settings().check(CheckType.SPEED).d("multiplier", 1.0) + 0.6;
+        double limit = 8.0 * (speed / 0.1) * plugin.settings().check(CheckType.SPEED).d("multiplier", 1.0) + 0.6;
         if (tick < d.iceUntil) limit *= 2.8;
         if (tick < d.ceilingUntil) limit *= 1.5;
         if (tick < d.specialUntil) limit *= 1.4;
@@ -384,12 +385,14 @@ public final class MovementCheck implements Listener {
         if (tick % 20 == 0) plugin.debug(p, String.format("<gray>predkosc: <white>%.1f</white> kratki/s (limit %.1f)", sum, limit));
         if (sum > limit) {
             double buf = d.addBuffer(CheckType.SPEED, 1);
-            if (buf >= 3) {
+            plugin.debug(p, String.format("<yellow>[ruch] speed ponad limit: %.1f/%.1f (licznik %d/4)", sum, limit, (int) buf));
+            if (buf >= 4) {
                 d.setBuffer(CheckType.SPEED, 0);
                 d.horizontal.clear();
                 plugin.violations().flag(p, d, CheckType.SPEED,
                         String.format("%.1f/%.1f bloku/s", sum, limit), sum > limit * 1.6);
-                setback(p, d, CheckType.SPEED);
+                // cofamy tylko przy wyraznym speedzie, nie przy granicznych wartosciach (lag, efekty z pluginow)
+                if (sum > limit * 1.15) setback(p, d, CheckType.SPEED, String.format("speed %.1f/%.1f", sum, limit));
             }
         } else {
             d.addBuffer(CheckType.SPEED, -0.05);
@@ -440,17 +443,23 @@ public final class MovementCheck implements Listener {
         // 4) stoi w powietrzu, ale sie rozglada (czyli pakiety dochodza)
         if (!positionChanged && rotationChanged) d.hoverTicks++;
         else if (positionChanged) d.hoverTicks = 0;
-        if (reason == null && d.hoverTicks > 8) {
+        // blok tuz pod stopami (krawedz, plotek, murek, glowa itp.) - to nie jest wiszenie w powietrzu
+        BoundingBox below = p.getBoundingBox().clone().expand(0.3, 0, 0.3).shift(0, -0.6, 0);
+        boolean nearBlock = Collision.collides(p.getWorld(), below);
+        if (nearBlock) d.hoverTicks = 0;
+        if (reason == null && d.hoverTicks > 12) {
             reason = "wisi w powietrzu";
             blatant = true;
         }
 
+        if (reason != null && tick - d.lastDamagedTick < 20) reason = null; // trafienie / odrzut z pluginu
         if (reason != null) {
             double buf = d.addBuffer(CheckType.FLY, 1);
-            if (buf >= 2) {
+            plugin.debug(p, "<yellow>[ruch] fly: " + reason + " (licznik " + (int) buf + "/3)");
+            if (buf >= 3) {
                 d.setBuffer(CheckType.FLY, 0);
                 plugin.violations().flag(p, d, CheckType.FLY, reason, blatant);
-                setback(p, d, CheckType.FLY);
+                setback(p, d, CheckType.FLY, "fly: " + reason);
             }
             d.resetAir(now.getY());
         } else if (d.airTicks % 20 == 0) {
@@ -538,13 +547,24 @@ public final class MovementCheck implements Listener {
 
     // ------------------------------------------------------------------ cofanie
 
-    private void setback(Player p, PlayerData d, CheckType type) {
+    /**
+     * Cofniecie na ostatnie miejsce na ziemi - ale tylko gdy jest blisko i swieze.
+     * Stare/odlegle miejsce = brak cofniecia (bylo odczuwalne jak "bug" przy legalnej grze).
+     */
+    private void setback(Player p, PlayerData d, CheckType type, String why) {
         if (!plugin.settings().check(type).b("setback", true)) return;
         Location target = d.lastGroundLoc;
-        if (target == null || target.getWorld() != p.getWorld() || target.distanceSquared(p.getLocation()) > 30 * 30) return;
+        int tick = Bukkit.getCurrentTick();
+        if (target == null || target.getWorld() != p.getWorld()) return;
+        double max = plugin.settings().check(type).d("max-setback-distance", 6);
+        if (target.distanceSquared(p.getLocation()) > max * max || tick - d.lastGroundTick > 60) {
+            plugin.debug(p, "<gray>[ruch] " + why + " - bez cofania (ostatnia ziemia za daleko / za dawno)");
+            return;
+        }
         Location to = target.clone();
         to.setYaw(p.getLocation().getYaw());
         to.setPitch(p.getLocation().getPitch());
+        plugin.debug(p, "<red>[ruch] cofniety: " + why);
         p.teleport(to, PlayerTeleportEvent.TeleportCause.PLUGIN);
     }
 }
