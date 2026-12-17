@@ -41,6 +41,10 @@ public final class PlayerData {
     public Location lastLoc;
     public Location lastGroundLoc;
     public int lastGroundTick = -1000;
+    public int invMoveCheckTick = -1;
+    public Location invMoveFrom;
+    public int invMoveCount;
+    public int invMoveCountTick = -1000;
     public int exemptUntil;          // teleport, join, respawn, zmiana swiata
     public int velocityExemptUntil;  // odrzut, wybuchy, wind charge
     public int specialUntil;         // woda, drabiny, slime...

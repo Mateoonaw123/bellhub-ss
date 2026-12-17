@@ -5,7 +5,7 @@
 
 # Prefiks wiadomosci (format MiniMessage)
 # Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
-config-version: 29
+config-version: 30
 
 # Nazwa antycheata - wstawiana wszedzie tam, gdzie jest %name% (zmiana w grze: /ac name <nazwa>)
 name: "BellHubAC"
@@ -226,8 +226,12 @@ checks:
     alert-from-vl: 1
     punishments: {}
   inventorymove:
-    # Klikanie w ekwipunku w trakcie biegania (InventoryMove)
+    # Chodzenie z otwartym ekwipunkiem (InventoryMove): po kliknieciu w ekwipunku gracz przechodzi
+    # wiecej niz min-distance kratki w 6 tickow (ped po zatrzymaniu wygasa szybciej).
+    # Wykrycie dopiero po "detections" takich kliknieciach w 20 s. Nie blokuje niczego.
     enabled: true
+    min-distance: 0.9
+    detections: 5
     decay: 1
     alert-from-vl: 1
     punishments: {}

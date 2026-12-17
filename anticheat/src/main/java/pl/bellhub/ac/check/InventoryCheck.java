@@ -56,16 +56,46 @@ public final class InventoryCheck implements Listener {
             d.containerOpened = 0; // sprawdzamy tylko pierwszy klik
         }
 
-        // ---- InventoryMove: klikanie w ekwipunku w trakcie biegania
+        // ---- InventoryMove: po kliknieciu w ekwipunku sprawdzamy, czy gracz dalej idzie
+        // (sam bieg w chwili klikniecia nie wystarcza - ped i spozniony sprint dawaly falszywki)
         var move = plugin.settings().check(CheckType.INVMOVE);
         int tick = Bukkit.getCurrentTick();
-        if (move.enabled && p.isOnGround() && tick >= d.velocityExemptUntil && tick >= d.iceUntil
-                && tick >= d.specialUntil && tick >= d.exemptUntil && !p.isInsideVehicle() && !p.isGliding()
-                && d.runningTicks >= 8) {
-            double buf = d.addBuffer(CheckType.INVMOVE, 1);
-            if (buf >= 3) {
-                d.setBuffer(CheckType.INVMOVE, 1);
-                plugin.violations().flag(p, d, CheckType.INVMOVE, "klika w ekwipunku w biegu");
+        if (move.enabled && d.invMoveCheckTick < 0 && p.isOnGround() && !p.isInsideVehicle() && !p.isGliding()
+                && e.getClick() != org.bukkit.event.inventory.ClickType.NUMBER_KEY
+                && e.getClick() != org.bukkit.event.inventory.ClickType.SWAP_OFFHAND) {
+            d.invMoveCheckTick = tick + 3;
+            d.invMoveFrom = null;
+        }
+    }
+
+    /** Ruch od 3 do 9 ticka po kliknieciu - bez wcisnietych klawiszy ruchu ped wygasa po ok. 3 tickach. */
+    private void invMoveTick(Player p, PlayerData d, int tick) {
+        if (d.invMoveCheckTick < 0) return;
+        var move = plugin.settings().check(CheckType.INVMOVE);
+        if (!move.enabled || tick < d.velocityExemptUntil || tick < d.iceUntil || tick < d.specialUntil
+                || tick < d.exemptUntil || tick - d.lastDamagedTick < 20 || !p.isOnGround() || p.isInsideVehicle()) {
+            d.invMoveCheckTick = -1;
+            return;
+        }
+        if (tick == d.invMoveCheckTick) {
+            d.invMoveFrom = p.getLocation();
+            return;
+        }
+        if (tick < d.invMoveCheckTick + 6 || d.invMoveFrom == null) return;
+        var to = p.getLocation();
+        double dist = d.invMoveFrom.getWorld() == to.getWorld()
+                ? Math.hypot(to.getX() - d.invMoveFrom.getX(), to.getZ() - d.invMoveFrom.getZ()) : 0;
+        d.invMoveCheckTick = -1;
+        double min = move.d("min-distance", 0.9);
+        plugin.debug(p, String.format("<gray>[inv] po kliknieciu przeszedl %.2f kratki (limit %.2f)", dist, min));
+        if (dist > min) {
+            if (tick - d.invMoveCountTick > 400) d.invMoveCount = 0;
+            d.invMoveCountTick = tick;
+            int n = ++d.invMoveCount;
+            int need = (int) move.d("detections", 5);
+            if (n >= need) {
+                d.invMoveCount = 0;
+                plugin.violations().flag(p, d, CheckType.INVMOVE, String.format("chodzi z otwartym ekwipunkiem (%.1f kratki po kliknieciu)", dist));
             }
         }
     }
@@ -84,6 +114,7 @@ public final class InventoryCheck implements Listener {
         // licznik tickow ciaglego biegu (dla InventoryMove)
         if (p.isSprinting() && d.lastLoc != null) d.runningTicks++;
         else d.runningTicks = 0;
+        invMoveTick(p, d, tick);
 
         if (d.totemPopTick == 0) return;
         if (tick - d.totemPopTick > 40) {
