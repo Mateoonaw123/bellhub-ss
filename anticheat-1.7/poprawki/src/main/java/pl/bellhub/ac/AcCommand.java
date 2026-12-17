@@ -260,8 +260,10 @@ implements TabExecutor {
                 if (!this.check(commandSender, string2)) {
                     return true;
                 }
-                this.send(commandSender, "<gray>ID tego serwera: <white>" + this.plugin.licencja().serverId());
-                this.send(commandSender, "<gray>Wyslij to ID wlascicielowi, zeby wygenerowal licencje.");
+                String idSerwera = this.plugin.licencja().serverId();
+                this.send(commandSender, "<gray>ID tego serwera: <click:copy_to_clipboard:'" + idSerwera
+                        + "'><hover:show_text:'<green>Kliknij, aby skopiowac'><white><u>" + idSerwera + "</u></white></hover></click>");
+                this.send(commandSender, "<gray>Kliknij ID powyzej - skopiuje sie samo. Wyslij je wlascicielowi.");
                 return true;
             }
             case "acces":
