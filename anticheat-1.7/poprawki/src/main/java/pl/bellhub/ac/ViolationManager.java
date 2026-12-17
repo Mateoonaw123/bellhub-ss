@@ -85,6 +85,18 @@ public final class ViolationManager {
     private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER, CheckType.WEBBYPASS, CheckType.ELYTRA);
     // Tylko te checki pokazuja alert na czacie i moga liczyc sie do bana. Reszta tylko cofa ruch (setback), bez alertu i bana.
     private static final Set<CheckType> ALERTOWE = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.MULTIAURA, CheckType.ELYTRA);
+    // Setback dla "cichych" checkow robimy TYLKO gdy cheat jest naprawde ewidentny (razace wykrycie albo spam w krotkim czasie).
+    private static final int SETBACK_PROG_SPAM = 4;        // tyle wykryc tego checka...
+    private static final long SETBACK_OKNO_MS = 5000L;      // ...w tylu ms = ewidentny cheat
+    private static final long SETBACK_WAZNOSC_MS = 400L;    // jak dlugo pozwolenie na setback jest wazne (cofnij wolane zaraz po flag)
+    private static final Map<PlayerData, Map<CheckType, ArrayDeque<Long>>> SETBACK_HIST = new WeakHashMap<PlayerData, Map<CheckType, ArrayDeque<Long>>>();
+    private static final Map<PlayerData, Long> SETBACK_OK = new WeakHashMap<PlayerData, Long>();
+
+    /** Czy w tej chwili (zaraz po flag) wolno cofnac gracza. true tylko gdy ostatnie "ciche" wykrycie bylo ewidentne. */
+    public boolean setbackDozwolony(PlayerData playerData) {
+        Long u = SETBACK_OK.get(playerData);
+        return u != null && System.currentTimeMillis() < u;
+    }
     private boolean nauczono = false;
 
     private static double liczbaZ(String s) {
@@ -225,8 +237,20 @@ public final class ViolationManager {
         }
         if (!ALERTOWE.contains((Object)checkType)) {
             // Reszta checkow (ruch itd.): NIE pokazuj alertu, nie dawaj punktow, nie banuj.
-            // Samo cofanie ruchu (setback) robia juz poszczegolne checki niezaleznie.
-            this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - tylko cofniecie, bez alertu (" + (String)object + ")");
+            // Cofamy ruch (setback) TYLKO gdy cheat jest naprawde ewidentny: wykrycie oznaczone jako razace (bl)
+            // albo spam >= SETBACK_PROG_SPAM wykryc tego checka w SETBACK_OKNO_MS. Inaczej tylko liczymy, bez cofania.
+            ArrayDeque hist = (ArrayDeque)SETBACK_HIST.computeIfAbsent(playerData, k -> new EnumMap(CheckType.class)).computeIfAbsent(checkType, k -> new ArrayDeque());
+            hist.addLast(l);
+            while (!hist.isEmpty() && l - (Long)hist.peekFirst() > SETBACK_OKNO_MS) {
+                hist.removeFirst();
+            }
+            boolean ewidentny = bl || hist.size() >= SETBACK_PROG_SPAM;
+            if (ewidentny) {
+                SETBACK_OK.put(playerData, l + SETBACK_WAZNOSC_MS);
+                this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - COFAM (ewidentny cheat) " + (String)object);
+            } else {
+                this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - jeszcze nie cofam (" + hist.size() + "/" + SETBACK_PROG_SPAM + ") " + (String)object);
+            }
             return;
         }
         if (POTWIERDZ.contains((Object)checkType)) {
