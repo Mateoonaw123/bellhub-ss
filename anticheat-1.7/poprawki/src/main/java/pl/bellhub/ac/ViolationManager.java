@@ -65,7 +65,28 @@ public final class ViolationManager {
     private static final Set<CheckType> LAGODNE = EnumSet.of(CheckType.AIM, new CheckType[]{CheckType.INVMOVE, CheckType.BLINK, CheckType.NOFALL, CheckType.FLY, CheckType.TIMER, CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT, CheckType.PACKETSPAM});
 
     private static final Set<CheckType> POTWIERDZ = EnumSet.of(CheckType.HITBOX, new CheckType[]{CheckType.MULTIAURA,
-            CheckType.AIM, CheckType.WALLHIT, CheckType.MULTITASK, CheckType.TRIGGERBOT, CheckType.FLY, CheckType.INVMOVE});
+            CheckType.AIM, CheckType.WALLHIT, CheckType.MULTITASK, CheckType.TRIGGERBOT, CheckType.FLY, CheckType.INVMOVE, CheckType.VELOCITY});
+    private static final Set<CheckType> RUCH = EnumSet.of(CheckType.VELOCITY, new CheckType[]{CheckType.FLY, CheckType.SPEED,
+            CheckType.STRAFE, CheckType.NOFALL, CheckType.TIMER, CheckType.STEP, CheckType.FASTCLIMB, CheckType.ELYTRA, CheckType.ELYTRAFLY});
+    private static final java.util.Map<PlayerData, Long> LEWITACJA = new java.util.WeakHashMap<>();
+
+    private static boolean lewituje(org.bukkit.entity.LivingEntity e) {
+        return e.hasPotionEffect(org.bukkit.potion.PotionEffectType.LEVITATION)
+                || e.hasPotionEffect(org.bukkit.potion.PotionEffectType.SLOW_FALLING);
+    }
+
+    private boolean lewitacja(Player player, PlayerData playerData, long l) {
+        boolean teraz = lewituje(player);
+        if (!teraz && Bukkit.isPrimaryThread()) {
+            for (org.bukkit.entity.Entity e : player.getNearbyEntities(6.0, 6.0, 6.0)) {
+                if (e instanceof org.bukkit.entity.LivingEntity le && lewituje(le)) { teraz = true; break; }
+            }
+        }
+        if (teraz) LEWITACJA.put(playerData, l);
+        Long last = LEWITACJA.get(playerData);
+        return last != null && l - last < 3000L;
+    }
+
     private static final java.util.Map<PlayerData, java.util.Map<CheckType, java.util.ArrayDeque<Long>>> OSTATNIE = new java.util.WeakHashMap<>();
 
     public ViolationManager(BellHubAC bellHubAC) {
@@ -83,6 +104,12 @@ public final class ViolationManager {
             return;
         }
         long l = System.currentTimeMillis();
+        // 1.7.7: custom knock serwera (lod na patyku - lewitacja i mniejszy odrzut). Gdy gracz albo ktos obok
+        // lewituje / ma slow falling (teraz lub w ostatnich 3 s), ruch i odrzut nie sa sprawdzane.
+        if (RUCH.contains(checkType) && lewitacja(player, playerData, l)) {
+            this.plugin.debug(player, "<gray>[ruch] pominiete: lewitacja / custom knock (" + checkType.display() + ")");
+            return;
+        }
         // 1.7.6: ochrona przed falszywkami - pierwsze wykrycia KillAury/Fly/TriggerBota w minucie to tylko ostrzezenie
         if (POTWIERDZ.contains(checkType)) {
             java.util.ArrayDeque<Long> q = OSTATNIE.computeIfAbsent(playerData, k -> new java.util.EnumMap<>(CheckType.class))
