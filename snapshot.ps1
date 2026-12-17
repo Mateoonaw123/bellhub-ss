@@ -437,8 +437,9 @@ su/catlean
 sixfive/
 
 [Meteor]
-meteor-client
-meteordevelopment
+// tylko pelna sciezka klas Meteora: sam "meteor-client" pojawia sie na listach modow/kompatybilnosci,
+// a "meteordevelopment" to tez biblioteka orbit uzywana przez inne mody
+meteordevelopment/meteorclient
 
 [ThunderHack]
 thunderhack
@@ -483,6 +484,7 @@ uv_quad_color
 // Slabe poszlaki - NIE banuj tylko na tej podstawie
 [Poszlaki]
 dev/jnic/
+meteor-client
 // natywne biblioteki imgui (RWD je laduje, ale uzywaja ich tez zwykle mody)
 imgui-java-natives
 '@
