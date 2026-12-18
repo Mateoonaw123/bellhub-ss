@@ -22,12 +22,11 @@ Punishments:
       - "Timer"
       - "TimerLimit"
       - "NoFall"
-    # ALERT za speed/fly/timer dopiero po 10 wykryciach (vl 10) i potem co 10.
-    # Prog 0.1 w config.yml odfiltrowuje szum, a vl 10 lapie tylko utrzymujacy sie czit,
-    # wiec czysty gracz z pojedynczym mignieciem NIE da alertu. Bez auto-bana.
+    # CICHY LOG. Serwer ma wlasny knockback (lewitacja/wyrzut), ktory Grim bierze
+    # za niemozliwy ruch -> falszywki nawet przy offsecie 0.4. Movement Grima na tym
+    # serwerze jest nieufny, wiec zero alertow na czacie - tylko zapis do logu.
     commands:
       - "1:1 [log]"
-      - "10:10 [alert]"
   Knockback:
     remove-violations-after: 300
     checks:
