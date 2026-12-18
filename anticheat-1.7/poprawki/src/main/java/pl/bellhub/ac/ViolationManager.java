@@ -282,7 +282,11 @@ public final class ViolationManager {
         double d = playerData.vl(checkType) + 1.0;
         playerData.vl.put(checkType, d);
         this.blockHits(player, playerData, checkSettings, d);
-        if (!BEZ_BANU.contains((Object)checkType) && Kary.liczy(settings.banEnabled, checkType, bl, this.plugin.lagging()) && !BellHubAC.bypass((Permissible)player)) {
+        // 18.12 Mateusz: 5 wyswietlen LACZNIE (reach + hitbox + multiaura, dowolny mix) w 10 min = tempban 7d.
+        // Dziala NIEZALEZNIE od banEnabled w configu (wymuszamy tempban przez konsole), zeby na pewno banowal.
+        // Komar (ELYTRA) jest WYLACZONY z licznika - nietuningowany, wiec nie chcemy nieslusznych banow.
+        // Pomijamy liczenie przy lagu (ochrona przed falszywka) i gracza z bellhubac.noban/bypass.
+        if (checkType != CheckType.ELYTRA && !this.plugin.lagging() && !BellHubAC.bypass((Permissible)player)) {
             ArrayDeque wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new ArrayDeque());
             wyk.addLast(l);
             while (!wyk.isEmpty() && l - (Long)wyk.peekFirst() > 600000L) {
@@ -290,10 +294,18 @@ public final class ViolationManager {
             }
             if (wyk.size() >= 5) {
                 wyk.clear();
-                this.alert(player, playerData, checkType, d, (String)object + " [5 wykryc = ban]", l);
-                this.log(player, checkType, d, (String)object + " BAN za 5 wykryc lacznie");
-                this.ban(player, playerData, checkType, settings);
-                return;
+                if (player.hasPermission("bellhubac.noban")) {
+                    this.notifyStaff("<white>" + player.getName() + "</white> <gray>dostalby bana za 5 wykryc, ale ma</gray> <yellow>bellhubac.noban</yellow>");
+                } else {
+                    playerData.banned = true;
+                    this.plugin.bossBar().ban();
+                    this.alert(player, playerData, checkType, d, (String)object + " [5 wykryc = ban]", l);
+                    this.log(player, checkType, d, (String)object + " BAN (tempban 7d) za 5 wykryc lacznie");
+                    String nick = player.getName();
+                    Bukkit.getScheduler().runTask((Plugin)this.plugin, () -> Bukkit.dispatchCommand((CommandSender)Bukkit.getConsoleSender(), (String)("tempban " + nick + " 7d Cheaty - BellHubAC")));
+                    this.notifyStaff("<red>" + nick + "</red> <gray>zbanowany (tempban 7d) za</gray> <white>5 wykryc lacznie</white>");
+                    return;
+                }
             }
         }
         if (!bl && !LAGODNE.contains((Object)checkType) && playerData.repeat(checkType, 180000L) >= 4) {
