@@ -237,8 +237,12 @@ public final class ViolationManager {
             return;
         }
         long l = System.currentTimeMillis();
-        if (RUCH.contains((Object)checkType) && this.lewitacja(player, playerData, l)) {
-            this.plugin.debug(player, "<gray>[ruch] pominiete: lewitacja / custom knock (" + checkType.display() + ")");
+        // CUSTOM KNOCK / LOD NA PATYKU: lod daje LEVITATION II na 4 s graczowi I trafionemu,
+        // z polowionym knockiem poziomym (0.5x) - przez to pozycje/ruch sa nienaturalne.
+        // lewitacja() lapie gdy gracz ALBO ktos w promieniu 6 kratek lewituje (teraz albo <=3 s temu).
+        // Pomijamy wtedy KAZDY check (reach/hitbox/komar/fly/multiaura), bo to poprawna mechanika serwera.
+        if (this.lewitacja(player, playerData, l)) {
+            this.plugin.debug(player, "<gray>[knock] pominiete: lewitacja / lod na patyku (" + checkType.display() + ")");
             return;
         }
         double wartosc = ViolationManager.liczbaZ((String)object);
