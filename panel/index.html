@@ -228,8 +228,17 @@
 
   async function connect(){
     if(DEMO_MODE){ S.ip='[IP SERWERA]';S.port='25565';setConnected({serwer:'BellHub',wersja:'1.7.38',online:7,flagi:12,bany:2,checki:DEMO},32); return; }
-    S.ip=$('fIp').value.trim(); S.port=$('fPort').value.trim(); S.token=$('fTok').value.trim();
-    if(!S.ip||!S.port){ log('err','Podaj IP i port serwera.'); return; }
+    let ipRaw=$('fIp').value.trim(); S.port=$('fPort').value.trim(); S.token=$('fTok').value.trim();
+    // usuń http(s):// i końcowy / jeśli ktoś wkleił cały adres
+    ipRaw=ipRaw.replace(/^https?:\/\//i,'').replace(/\/+$/,'');
+    // jeśli w polu IP jest też port (np. 1.2.3.4:30006) — odetnij go, port bierzemy z pola port
+    if(ipRaw.includes(':')){
+      const parts=ipRaw.split(':');
+      S.ip=parts[0];
+      if((!S.port) && parts[1]) S.port=parts[1].replace(/[^0-9]/g,'');
+      log('sys','W polu IP był port — użyłem portu z pola „port” ('+S.port+').');
+    } else { S.ip=ipRaw; }
+    if(!S.ip||!S.port){ log('err','Podaj IP i port API.'); return; }
     S.base='http://'+S.ip+':'+S.port+'/api';
     $('connBtn').textContent='Łączę…';
     const t0=performance.now();
