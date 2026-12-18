@@ -209,6 +209,12 @@ public final class ViolationManager {
         this.flag(player, playerData, checkType, string, false);
     }
 
+    /** Czy gracz jest teraz pod wplywem eventowki (launch z haka/bomby/lodu itp.). Dla monitorow ruchu. */
+    public boolean podEventowka(PlayerData playerData) {
+        Long u = EVENTOWKA.get(playerData);
+        return u != null && System.currentTimeMillis() < u;
+    }
+
     /** Oznacza gracza jako "pod wplywem eventowki" - przez EVENTOWKA_OKNO_MS zadne wykrycie go nie zglosi. */
     public void markEventowka(PlayerData playerData) {
         if (playerData == null) {

@@ -137,6 +137,15 @@ public class FlyMonitor implements Listener {
         if (p.hasPotionEffect(PotionEffectType.SLOW_FALLING)) return true;
         if (p.isInWater() || p.isInLava()) return true;
         if (this.plugin.lagging()) return true;
+        // custom-knock / eventowki serwera (lod na patyku, hak, bomba) - launch nie jest cheatem
+        if (this.plugin.violations().podEventowka(this.plugin.data(p))) return true;
+        // sasiad z lewitacja = ktos obok uzyl lodu na patyku, moze nas tez wyrzucic
+        for (org.bukkit.entity.Entity ent : p.getNearbyEntities(6.0, 6.0, 6.0)) {
+            if (ent instanceof org.bukkit.entity.LivingEntity) {
+                org.bukkit.entity.LivingEntity le = (org.bukkit.entity.LivingEntity) ent;
+                if (le.hasPotionEffect(PotionEffectType.LEVITATION)) return true;
+            }
+        }
         return false;
     }
 

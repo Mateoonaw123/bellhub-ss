@@ -131,6 +131,7 @@ public class SpeedTimerMonitor implements Listener {
 
         // ---------- SPEED ---------- (po ziemi i w powietrzu; fly lapie FlyMonitor)
         double prog = PROG_BPT + this.bonusSpeed(p);
+        if (this.naLodzie(to)) prog += 0.35;   // sprint po lodzie jest znacznie szybszy
         if (pozioma > prog && this.plugin.panelAktywny(CheckType.SPEED)) {
             int c = this.speedPod.getOrDefault(p, 0) + 1;
             this.speedPod.put(p, c);
@@ -172,6 +173,21 @@ public class SpeedTimerMonitor implements Listener {
         if (p.getNoDamageTicks() > 0) return true;
         if (p.hasPotionEffect(PotionEffectType.LEVITATION)) return true;
         if (p.isInWater() || p.isInLava()) return true;
+        if (this.plugin.violations().podEventowka(this.plugin.data(p))) return true;
+        for (org.bukkit.entity.Entity ent : p.getNearbyEntities(6.0, 6.0, 6.0)) {
+            if (ent instanceof org.bukkit.entity.LivingEntity
+                    && ((org.bukkit.entity.LivingEntity) ent).hasPotionEffect(PotionEffectType.LEVITATION)) return true;
+        }
+        return false;
+    }
+
+    /** Czy pod nogami jest lod (sprint po lodzie jest szybszy - podnosimy prog speed). */
+    private boolean naLodzie(Location loc) {
+        for (double d = 0.02; d <= 1.0; d += 0.5) {
+            Material m = loc.clone().subtract(0, d, 0).getBlock().getType();
+            String n = m.name();
+            if (n.equals("ICE") || n.contains("PACKED_ICE") || n.contains("BLUE_ICE") || n.contains("FROSTED_ICE")) return true;
+        }
         return false;
     }
 }
