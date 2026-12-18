@@ -80,6 +80,10 @@ public final class ViolationManager {
     private static final int PROG_BAN_WYKRYC = 5;
     private static final long OKNO_BAN_WYKRYC_MS = 600000L;
     private static final Map<PlayerData, ArrayDeque<Long>> WYKRYCIA = new WeakHashMap<PlayerData, ArrayDeque<Long>>();
+    // 18.12 Eventowki (BellCore/MinestarEventowki, np. lod na patyku): gdy gracz uzyje eventowki,
+    // on i gracze obok sa pod wplywem nienaturalnej fizyki - przez chwile NIC nie zglaszamy (to poprawne zachowanie).
+    private static final Map<PlayerData, Long> EVENTOWKA = new WeakHashMap<PlayerData, Long>();
+    private static final long EVENTOWKA_OKNO_MS = 8000L;
     public static volatile boolean trybNauki = false;
     private static final Map<CheckType, Double> WYUCZONE = new EnumMap<CheckType, Double>(CheckType.class);
     private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER, CheckType.WEBBYPASS, CheckType.ELYTRA);
@@ -205,12 +209,25 @@ public final class ViolationManager {
         this.flag(player, playerData, checkType, string, false);
     }
 
+    /** Oznacza gracza jako "pod wplywem eventowki" - przez EVENTOWKA_OKNO_MS zadne wykrycie go nie zglosi. */
+    public void markEventowka(PlayerData playerData) {
+        if (playerData == null) {
+            return;
+        }
+        EVENTOWKA.put(playerData, System.currentTimeMillis() + EVENTOWKA_OKNO_MS);
+    }
+
     public void flag(Player player, PlayerData playerData, CheckType checkType, String object, boolean bl) {
         // 18.12 decyzja Mateusza: w naszym pluginie zostaja TYLKO reach, hitboxy i komar.
         // Ruch/fly/speed/noslow/timer itd. obsluguje GrimAC. Kazdy inny check nic nie robi.
         if (checkType != CheckType.REACH && checkType != CheckType.HITBOX
                 && checkType != CheckType.MULTIAURA && checkType != CheckType.ELYTRA
                 && checkType != CheckType.FLY) {
+            return;
+        }
+        Long evUntil = EVENTOWKA.get(playerData);
+        if (evUntil != null && System.currentTimeMillis() < evUntil) {
+            this.plugin.debug(player, "<gray>[eventowka] pominiete - gracz pod wplywem eventowki (" + checkType.display() + ")");
             return;
         }
         Long l2;
