@@ -90,7 +90,7 @@ public final class ViolationManager {
     // Tylko te checki pokazuja alert na czacie i moga liczyc sie do bana. Reszta tylko cofa ruch (setback), bez alertu i bana.
     private static final Set<CheckType> ALERTOWE = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.MULTIAURA, CheckType.ELYTRA);
     // Setback dla "cichych" checkow robimy TYLKO gdy cheat jest naprawde ewidentny (razace wykrycie albo spam w krotkim czasie).
-    private static final int SETBACK_PROG_SPAM = 4;        // tyle wykryc tego checka...
+    private static final int SETBACK_PROG_SPAM = 3;        // tyle wykryc tego checka...
     private static final long SETBACK_OKNO_MS = 5000L;      // ...w tylu ms = ewidentny cheat
     private static final long SETBACK_WAZNOSC_MS = 400L;    // jak dlugo pozwolenie na setback jest wazne (cofnij wolane zaraz po flag)
     private static final Map<PlayerData, Map<CheckType, ArrayDeque<Long>>> SETBACK_HIST = new WeakHashMap<PlayerData, Map<CheckType, ArrayDeque<Long>>>();
@@ -278,17 +278,22 @@ public final class ViolationManager {
             if (ewidentny) {
                 SETBACK_OK.put(playerData, l + SETBACK_WAZNOSC_MS);
                 this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - COFAM (ewidentny cheat) " + (String)object);
+                // 18.12 Mateusz: admin ma widziec alert gdy ktos cheatuje tez na checkach ruchu (fly/speed itd.),
+                // ale BEZ bana - tylko podglad dla stafu (seesAlerts). Zwykli gracze tego NIE widza.
+                this.alertOnly(player, playerData, checkType, (String)object + " (podglad - cofniete, bez bana)");
             } else {
                 this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - jeszcze nie cofam (" + hist.size() + "/" + SETBACK_PROG_SPAM + ") " + (String)object);
             }
             return;
         }
         if (POTWIERDZ.contains((Object)checkType)) {
-            int need = checkType == CheckType.HITBOX || checkType == CheckType.MULTIAURA ? 2 : 3;
+            // 18.12 Mateusz: ma sie wyswietlac CZESCIEJ. Mniej wymaganych potwierdzen:
+            // hitbox/multiaura 1 (od razu), reszta 2 (bylo 2/3). Odstep miedzy potwierdzeniami 500 ms (bylo 1000).
+            int need = checkType == CheckType.HITBOX || checkType == CheckType.MULTIAURA ? 1 : 2;
             int n = checkType == CheckType.TRIGGERBOT ? Integer.MAX_VALUE : need;
             ArrayDeque q = (ArrayDeque)OSTATNIE.computeIfAbsent(playerData, k -> new EnumMap(CheckType.class)).computeIfAbsent(checkType, k -> new ArrayDeque());
             Long last = (Long)q.peekLast();
-            if (last == null || l - last >= 1000L) {
+            if (last == null || l - last >= 500L) {
                 q.addLast(l);
             }
             while (!q.isEmpty() && l - (Long)q.peekFirst() > 60000L) {
@@ -299,7 +304,7 @@ public final class ViolationManager {
                 return;
             }
         }
-        if ((l2 = playerData.lastCounted.get((Object)checkType)) != null && l - l2 < 1000L) {
+        if ((l2 = playerData.lastCounted.get((Object)checkType)) != null && l - l2 < 500L) {
             return;
         }
         playerData.lastCounted.put(checkType, l);
