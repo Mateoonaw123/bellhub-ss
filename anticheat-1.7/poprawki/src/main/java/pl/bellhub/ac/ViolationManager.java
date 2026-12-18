@@ -223,8 +223,11 @@ public final class ViolationManager {
         // 18.12: FLY WYLACZONY - detekcja wiszenia falszowala normalnych graczy na tym serwerze
         // (zawodna detekcja podloza przy jego blokach/wersji) i z banem po 5 = masowe bany. Zostaja
         // tylko reach, hitboxy i komar. Fly wroci dopiero po dostrojeniu na nagraniu czystego gracza.
-        if (checkType != CheckType.REACH && checkType != CheckType.HITBOX
-                && checkType != CheckType.MULTIAURA && checkType != CheckType.ELYTRA) {
+        // 18.12 PANEL ZDALNY: ktore checki sa aktywne steruje teraz panel (plik panel.yml / API).
+        // Domyslnie reszta jak dotad: REACH/HITBOX/MULTIAURA/ELYTRA. Panel moze dolaczyc inne
+        // (speed/fly/timer/autoclicker/scaffold), ale te i tak banuja tylko jesli sa w ALERTOWE -
+        // reszta daje najwyzej podglad dla admina (ochrona przed falszywym banem za ruch).
+        if (!this.plugin.panelAktywny(checkType)) {
             return;
         }
         Long evUntil = EVENTOWKA.get(playerData);
@@ -310,6 +313,7 @@ public final class ViolationManager {
         playerData.lastCounted.put(checkType, l);
         double d = playerData.vl(checkType) + 1.0;
         playerData.vl.put(checkType, d);
+        this.plugin.markFlaga();
         this.blockHits(player, playerData, checkSettings, d);
         // 18.12 Mateusz: 5 wyswietlen LACZNIE za COKOLWIEK (reach + hitbox + multiaura + komar + fly,
         // dowolny mix) w 10 min = tempban 7d. Dziala NIEZALEZNIE od banEnabled (wymuszamy tempban przez konsole).
@@ -326,6 +330,7 @@ public final class ViolationManager {
                     this.notifyStaff("<white>" + player.getName() + "</white> <gray>dostalby bana za 5 wykryc, ale ma</gray> <yellow>bellhubac.noban</yellow>");
                 } else {
                     playerData.banned = true;
+                    this.plugin.markBan();
                     this.plugin.bossBar().ban();
                     this.alert(player, playerData, checkType, d, (String)object + " [5 wykryc = ban]", l);
                     this.log(player, checkType, d, (String)object + " BAN (tempban 7d) za 5 wykryc lacznie");
@@ -422,6 +427,7 @@ public final class ViolationManager {
             return;
         }
         playerData.banned = true;
+        this.plugin.markBan();
         this.plugin.bossBar().ban();
         String string2 = playerData.vl.entrySet().stream().map(entry -> ((CheckType)((Object)((Object)entry.getKey()))).display() + " x" + (int)Math.floor((Double)entry.getValue())).collect(Collectors.joining(", "));
         this.log(player, checkType, playerData.vl(checkType), "BAN " + settings.banDays + "d (" + string + "): " + string2);

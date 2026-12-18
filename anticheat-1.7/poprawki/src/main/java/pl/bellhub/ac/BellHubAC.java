@@ -108,8 +108,30 @@ implements Listener {
     private Licencja licencja;
     private boolean zarejestrowano;
     private boolean integralnoscOk = true;
+    // --- panel zdalny (ApiServer) ---
+    private ApiServer api;
+    private volatile int onlineCount;
+    private volatile int flagiDzis;
+    private volatile int banyDzis;
+    private String wersjaCache = "";
+    private int panelPort = 8765;
+    private String panelToken = "";
+    private final java.util.Set<pl.bellhub.ac.check.CheckType> panelAktywne = new java.util.concurrent.CopyOnWriteArraySet<pl.bellhub.ac.check.CheckType>();
+    // Checki pokazywane w panelu (reszta zawsze pomijana). Domyslnie aktywne tylko te co realnie dzialaja.
+    private static final pl.bellhub.ac.check.CheckType[] PANEL_CHECKI = {
+        pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
+        pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA,
+        pl.bellhub.ac.check.CheckType.SPEED, pl.bellhub.ac.check.CheckType.FLY,
+        pl.bellhub.ac.check.CheckType.TIMER, pl.bellhub.ac.check.CheckType.AUTOCLICKER,
+        pl.bellhub.ac.check.CheckType.SCAFFOLD
+    };
+    private static final pl.bellhub.ac.check.CheckType[] PANEL_DOMYSLNE = {
+        pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
+        pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA
+    };
 
     public void onEnable() {
+        this.wersjaCache = this.getDescription().getVersion();
         // Guard NIE wylacza juz calego pluginu (bo /ac id musi zawsze dzialac). Przy problemie
         // z podpisem tylko ostrzega i nie wlacza checkow (jak brak licencji). Komendy dzialaja zawsze.
         String guardErr = Guard.check(this);
@@ -193,6 +215,15 @@ implements Listener {
         this.bossBar.start();
         this.getLogger().info("BellHubAC aktywny (licencja OK).");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
+        this.loadPanel();
+        this.api = new ApiServer(this, this.panelPort, this.panelToken);
+        this.api.start();
+        this.getLogger().info("==================================================");
+        this.getLogger().info("BellHubAC - PANEL ZDALNY");
+        this.getLogger().info("  Port API: " + this.panelPort + "   Token: " + this.panelToken);
+        this.getLogger().info("  W aplikacji wpisz IP serwera, ten port i token.");
+        this.getLogger().info("  (Port musi byc otwarty/alokowany na panelu hostingu.)");
+        this.getLogger().info("==================================================");
     }
 
     public Licencja licencja() {
@@ -241,6 +272,9 @@ implements Listener {
     }
 
     public void onDisable() {
+        if (this.api != null) {
+            this.api.stop();
+        }
         if (this.packets != null) {
             this.packets.stop();
         }
@@ -263,6 +297,79 @@ implements Listener {
         this.bossBar.start();
     }
 
+    // ================= PANEL ZDALNY (API) =================
+    public int onlineCount() { return this.onlineCount; }
+    public String wersja() { return this.wersjaCache; }
+    public int flagiDzis() { return this.flagiDzis; }
+    public int banyDzis() { return this.banyDzis; }
+    public void markFlaga() { this.flagiDzis++; }
+    public void markBan() { this.banyDzis++; }
+    public boolean panelAktywny(pl.bellhub.ac.check.CheckType ct) { return this.panelAktywne.contains(ct); }
+    public java.util.Set<pl.bellhub.ac.check.CheckType> panelAktywne() { return this.panelAktywne; }
+
+    public void setCheckAktywny(pl.bellhub.ac.check.CheckType ct, boolean on) {
+        if (on) this.panelAktywne.add(ct); else this.panelAktywne.remove(ct);
+        this.savePanel();
+    }
+
+    public void setWszystkieAktywne(boolean on) {
+        if (on) {
+            for (pl.bellhub.ac.check.CheckType ct : PANEL_CHECKI) this.panelAktywne.add(ct);
+        } else {
+            this.panelAktywne.clear();
+        }
+        this.savePanel();
+    }
+
+    private java.io.File panelPlik() {
+        return new java.io.File(this.getDataFolder(), "panel.yml");
+    }
+
+    private void loadPanel() {
+        try {
+            java.io.File f = this.panelPlik();
+            org.bukkit.configuration.file.YamlConfiguration y = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(f);
+            boolean nowy = !f.exists();
+            this.panelPort = y.getInt("port", 8765);
+            this.panelToken = y.getString("token", "");
+            if (this.panelToken == null || this.panelToken.isEmpty()) {
+                this.panelToken = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            }
+            this.panelAktywne.clear();
+            java.util.List<String> lista = y.getStringList("aktywne");
+            if (nowy || lista == null || lista.isEmpty()) {
+                for (pl.bellhub.ac.check.CheckType ct : PANEL_DOMYSLNE) this.panelAktywne.add(ct);
+            } else {
+                for (String s : lista) {
+                    try { this.panelAktywne.add(pl.bellhub.ac.check.CheckType.valueOf(s.trim().toUpperCase())); }
+                    catch (Exception ignored) {}
+                }
+            }
+            this.savePanel();
+        } catch (Exception e) {
+            this.getLogger().warning("BellHubAC: nie moge wczytac panel.yml (" + e.getMessage() + "). Uzywam domyslnych.");
+            this.panelAktywne.clear();
+            for (pl.bellhub.ac.check.CheckType ct : PANEL_DOMYSLNE) this.panelAktywne.add(ct);
+        }
+    }
+
+    private synchronized void savePanel() {
+        try {
+            java.io.File f = this.panelPlik();
+            f.getParentFile().mkdirs();
+            org.bukkit.configuration.file.YamlConfiguration y = new org.bukkit.configuration.file.YamlConfiguration();
+            y.set("port", this.panelPort);
+            y.set("token", this.panelToken);
+            java.util.List<String> lista = new java.util.ArrayList<String>();
+            for (pl.bellhub.ac.check.CheckType ct : this.panelAktywne) lista.add(ct.name());
+            y.set("aktywne", lista);
+            y.save(f);
+        } catch (Exception e) {
+            this.getLogger().warning("BellHubAC: nie moge zapisac panel.yml (" + e.getMessage() + ").");
+        }
+    }
+    // ================= /PANEL =================
+
     private void scheduleDecay() {
         if (this.decayTaskId != -1) {
             Bukkit.getScheduler().cancelTask(this.decayTaskId);
@@ -282,6 +389,9 @@ implements Listener {
         this.lastTickNano = l;
         this.lagging = n3 < this.spikeUntil || Bukkit.getTPS()[0] < this.settings.minTps;
         this.tickNow = n3;
+        if (n3 % 20 == 0) {
+            this.onlineCount = Bukkit.getOnlinePlayers().size();
+        }
         this.world.newTick();
         this.tickMs = 1000.0 / (double)Math.max(1.0f, Bukkit.getServerTickManager().getTickRate());
         if (n3 % 2 == 0) {
