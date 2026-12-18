@@ -24,7 +24,6 @@ Punishments:
       - "NoFall"
     # Alert co 20 wykryc, ban dopiero po 5 alertach (vl 100) = tylko naprawde grube czity.
     commands:
-      - "20:20 [alert]"
       - "1:1 [log]"
   Knockback:
     remove-violations-after: 300
@@ -33,14 +32,12 @@ Punishments:
       - "Explosion"
     # Alert co 5, ban po 5 alertach (vl 25).
     commands:
-      - "5:5 [alert]"
       - "1:1 [log]"
   Post:
     remove-violations-after: 300
     checks:
       - "Post"
     commands:
-      - "20:20 [alert]"
       - "1:1 [log]"
   BadPackets:
     remove-violations-after: 300
@@ -50,7 +47,6 @@ Punishments:
       - "Crash"
     # Alert co 20, ban po 5 alertach (vl 100) = jawny crasher/exploit.
     commands:
-      - "20:20 [alert]"
       - "1:1 [log]"
       - "100:0 tempban %player% 7d Zle pakiety/exploit - cheaty"
   # REACH i HITBOXY obsluguje nasz plugin BellHubAC (nie Grim) - zeby sie nie dublowalo.
@@ -83,7 +79,6 @@ Punishments:
       - "Exploit"
     # Alert co 8, ban po 5 alertach (vl 40).
     commands:
-      - "8:8 [alert]"
       - "1:1 [log]"
   # Komara / aim obsluguje nasz plugin BellHubAC - Grim tu tylko loguje, bez alertow.
   Combat:
