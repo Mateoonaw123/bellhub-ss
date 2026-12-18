@@ -29,7 +29,8 @@ import pl.bellhub.ac.BellHubAC;
  */
 public class FlyMonitor implements Listener {
     private final BellHubAC plugin;
-    private static final int PROG_TICKI = 60;        // ~3 s ciaglego lotu
+    private static final int PROG_TICKI = 40;        // ~2 s ciaglego lotu (niepodparty)
+    private static final double PODP_ZASIEG = 1.0;   // ile w dol szukamy bloku = "podparty"
     private static final int OKNO = 20;              // ile ostatnich dy patrzymy
     private static final double DY_HOVER = -0.03;    // dy >= to = nie spada (hover/wznoszenie)
     private static final long GRACE_MS = 3000L;      // karencja po join/teleporcie
@@ -59,7 +60,7 @@ public class FlyMonitor implements Listener {
         this.airborne.put(p, 0);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent e) {
         Location from = e.getFrom();
         Location to = e.getTo();
@@ -77,7 +78,7 @@ public class FlyMonitor implements Listener {
             return;
         }
 
-        // Podparty? (klient onGround LUB realny blok pod nogami LUB plyn/drabina)
+        // Podparty? (REALNY blok pod nogami - NIE ufamy onGround, bo fly go klamie)
         if (this.podparty(p, to)) {
             this.reset(p);
             return;
@@ -95,8 +96,16 @@ public class FlyMonitor implements Listener {
                 int sek = a / 20;
                 this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FLY,
                         "lata (w powietrzu " + sek + "s bez opadania)");
-                // nie spamuj co tick - throttle alertu jest w alert(), ale zetnijmy licznik
+                // nie spamuj alertu co tick - throttle jest w alert(), ale zetnijmy licznik
                 this.airborne.put(p, PROG_TICKI - 20);
+            }
+            // NIEZEZWOLENIE NA LOT: gdy w powietrzu bez opadania >= prog i check aktywny,
+            // wymuszamy opadanie (zabieramy wznoszenie/hover). Pod graczem jest powietrze
+            // (podparty()==false), wiec sciagniecie w dol o 0.6 jest bezpieczne (nie wbija w blok).
+            if (maxDy >= DY_HOVER && this.plugin.panelAktywny(CheckType.FLY)) {
+                Location nowe = to.clone();
+                nowe.setY(from.getY() - 0.6);
+                e.setTo(nowe);
             }
         }
     }
@@ -114,20 +123,26 @@ public class FlyMonitor implements Listener {
     }
 
     private boolean podparty(Player p, Location loc) {
-        if (p.isOnGround()) return true;                           // klient melduje ziemie = nie ryzykujemy
+        // UWAGA: NIE ufamy p.isOnGround() - fly-cheat klamie onGround=true, zeby oszukac AC.
+        // Sprawdzamy REALNY blok pod nogami przez swiat (odporne na spoofing).
         // drabina/pnacza/scaffolding w miejscu nog
         Material feet = loc.getBlock().getType();
         if (this.climb(feet)) return true;
-        // jakikolwiek solidny blok tuz pod nogami (do 0.5 w dol), rogi hitboxa
-        double[] off = {-0.3, 0.3};
-        for (double ox : off) {
-            for (double oz : off) {
-                for (double dyOff = -0.02; dyOff >= -0.5; dyOff -= 0.24) {
+        Material glowa = loc.clone().add(0, 1, 0).getBlock().getType();
+        if (this.climb(glowa)) return true;
+        // jakikolwiek solidny blok do PODP_ZASIEG w dol (rogi hitboxa + srodek).
+        // Stojacy gracz ma blok tuz pod soba (dy~0). Lecacy wysoko - nic na >1 kratke w dol.
+        double[] offx = {-0.3, 0.0, 0.3};
+        double[] offz = {-0.3, 0.0, 0.3};
+        for (double dyOff = -0.02; dyOff >= -PODP_ZASIEG; dyOff -= 0.25) {
+            for (double ox : offx) {
+                for (double oz : offz) {
                     int bx = (int) Math.floor(loc.getX() + ox);
                     int by = (int) Math.floor(loc.getY() + dyOff);
                     int bz = (int) Math.floor(loc.getZ() + oz);
                     Block b = loc.getWorld().getBlockAt(bx, by, bz);
-                    if (b.getType().isSolid()) return true;
+                    Material m = b.getType();
+                    if (m.isSolid() || this.climb(m)) return true;
                 }
             }
         }

@@ -55,7 +55,7 @@ public class SpeedTimerMonitor implements Listener {
         this.speedPod.put(e.getPlayer(), 0);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent e) {
         Location from = e.getFrom();
         Location to = e.getTo();
@@ -106,6 +106,12 @@ public class SpeedTimerMonitor implements Listener {
                         String.format("speed (%.2f kr/tick, prog %.2f)", pozioma, prog));
                 this.speedPod.put(p, 0);
             }
+            // NIEZEZWOLENIE: przytnij ruch do dozwolonej predkosci (gracz nie zyskuje nadmiaru).
+            double skala = prog / pozioma;
+            Location nowe = to.clone();
+            nowe.setX(from.getX() + dx * skala);
+            nowe.setZ(from.getZ() + dz * skala);
+            e.setTo(nowe);
         } else {
             this.speedPod.put(p, 0);
         }
