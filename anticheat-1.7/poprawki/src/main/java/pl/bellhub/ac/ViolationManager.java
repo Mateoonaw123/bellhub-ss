@@ -88,7 +88,7 @@ public final class ViolationManager {
     private static final Map<CheckType, Double> WYUCZONE = new EnumMap<CheckType, Double>(CheckType.class);
     private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER, CheckType.WEBBYPASS, CheckType.ELYTRA);
     // Tylko te checki pokazuja alert na czacie i moga liczyc sie do bana. Reszta tylko cofa ruch (setback), bez alertu i bana.
-    private static final Set<CheckType> ALERTOWE = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.MULTIAURA, CheckType.ELYTRA, CheckType.FLY);
+    private static final Set<CheckType> ALERTOWE = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.MULTIAURA, CheckType.ELYTRA);
     // Setback dla "cichych" checkow robimy TYLKO gdy cheat jest naprawde ewidentny (razace wykrycie albo spam w krotkim czasie).
     private static final int SETBACK_PROG_SPAM = 4;        // tyle wykryc tego checka...
     private static final long SETBACK_OKNO_MS = 5000L;      // ...w tylu ms = ewidentny cheat
@@ -220,9 +220,11 @@ public final class ViolationManager {
     public void flag(Player player, PlayerData playerData, CheckType checkType, String object, boolean bl) {
         // 18.12 decyzja Mateusza: w naszym pluginie zostaja TYLKO reach, hitboxy i komar.
         // Ruch/fly/speed/noslow/timer itd. obsluguje GrimAC. Kazdy inny check nic nie robi.
+        // 18.12: FLY WYLACZONY - detekcja wiszenia falszowala normalnych graczy na tym serwerze
+        // (zawodna detekcja podloza przy jego blokach/wersji) i z banem po 5 = masowe bany. Zostaja
+        // tylko reach, hitboxy i komar. Fly wroci dopiero po dostrojeniu na nagraniu czystego gracza.
         if (checkType != CheckType.REACH && checkType != CheckType.HITBOX
-                && checkType != CheckType.MULTIAURA && checkType != CheckType.ELYTRA
-                && checkType != CheckType.FLY) {
+                && checkType != CheckType.MULTIAURA && checkType != CheckType.ELYTRA) {
             return;
         }
         Long evUntil = EVENTOWKA.get(playerData);
