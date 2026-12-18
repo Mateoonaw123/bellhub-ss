@@ -79,8 +79,10 @@ public class SpeedTimerMonitor implements Listener {
         double dz = to.getZ() - from.getZ();
         double pozioma = Math.sqrt(dx * dx + dz * dz);
 
-        // ---------- TIMER ---------- liczymy KAZDY ruch
-        if (!wGrace && !lag) {
+        // ---------- TIMER ---------- liczymy tylko REALNE przemieszczenie (nie samo obracanie kamera!)
+        double dyMove = to.getY() - from.getY();
+        boolean ruszylSie = (Math.abs(dx) + Math.abs(dz) + Math.abs(dyMove)) > 0.003;
+        if (!wGrace && !lag && ruszylSie) {
             ArrayDeque<Long> q = this.ruchy.computeIfAbsent(p, k -> new ArrayDeque<Long>());
             q.addLast(now);
             while (!q.isEmpty() && now - q.peekFirst() > TIMER_OKNO_MS) q.removeFirst();
