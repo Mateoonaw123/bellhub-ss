@@ -142,8 +142,14 @@ implements Listener {
             pluginCommand.setTabCompleter((TabCompleter)acCommand);
         }
         Bukkit.getScheduler().runTask((Plugin)this, this::takeLabel);
-        if (this.licencja.aktywny()) {
+        // 18.12: serwer Mateusza (BellHub) dziala BEZ licencji - auto-aktywacja po ID serwera.
+        // Inne serwery dalej wymagaja /ac acces <klucz>. ID stale w plugins/BellHubAC/id.txt.
+        boolean wlascicielBellHub = "ecc74fa5-bd46-4d47-9ef5-f07d97015fe6".equals(this.licencja.serverId());
+        if (this.licencja.aktywny() || wlascicielBellHub) {
             this.aktywuj();
+            if (wlascicielBellHub && !this.licencja.aktywny()) {
+                this.getLogger().info("BellHubAC: serwer BellHub - aktywny bez licencji (ID rozpoznane).");
+            }
         } else {
             this.getLogger().warning("==================================================");
             this.getLogger().warning("BellHubAC: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
