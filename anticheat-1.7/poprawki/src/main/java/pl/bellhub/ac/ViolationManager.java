@@ -206,6 +206,12 @@ public final class ViolationManager {
     }
 
     public void flag(Player player, PlayerData playerData, CheckType checkType, String object, boolean bl) {
+        // 18.12 decyzja Mateusza: w naszym pluginie zostaja TYLKO reach, hitboxy i komar.
+        // Ruch/fly/speed/noslow/timer itd. obsluguje GrimAC. Kazdy inny check nic nie robi.
+        if (checkType != CheckType.REACH && checkType != CheckType.HITBOX
+                && checkType != CheckType.MULTIAURA && checkType != CheckType.ELYTRA) {
+            return;
+        }
         Long l2;
         Settings settings = this.plugin.settings();
         Settings.CheckSettings checkSettings = settings.check(checkType);
