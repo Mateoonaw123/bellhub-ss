@@ -759,6 +759,13 @@ implements Listener {
      * WARNING - Removed try catching itself - possible behaviour change.
      */
     public void cofnij(Player player, PlayerData playerData) {
+        // SETBACK WYLACZONY CALKOWICIE (18.12, decyzja Mateusza "tak nie moze byc").
+        // Checki ruchu (fly/speed/itd.) na kliencie 1.21.11 + serwerze 1.21.4 daja falszywki,
+        // wiec cofaly legalnego gracza (czasem w blok). Zadne cofanie ruchu juz sie nie wykonuje.
+        // Alerty za reach/hitbox/komar dzialaja dalej (patrz ViolationManager). Mozna wlaczyc z powrotem.
+        if (Boolean.TRUE) {
+            return;
+        }
         // Cichy setback (fly/speed/itd.) wykonujemy TYLKO gdy ostatnie wykrycie bylo naprawde ewidentne.
         // Dla checkow alertowych (reach/hitbox/komar) i tak tu nie wchodzimy. Patrz ViolationManager.setbackDozwolony.
         if (!this.plugin.violations().setbackDozwolony(playerData)) {
