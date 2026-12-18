@@ -22,9 +22,12 @@ Punishments:
       - "Timer"
       - "TimerLimit"
       - "NoFall"
-    # Alert co 20 wykryc, ban dopiero po 5 alertach (vl 100) = tylko naprawde grube czity.
+    # ALERT za speed/fly/timer dopiero po 10 wykryciach (vl 10) i potem co 10.
+    # Prog 0.1 w config.yml odfiltrowuje szum, a vl 10 lapie tylko utrzymujacy sie czit,
+    # wiec czysty gracz z pojedynczym mignieciem NIE da alertu. Bez auto-bana.
     commands:
       - "1:1 [log]"
+      - "10:10 [alert]"
   Knockback:
     remove-violations-after: 300
     checks:
