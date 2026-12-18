@@ -26,7 +26,7 @@ Punishments:
     commands:
       - "20:20 [alert]"
       - "1:1 [log]"
-      - "100:0 ban %player% Ruch/fly/speed (BellHub AC)"
+      - "100:0 tempban %player% 7d Ruch/fly/speed - cheaty"
   Knockback:
     remove-violations-after: 300
     checks:
@@ -36,7 +36,7 @@ Punishments:
     commands:
       - "5:5 [alert]"
       - "1:1 [log]"
-      - "25:0 ban %player% AntiKnockback (BellHub AC)"
+      - "25:0 tempban %player% 7d AntiKnockback - cheaty"
   Post:
     remove-violations-after: 300
     checks:
@@ -54,7 +54,7 @@ Punishments:
     commands:
       - "20:20 [alert]"
       - "1:1 [log]"
-      - "100:0 ban %player% Zle pakiety/exploit (BellHub AC)"
+      - "100:0 tempban %player% 7d Zle pakiety/exploit - cheaty"
   # REACH i HITBOXY obsluguje nasz plugin BellHubAC (nie Grim) - zeby sie nie dublowalo.
   # Grim tu tylko loguje po cichu, bez alertow i bez banow.
   Reach:
@@ -87,7 +87,7 @@ Punishments:
     commands:
       - "8:8 [alert]"
       - "1:1 [log]"
-      - "40:0 ban %player% Niedozwolone dzialania (BellHub AC)"
+      - "40:0 tempban %player% 7d Niedozwolone dzialania - cheaty"
   # Komara / aim obsluguje nasz plugin BellHubAC - Grim tu tylko loguje, bez alertow.
   Combat:
     remove-violations-after: 300
