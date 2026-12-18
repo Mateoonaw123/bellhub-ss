@@ -14,19 +14,17 @@
 # ============================================================
 
 Punishments:
-  # SPEED/FLY: alert gdy offset > 0.8 (prog w config.yml). Twoj custom-knock daje
-  # ~0.4, wiec sie NIE liczy. Fly (lot bez elytry) daje DUZO wiekszy offset przez
-  # wiele tickow z rzedu -> szybko zbiera wykrycia -> BAN po 20 wykryciach (ok. 1 s
-  # ciaglego latania). Okno skrocone do 60 s, zeby pojedyncze przypadkowe wykrycia
-  # nie zbieraly sie do bana.
+  # SPEED/FLY: TYLKO alert (po 3 wykryciach), BEZ bana i BEZ setbacku.
+  # UWAGA: gracze 1.21.1 (cross-version przez ViaVersion na serwerze 1.21.4) przy
+  # skoku daja offset podobny do fly -> dlatego NIE banujemy i NIE cofamy za Simulation,
+  # bo to bugowalo skakanie i groziloby fałszywym banem. Fly lapie osobno plugin BellHubAC.
   Simulation:
-    remove-violations-after: 60
+    remove-violations-after: 300
     checks:
       - "Simulation"
     commands:
       - "1:1 [log]"
       - "3:3 [alert]"
-      - "20:0 tempban %player% 7d Fly/Speed - cheaty"
   # TIMER/NoFall zostaja CICHE (tylko log) - timer falszuje przy wysokim pingu,
   # a progu 0.8 do niego nie da sie zastosowac. Zadnych alertow.
   TimerRuch:

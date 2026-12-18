@@ -74,11 +74,11 @@ Simulation:
     threshold: 0.8
     # How large of a violation in a tick before the player gets immediately setback?
     # -1 to disable
-    # 0.8 = wyrazny fly/speed w jednym ticku jest natychmiast cofany (setback).
-    # Twoj custom-knock daje ~0.4 (ponizej 0.8), a skoki jeszcze mniej, wiec NIE sa cofane.
-    immediate-setback-threshold: 0.8
-    # Zostawione -1: NIE kumulujemy malych offsetow przez wiele tickow (to wlasnie
-    # blokowalo skakanie i ruch). Cofamy TYLKO pojedynczy duzy skok offsetu.
+    # -1 = setback WYLACZONY. Gracze 1.21.1 (cross-version przez ViaVersion na serwerze
+    # 1.21.4) przy skoku daja offset podobny do fly, wiec setback blokowal im skakanie.
+    # Dlatego cofanie ruchu za Simulation jest wylaczone - inaczej buguje skoki.
+    immediate-setback-threshold: -1
+    # -1 = nie kumulujemy offsetow (to tez blokowalo ruch/skoki).
     max-advantage: -1
     # After 50 seconds with default config, the player will go from 4 blocks -> 1 block of advantage
     # This is to stop the player from gathering too many violations and never being able to clear them all
