@@ -368,6 +368,8 @@ implements Listener {
             this.getLogger().warning("BellHubAC: nie moge zapisac panel.yml (" + e.getMessage() + ").");
         }
     }
+    public int panelPort() { return this.panelPort; }
+    public String panelToken() { return this.panelToken; }
     // ================= /PANEL =================
 
     private void scheduleDecay() {
