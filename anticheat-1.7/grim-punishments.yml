@@ -14,17 +14,24 @@
 # ============================================================
 
 Punishments:
+  # SPEED/FLY: alert dopiero gdy offset > 0.8 (prog w config.yml), i to po 3 takich
+  # tickach z rzedu. Twoj custom-knock daje ~0.4, wiec juz sie NIE liczy. Bez bana.
   Simulation:
     remove-violations-after: 300
     checks:
       - "Simulation"
+    commands:
+      - "1:1 [log]"
+      - "3:3 [alert]"
+  # TIMER/NoFall zostaja CICHE (tylko log) - timer falszuje przy wysokim pingu,
+  # a progu 0.8 do niego nie da sie zastosowac. Zadnych alertow.
+  TimerRuch:
+    remove-violations-after: 300
+    checks:
       - "GroundSpoof"
       - "Timer"
       - "TimerLimit"
       - "NoFall"
-    # CICHY LOG. Serwer ma wlasny knockback (lewitacja/wyrzut), ktory Grim bierze
-    # za niemozliwy ruch -> falszywki nawet przy offsecie 0.4. Movement Grima na tym
-    # serwerze jest nieufny, wiec zero alertow na czacie - tylko zapis do logu.
     commands:
       - "1:1 [log]"
   Knockback:
