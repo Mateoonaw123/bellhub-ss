@@ -230,6 +230,11 @@ public final class ViolationManager {
         if (!this.plugin.panelAktywny(checkType)) {
             return;
         }
+        // 18.12 Mateusz: FLY ma NIGDY nie wyswietlac (falszowal przy skakaniu na jego serwerze).
+        // Twardo wylaczony, niezaleznie od panelu - detekcja ruchu na 1.21.x cross-version jest nierzetelna.
+        if (checkType == CheckType.FLY) {
+            return;
+        }
         Long evUntil = EVENTOWKA.get(playerData);
         if (evUntil != null && System.currentTimeMillis() < evUntil) {
             this.plugin.debug(player, "<gray>[eventowka] pominiete - gracz pod wplywem eventowki (" + checkType.display() + ")");
