@@ -230,9 +230,11 @@ public final class ViolationManager {
         if (!this.plugin.panelAktywny(checkType)) {
             return;
         }
-        // 18.12 Mateusz: FLY ma NIGDY nie wyswietlac (falszowal przy skakaniu na jego serwerze).
-        // Twardo wylaczony, niezaleznie od panelu - detekcja ruchu na 1.21.x cross-version jest nierzetelna.
-        if (checkType == CheckType.FLY) {
+        // 18.12 Mateusz: FLY/SPEED/TIMER lapia TYLKO nowe, ostrozne wykrywacze (FlyMonitor/
+        // SpeedTimerMonitor) przez alertRuchBan. Stara logika jego checkow ruchu jest nierzetelna
+        // na 1.21.x cross-version + custom-knock (falszowala przy skakaniu/launchu) - blokujemy ja tu,
+        // zeby nie dublowac i nie falszowac. Monitory omijaja ten blok wlasna sciezka.
+        if (checkType == CheckType.FLY || checkType == CheckType.SPEED || checkType == CheckType.TIMER) {
             return;
         }
         Long evUntil = EVENTOWKA.get(playerData);
@@ -415,13 +417,48 @@ public final class ViolationManager {
     // Alert FLY z nowego, ostroznego wykrywacza (FlyMonitor). Pomija twardy blok FLY w flag()
     // i sprawdzenie enabled (FLY moze nie miec configu). ALERT-ONLY: admin widzi, brak bana/VL.
     public void alertFly(Player player, PlayerData playerData, String string) {
+        this.alertRuch(player, playerData, CheckType.FLY, string);
+    }
+
+    // Alert z nowych, ostroznych wykrywaczy ruchu (FlyMonitor/SpeedTimerMonitor).
+    // Pomija panel/enabled i twardy blok FLY w flag(). ALERT-ONLY: admin widzi, brak bana/VL.
+    public void alertRuch(Player player, PlayerData playerData, CheckType checkType, String string) {
         if (BellHubAC.bypass((Permissible)player)) {
             return;
         }
         long now = System.currentTimeMillis();
-        if (this.alert(player, playerData, CheckType.FLY, playerData.vl(CheckType.FLY), string, now)) {
-            this.log(player, CheckType.FLY, playerData.vl(CheckType.FLY), string);
-            this.plugin.bossBar().warning(player, CheckType.FLY, string);
+        if (this.alert(player, playerData, checkType, playerData.vl(checkType), string, now)) {
+            this.log(player, checkType, playerData.vl(checkType), string);
+            this.plugin.bossBar().warning(player, checkType, string);
+        }
+    }
+
+    // Jak alertRuch, ale wykrycie LICZY SIE do bana po 5 lacznie (ten sam licznik co flag()).
+    // Uzywane przez FlyMonitor/SpeedTimerMonitor gdy Mateusz chce bana za ruch.
+    public void alertRuchBan(Player player, PlayerData playerData, CheckType checkType, String string) {
+        this.alertRuch(player, playerData, checkType, string);
+        long l = System.currentTimeMillis();
+        if (this.plugin.lagging() || BellHubAC.bypass((Permissible)player)) {
+            return;
+        }
+        ArrayDeque<Long> wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new ArrayDeque<Long>());
+        wyk.addLast(l);
+        while (!wyk.isEmpty() && l - wyk.peekFirst() > OKNO_BAN_WYKRYC_MS) {
+            wyk.removeFirst();
+        }
+        if (wyk.size() >= PROG_BAN_WYKRYC) {
+            wyk.clear();
+            if (player.hasPermission("bellhubac.noban")) {
+                this.notifyStaff("<white>" + player.getName() + "</white> <gray>dostalby bana za 5 wykryc, ale ma</gray> <yellow>bellhubac.noban</yellow>");
+            } else {
+                playerData.banned = true;
+                this.plugin.markBan();
+                this.plugin.bossBar().ban();
+                this.log(player, checkType, 0.0, string + " BAN (tempban 7d) za 5 wykryc lacznie");
+                String nick = player.getName();
+                Bukkit.getScheduler().runTask((Plugin)this.plugin, () -> Bukkit.dispatchCommand((CommandSender)Bukkit.getConsoleSender(), (String)("tempban " + nick + " 7d cheaty")));
+                this.notifyStaff("<red>" + nick + "</red> <gray>zbanowany (tempban 7d) za</gray> <white>5 wykryc lacznie</white>");
+            }
         }
     }
 

@@ -91,9 +91,9 @@ public class FlyMonitor implements Listener {
         if (a >= PROG_TICKI) {
             // czy w oknie gracz hoveruje/wznosi sie (nie spada)
             double maxDy = this.maxDy(p);
-            if (maxDy >= DY_HOVER) {
+            if (maxDy >= DY_HOVER && this.plugin.panelAktywny(CheckType.FLY)) {
                 int sek = a / 20;
-                this.plugin.violations().alertFly(p, this.plugin.data(p),
+                this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FLY,
                         "lata (w powietrzu " + sek + "s bez opadania)");
                 // nie spamuj co tick - throttle alertu jest w alert(), ale zetnijmy licznik
                 this.airborne.put(p, PROG_TICKI - 20);

@@ -121,13 +121,15 @@ implements Listener {
     private static final pl.bellhub.ac.check.CheckType[] PANEL_CHECKI = {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
         pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA,
-        pl.bellhub.ac.check.CheckType.SPEED,
+        pl.bellhub.ac.check.CheckType.SPEED, pl.bellhub.ac.check.CheckType.FLY,
         pl.bellhub.ac.check.CheckType.TIMER, pl.bellhub.ac.check.CheckType.AUTOCLICKER,
         pl.bellhub.ac.check.CheckType.SCAFFOLD
     };
     private static final pl.bellhub.ac.check.CheckType[] PANEL_DOMYSLNE = {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
-        pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA
+        pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA,
+        pl.bellhub.ac.check.CheckType.FLY, pl.bellhub.ac.check.CheckType.SPEED,
+        pl.bellhub.ac.check.CheckType.TIMER
     };
 
     public void onEnable() {
@@ -204,6 +206,7 @@ implements Listener {
         Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.WebCheck(this), (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.EventowkaCheck(this), (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.FlyMonitor(this), (Plugin)this);
+        Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.SpeedTimerMonitor(this), (Plugin)this);
         this.packets = new PacketCheck(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.packets, (Plugin)this);
         Bukkit.getOnlinePlayers().forEach(this.packets::add);
