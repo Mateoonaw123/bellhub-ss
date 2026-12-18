@@ -788,6 +788,14 @@ implements Listener {
         }
         location3.setYaw(player.getLocation().getYaw());
         location3.setPitch(player.getLocation().getPitch());
+        // Nie teleportuj gracza do srodka bloku - to powodowalo "zabugowanie w bloku" na 1.21.x.
+        // Jesli docelowe miejsce (nogi lub glowa) jest w bloku nie-przepuszczalnym, odpuszczamy setback.
+        org.bukkit.block.Block blokNog = location3.getBlock();
+        org.bukkit.block.Block blokGlowy = location3.clone().add(0.0, 1.0, 0.0).getBlock();
+        if (!blokNog.isPassable() || !blokGlowy.isPassable()) {
+            this.plugin.debug(player, "<gray>[cichy] setback pominiety - cel w bloku");
+            return;
+        }
         playerData.ownSetback = true;
         try {
             player.teleport(location3, PlayerTeleportEvent.TeleportCause.PLUGIN);
