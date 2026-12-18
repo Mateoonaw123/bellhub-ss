@@ -26,7 +26,6 @@ Punishments:
     commands:
       - "20:20 [alert]"
       - "1:1 [log]"
-      - "100:0 tempban %player% 7d Ruch/fly/speed - cheaty"
   Knockback:
     remove-violations-after: 300
     checks:
@@ -36,7 +35,6 @@ Punishments:
     commands:
       - "5:5 [alert]"
       - "1:1 [log]"
-      - "25:0 tempban %player% 7d AntiKnockback - cheaty"
   Post:
     remove-violations-after: 300
     checks:
@@ -87,7 +85,6 @@ Punishments:
     commands:
       - "8:8 [alert]"
       - "1:1 [log]"
-      - "40:0 tempban %player% 7d Niedozwolone dzialania - cheaty"
   # Komara / aim obsluguje nasz plugin BellHubAC - Grim tu tylko loguje, bez alertow.
   Combat:
     remove-violations-after: 300
