@@ -122,14 +122,15 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
         pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA,
         pl.bellhub.ac.check.CheckType.SPEED, pl.bellhub.ac.check.CheckType.FLY,
-        pl.bellhub.ac.check.CheckType.TIMER, pl.bellhub.ac.check.CheckType.AUTOCLICKER,
+        pl.bellhub.ac.check.CheckType.TIMER, pl.bellhub.ac.check.CheckType.WEBBYPASS,
+        pl.bellhub.ac.check.CheckType.AUTOCLICKER,
         pl.bellhub.ac.check.CheckType.SCAFFOLD
     };
     private static final pl.bellhub.ac.check.CheckType[] PANEL_DOMYSLNE = {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
         pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA,
         pl.bellhub.ac.check.CheckType.FLY, pl.bellhub.ac.check.CheckType.SPEED,
-        pl.bellhub.ac.check.CheckType.TIMER
+        pl.bellhub.ac.check.CheckType.TIMER, pl.bellhub.ac.check.CheckType.WEBBYPASS
     };
 
     public void onEnable() {

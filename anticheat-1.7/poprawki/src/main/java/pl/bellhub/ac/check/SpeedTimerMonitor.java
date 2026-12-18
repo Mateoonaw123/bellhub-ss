@@ -3,6 +3,8 @@ package pl.bellhub.ac.check;
 import java.util.ArrayDeque;
 import java.util.WeakHashMap;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -15,26 +17,31 @@ import pl.bellhub.ac.BellHubAC;
 import pl.bellhub.ac.check.CheckType;
 
 /**
- * Ostrozny, ALERT-ONLY wykrywacz SPEED i TIMER. Wysokie progi, zeby NIE lapac legalnej gry
- * (sprint, sprint-jump, lod, potiony, custom-knock). Nigdy nie banuje.
- *
- * SPEED: utrzymana wysoka predkosc pozioma po ziemi, powyzej tego co daje sprint + potion + lod.
- * TIMER: wiecej pakietow ruchu na sekunde niz pozwala realny czas (klient "przyspieszony").
+ * Wykrywacz SPEED, TIMER i NOSLOW/WEB. Wszystkie z setbackiem (nie zezwalaja na czynnosc)
+ * oraz alertem i liczeniem do bana po 5. Wysokie progi + pomijanie legalnych przyczyn,
+ * zeby minimalizowac falszywki na cross-version + custom-knock.
  */
 public class SpeedTimerMonitor implements Listener {
     private final BellHubAC plugin;
 
-    // SPEED
-    private static final double PROG_BPT = 0.72;   // blokow/tick (sprint ~0.28, Speed II sprint ~0.37, lod/jump bursty)
-    private static final int SPEED_POD_RZAD = 8;   // tyle ticikow z rzedu ponad prog
-    // TIMER
-    private static final int TIMER_OKNO_MS = 1000;
-    private static final int TIMER_PROG = 28;      // ruchow/sek (norma ~20); 28 = wyraznie przyspieszony
-    private static final int TIMER_POD_RZAD = 3;   // tyle sekund z rzedu
+    // SPEED (po ziemi i w powietrzu; bursty sprint-jump sa ponizej progu)
+    private static final double PROG_BPT = 0.70;   // kr/tick (sprint ~0.28, Speed II sprint ~0.37)
+    private static final int SPEED_POD_RZAD = 6;
 
-    private static final long GRACE_MS = 3000L;
+    // TIMER (ruchy/sek; norma ~20). DENY od TIMER_DENY, BAN od TIMER_BAN przez TIMER_SEK sekund.
+    private static final int TIMER_OKNO_MS = 1000;
+    private static final int TIMER_DENY = 24;      // powyzej tylu ruchow/s zaczynamy odrzucac nadmiarowe
+    private static final int TIMER_BAN = 27;       // powyzej tylu ruchow/s = podejrzenie do alertu/bana
+    private static final int TIMER_SEK = 3;
+
+    // NOSLOW / WEB (pajeczyna): vanilla ~0.021 kr/tick w cobweb
+    private static final double WEB_PROG = 0.10;
+    private static final int WEB_POD_RZAD = 3;
+
+    private static final long GRACE_MS = 2500L;
 
     private final WeakHashMap<Player, Integer> speedPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Integer> webPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, ArrayDeque<Long>> ruchy = new WeakHashMap<Player, ArrayDeque<Long>>();
     private final WeakHashMap<Player, Integer> timerPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Long> ostTimerSek = new WeakHashMap<Player, Long>();
@@ -65,23 +72,33 @@ public class SpeedTimerMonitor implements Listener {
         Long g = this.graceDo.get(p);
         boolean wGrace = g != null && System.currentTimeMillis() < g;
         boolean pomin = this.pomijaj(p);
-
-        // ---------- TIMER ---------- (liczymy ruchy niezaleznie od predkosci)
+        boolean lag = this.plugin.lagging();
         long now = System.currentTimeMillis();
-        if (!wGrace && !this.plugin.lagging()) {
+
+        double dx = to.getX() - from.getX();
+        double dz = to.getZ() - from.getZ();
+        double pozioma = Math.sqrt(dx * dx + dz * dz);
+
+        // ---------- TIMER ---------- liczymy KAZDY ruch
+        if (!wGrace && !lag) {
             ArrayDeque<Long> q = this.ruchy.computeIfAbsent(p, k -> new ArrayDeque<Long>());
             q.addLast(now);
             while (!q.isEmpty() && now - q.peekFirst() > TIMER_OKNO_MS) q.removeFirst();
-            // oceniaj raz na sekunde
+            int ruchNaSek = q.size();
+            // DENY: ponad limit = odrzuc ten (nadmiarowy) ruch -> gracz nie zyskuje na timerze
+            if (ruchNaSek > TIMER_DENY && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
+                e.setTo(from);
+            }
+            // ALERT/BAN: ocena raz na sekunde
             Long ost = this.ostTimerSek.get(p);
             if (ost == null || now - ost >= TIMER_OKNO_MS) {
                 this.ostTimerSek.put(p, now);
-                if (q.size() >= TIMER_PROG && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
+                if (ruchNaSek >= TIMER_BAN && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
                     int c = this.timerPod.getOrDefault(p, 0) + 1;
                     this.timerPod.put(p, c);
-                    if (c >= TIMER_POD_RZAD) {
+                    if (c >= TIMER_SEK) {
                         this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.TIMER,
-                                "timer (" + q.size() + " ruchow/s, norma ~20)");
+                                "timer (" + ruchNaSek + " ruchow/s, norma ~20)");
                         this.timerPod.put(p, 0);
                     }
                 } else {
@@ -90,34 +107,55 @@ public class SpeedTimerMonitor implements Listener {
             }
         }
 
-        // ---------- SPEED ----------
-        if (wGrace || pomin) { this.speedPod.put(p, 0); return; }
-        // tylko po ziemi (lot lapie FlyMonitor; w powietrzu sprint-jump daje bursty)
-        if (!p.isOnGround()) { this.speedPod.put(p, 0); return; }
-        double dx = to.getX() - from.getX();
-        double dz = to.getZ() - from.getZ();
-        double pozioma = Math.sqrt(dx * dx + dz * dz);
+        if (wGrace || pomin) { this.speedPod.put(p, 0); this.webPod.put(p, 0); return; }
+
+        // ---------- NOSLOW / WEB (pajeczyna) ----------
+        if (this.wPajeczynie(to) && pozioma > WEB_PROG && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
+            int c = this.webPod.getOrDefault(p, 0) + 1;
+            this.webPod.put(p, c);
+            // DENY: przytnij do predkosci pajeczyny
+            double skala = 0.04 / Math.max(pozioma, 1.0E-4);
+            Location nowe = to.clone();
+            nowe.setX(from.getX() + dx * skala);
+            nowe.setZ(from.getZ() + dz * skala);
+            e.setTo(nowe);
+            if (c >= WEB_POD_RZAD) {
+                this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.WEBBYPASS,
+                        String.format("noslow/web (%.2f kr/tick w pajeczynie)", pozioma));
+                this.webPod.put(p, 0);
+            }
+            return;
+        } else {
+            this.webPod.put(p, 0);
+        }
+
+        // ---------- SPEED ---------- (po ziemi i w powietrzu; fly lapie FlyMonitor)
         double prog = PROG_BPT + this.bonusSpeed(p);
         if (pozioma > prog && this.plugin.panelAktywny(CheckType.SPEED)) {
             int c = this.speedPod.getOrDefault(p, 0) + 1;
             this.speedPod.put(p, c);
-            if (c >= SPEED_POD_RZAD) {
-                this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.SPEED,
-                        String.format("speed (%.2f kr/tick, prog %.2f)", pozioma, prog));
-                this.speedPod.put(p, 0);
-            }
-            // NIEZEZWOLENIE: przytnij ruch do dozwolonej predkosci (gracz nie zyskuje nadmiaru).
+            // DENY: przytnij ruch do dozwolonej predkosci
             double skala = prog / pozioma;
             Location nowe = to.clone();
             nowe.setX(from.getX() + dx * skala);
             nowe.setZ(from.getZ() + dz * skala);
             e.setTo(nowe);
+            if (c >= SPEED_POD_RZAD) {
+                this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.SPEED,
+                        String.format("speed (%.2f kr/tick, prog %.2f)", pozioma, prog));
+                this.speedPod.put(p, 0);
+            }
         } else {
             this.speedPod.put(p, 0);
         }
     }
 
-    // dodatkowy zapas na Speed potion (kazdy poziom ~+20% predkosci biegu ~0.056 kr/tick)
+    private boolean wPajeczynie(Location loc) {
+        Material feet = loc.getBlock().getType();
+        Material glowa = loc.clone().add(0, 1, 0).getBlock().getType();
+        return feet == Material.COBWEB || glowa == Material.COBWEB;
+    }
+
     private double bonusSpeed(Player p) {
         if (p.hasPotionEffect(PotionEffectType.SPEED)) {
             int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1;
@@ -127,11 +165,12 @@ public class SpeedTimerMonitor implements Listener {
     }
 
     private boolean pomijaj(Player p) {
-        if (p.isGliding() || p.isFlying() || p.getAllowFlight()) return true;
+        if (p.isGliding()) return true;
+        if (p.isFlying() || p.getAllowFlight()) return true;
         if (p.isInsideVehicle()) return true;
         if (p.isRiptiding()) return true;
-        if (p.getNoDamageTicks() > 0) return true;                 // knockback
-        if (p.hasPotionEffect(PotionEffectType.LEVITATION)) return true;   // custom-knock
+        if (p.getNoDamageTicks() > 0) return true;
+        if (p.hasPotionEffect(PotionEffectType.LEVITATION)) return true;
         if (p.isInWater() || p.isInLava()) return true;
         return false;
     }

@@ -234,7 +234,8 @@ public final class ViolationManager {
         // SpeedTimerMonitor) przez alertRuchBan. Stara logika jego checkow ruchu jest nierzetelna
         // na 1.21.x cross-version + custom-knock (falszowala przy skakaniu/launchu) - blokujemy ja tu,
         // zeby nie dublowac i nie falszowac. Monitory omijaja ten blok wlasna sciezka.
-        if (checkType == CheckType.FLY || checkType == CheckType.SPEED || checkType == CheckType.TIMER) {
+        if (checkType == CheckType.FLY || checkType == CheckType.SPEED || checkType == CheckType.TIMER
+                || checkType == CheckType.WEBBYPASS || checkType == CheckType.NOSLOW) {
             return;
         }
         Long evUntil = EVENTOWKA.get(playerData);

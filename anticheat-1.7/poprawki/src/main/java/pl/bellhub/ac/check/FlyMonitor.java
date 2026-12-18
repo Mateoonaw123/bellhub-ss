@@ -12,32 +12,38 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
 import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.check.CheckType;
 
 /**
- * Ostrozny wykrywacz FLY. Celowo lapie TYLKO ewidentne latanie, NIE skakanie ani elytre.
- * ALERT-ONLY (przez ViolationManager.alertFly) - nigdy nie banuje.
+ * Wykrywacz FLY odporny na oszustwa. NIE ufa p.isOnGround() (fly klamie onGround=true).
+ * Opiera sie na fizyce i realnym bloku pod nogami. Lapie 3 niemozliwe-w-vanilla wzorce,
+ * ignoruje skok, elytre, custom-knock, wode, drabiny, knockback, lag.
  *
- * Zasada rozroznienia:
- *  - skok: trwa krotko (<~1s), zawsze opada i laduje -> airborneTicks nie dobija do progu.
- *  - spadanie: dy mocno ujemne -> odrzucone (hoverowanie wymaga dy ~ 0).
- *  - elytra: isGliding() -> pomijane.
- *  - custom-knock (lod na patyku): LEVITATION/SLOW_FALLING -> pomijane.
- *  - stanie (gdy detekcja podloza zawodzi): onGround klienta = true -> traktowane jak podparte,
- *    wiec stojacy gracz NIGDY sie nie wyswietla (to byl stary bug).
- *  Fly = w powietrzu (niepodparty) ciagiem >= PROG_TICKI przy dy ~ 0 lub rosnacym.
+ * Sygnaly:
+ *  A) WZNOSZENIE: dy > ~0 przez >= PROG_WZNOS ticikow z rzedu. W vanilla skok ma max ~5 ticikow
+ *     dodatniego dy; ciagle wznoszenie = tylko fly (creative/motion fly trzyma spacje).
+ *  B) HOVER: realnie w powietrzu (luka pod nogami) i |dy| male (nie spada) przez >= PROG_HOVER.
+ *  C) BRAK GRAWITACJI: w powietrzu >= PROG_NOGRAV ticikow i ANI RAZU nie spadl mocno
+ *     (min dy > -0.3). Prawdziwy spadek szybko osiaga dy << -0.3; fly nigdy.
+ *
+ * Reakcja: setback - sciaga gracza w dol (nie zezwala na lot) + alert + liczy do bana po 5.
  */
 public class FlyMonitor implements Listener {
     private final BellHubAC plugin;
-    private static final int PROG_TICKI = 40;        // ~2 s ciaglego lotu (niepodparty)
-    private static final double PODP_ZASIEG = 1.0;   // ile w dol szukamy bloku = "podparty"
-    private static final int OKNO = 20;              // ile ostatnich dy patrzymy
-    private static final double DY_HOVER = -0.03;    // dy >= to = nie spada (hover/wznoszenie)
-    private static final long GRACE_MS = 3000L;      // karencja po join/teleporcie
 
-    private final WeakHashMap<Player, Integer> airborne = new WeakHashMap<Player, Integer>();
-    private final WeakHashMap<Player, double[]> dyRing = new WeakHashMap<Player, double[]>();
-    private final WeakHashMap<Player, Integer> dyIdx = new WeakHashMap<Player, Integer>();
+    private static final int PROG_WZNOS = 10;     // ticikow ciaglego wznoszenia = fly
+    private static final int PROG_HOVER = 24;     // ticikow hoveru w powietrzu = fly
+    private static final int PROG_NOGRAV = 30;    // ticikow w powietrzu bez realnego spadku
+    private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
+    private static final double SKAN_DOL = 4.0;   // jak gleboko szukamy podlogi
+    private static final long GRACE_MS = 2500L;
+
+    private final WeakHashMap<Player, Integer> wznos = new WeakHashMap<Player, Integer>();   // ticki wznoszenia
+    private final WeakHashMap<Player, Integer> airT = new WeakHashMap<Player, Integer>();     // ticki w powietrzu
+    private final WeakHashMap<Player, Integer> hoverT = new WeakHashMap<Player, Integer>();   // ticki hoveru
+    private final WeakHashMap<Player, Double> minDy = new WeakHashMap<Player, Double>();       // najnizsze dy w serii lotu
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
 
     public FlyMonitor(BellHubAC plugin) {
@@ -57,7 +63,10 @@ public class FlyMonitor implements Listener {
     }
 
     private void reset(Player p) {
-        this.airborne.put(p, 0);
+        this.wznos.put(p, 0);
+        this.airT.put(p, 0);
+        this.hoverT.put(p, 0);
+        this.minDy.put(p, 0.0);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -67,46 +76,55 @@ public class FlyMonitor implements Listener {
         if (to == null) return;
         Player p = e.getPlayer();
 
-        // Warunki, przy ktorych w ogole nie liczymy (legalne powody bycia w powietrzu)
-        if (this.pomijaj(p)) {
-            this.reset(p);
-            return;
-        }
+        if (this.pomijaj(p)) { this.reset(p); return; }
         Long g = this.graceDo.get(p);
-        if (g != null && System.currentTimeMillis() < g) {
-            this.reset(p);
-            return;
-        }
-
-        // Podparty? (REALNY blok pod nogami - NIE ufamy onGround, bo fly go klamie)
-        if (this.podparty(p, to)) {
-            this.reset(p);
-            return;
-        }
+        if (g != null && System.currentTimeMillis() < g) { this.reset(p); return; }
 
         double dy = to.getY() - from.getY();
-        this.pushDy(p, dy);
-        int a = this.airborne.getOrDefault(p, 0) + 1;
-        this.airborne.put(p, a);
+        double luka = this.lukaPodNogami(to);
+        boolean wPowietrzu = luka > LUKA;
 
-        if (a >= PROG_TICKI) {
-            // czy w oknie gracz hoveruje/wznosi sie (nie spada)
-            double maxDy = this.maxDy(p);
-            if (maxDy >= DY_HOVER && this.plugin.panelAktywny(CheckType.FLY)) {
-                int sek = a / 20;
-                this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FLY,
-                        "lata (w powietrzu " + sek + "s bez opadania)");
-                // nie spamuj alertu co tick - throttle jest w alert(), ale zetnijmy licznik
-                this.airborne.put(p, PROG_TICKI - 20);
-            }
-            // NIEZEZWOLENIE NA LOT: gdy w powietrzu bez opadania >= prog i check aktywny,
-            // wymuszamy opadanie (zabieramy wznoszenie/hover). Pod graczem jest powietrze
-            // (podparty()==false), wiec sciagniecie w dol o 0.6 jest bezpieczne (nie wbija w blok).
-            if (maxDy >= DY_HOVER && this.plugin.panelAktywny(CheckType.FLY)) {
-                Location nowe = to.clone();
-                nowe.setY(from.getY() - 0.6);
-                e.setTo(nowe);
-            }
+        // Na ziemi / tuz nad blokiem -> reset (stojacy i skaczacy-ladujacy nie licza sie dlugo)
+        if (!wPowietrzu) { this.reset(p); return; }
+
+        int air = this.airT.getOrDefault(p, 0) + 1;
+        this.airT.put(p, air);
+        this.minDy.put(p, Math.min(this.minDy.getOrDefault(p, 0.0), dy));
+
+        // A) wznoszenie
+        if (dy > 0.015) {
+            this.wznos.put(p, this.wznos.getOrDefault(p, 0) + 1);
+        } else {
+            this.wznos.put(p, 0);
+        }
+        // B) hover (prawie zero w pionie, w powietrzu)
+        if (Math.abs(dy) < 0.08) {
+            this.hoverT.put(p, this.hoverT.getOrDefault(p, 0) + 1);
+        } else {
+            this.hoverT.put(p, 0);
+        }
+
+        boolean fly = false;
+        String powod = null;
+        if (this.wznos.getOrDefault(p, 0) >= PROG_WZNOS) {
+            fly = true; powod = "fly (wznosi sie " + this.wznos.get(p) + " ticikow z rzedu)";
+        } else if (this.hoverT.getOrDefault(p, 0) >= PROG_HOVER) {
+            fly = true; powod = "fly (wisi w powietrzu " + (this.hoverT.get(p) / 20) + "s)";
+        } else if (air >= PROG_NOGRAV && this.minDy.getOrDefault(p, 0.0) > -0.3) {
+            fly = true; powod = "fly (w powietrzu " + (air / 20) + "s bez opadania)";
+        }
+
+        if (fly && this.plugin.panelAktywny(CheckType.FLY)) {
+            this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FLY, powod);
+            // NIE ZEZWOL NA LOT: sciagnij w dol (pod graczem jest luka, wiec bezpieczne)
+            Location nowe = to.clone();
+            nowe.setY(from.getY() - 0.5);
+            e.setTo(nowe);
+            p.setVelocity(new Vector(0.0, -0.4, 0.0));
+            // zbij liczniki, zeby alert nie szedl co tick (ale zostaw lekki zapas na kolejne cofanie)
+            this.wznos.put(p, 0);
+            this.hoverT.put(p, Math.max(0, PROG_HOVER - 10));
+            this.airT.put(p, Math.max(0, PROG_NOGRAV - 10));
         }
     }
 
@@ -114,7 +132,7 @@ public class FlyMonitor implements Listener {
         if (p.isGliding() || p.isFlying() || p.getAllowFlight()) return true;
         if (p.isInsideVehicle()) return true;
         if (p.isRiptiding()) return true;
-        if (p.getNoDamageTicks() > 0) return true;                 // knockback/obrazenia
+        if (p.getNoDamageTicks() > 0) return true;
         if (p.hasPotionEffect(PotionEffectType.LEVITATION)) return true;
         if (p.hasPotionEffect(PotionEffectType.SLOW_FALLING)) return true;
         if (p.isInWater() || p.isInLava()) return true;
@@ -122,52 +140,32 @@ public class FlyMonitor implements Listener {
         return false;
     }
 
-    private boolean podparty(Player p, Location loc) {
-        // UWAGA: NIE ufamy p.isOnGround() - fly-cheat klamie onGround=true, zeby oszukac AC.
-        // Sprawdzamy REALNY blok pod nogami przez swiat (odporne na spoofing).
-        // drabina/pnacza/scaffolding w miejscu nog
+    /** Odleglosc od nog do najblizszego solidnego bloku w dol. Duza = w powietrzu. NIE ufa onGround. */
+    private double lukaPodNogami(Location loc) {
         Material feet = loc.getBlock().getType();
-        if (this.climb(feet)) return true;
+        if (this.climb(feet)) return 0.0;
         Material glowa = loc.clone().add(0, 1, 0).getBlock().getType();
-        if (this.climb(glowa)) return true;
-        // jakikolwiek solidny blok do PODP_ZASIEG w dol (rogi hitboxa + srodek).
-        // Stojacy gracz ma blok tuz pod soba (dy~0). Lecacy wysoko - nic na >1 kratke w dol.
+        if (this.climb(glowa)) return 0.0;
         double[] offx = {-0.3, 0.0, 0.3};
         double[] offz = {-0.3, 0.0, 0.3};
-        for (double dyOff = -0.02; dyOff >= -PODP_ZASIEG; dyOff -= 0.25) {
+        for (double d = 0.0; d <= SKAN_DOL; d += 0.25) {
             for (double ox : offx) {
                 for (double oz : offz) {
                     int bx = (int) Math.floor(loc.getX() + ox);
-                    int by = (int) Math.floor(loc.getY() + dyOff);
+                    int by = (int) Math.floor(loc.getY() - 0.02 - d);
                     int bz = (int) Math.floor(loc.getZ() + oz);
                     Block b = loc.getWorld().getBlockAt(bx, by, bz);
                     Material m = b.getType();
-                    if (m.isSolid() || this.climb(m)) return true;
+                    if (m.isSolid() || this.climb(m)) return d;
                 }
             }
         }
-        return false;
+        return SKAN_DOL + 1.0;
     }
 
     private boolean climb(Material m) {
         String n = m.name();
         return n.equals("LADDER") || n.contains("VINE") || n.contains("SCAFFOLDING")
                 || n.contains("TWISTING_VINES") || n.contains("WEEPING_VINES");
-    }
-
-    private void pushDy(Player p, double dy) {
-        double[] ring = this.dyRing.get(p);
-        if (ring == null) { ring = new double[OKNO]; java.util.Arrays.fill(ring, -99.0); this.dyRing.put(p, ring); this.dyIdx.put(p, 0); }
-        int i = this.dyIdx.getOrDefault(p, 0);
-        ring[i % OKNO] = dy;
-        this.dyIdx.put(p, i + 1);
-    }
-
-    private double maxDy(Player p) {
-        double[] ring = this.dyRing.get(p);
-        if (ring == null) return -99.0;
-        double mx = -99.0;
-        for (double v : ring) if (v > -98.0 && v > mx) mx = v;
-        return mx;
     }
 }
