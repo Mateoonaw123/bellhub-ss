@@ -93,6 +93,9 @@ public class SpeedTimerMonitor implements Listener {
             Long ost = this.ostTimerSek.get(p);
             if (ost == null || now - ost >= TIMER_OKNO_MS) {
                 this.ostTimerSek.put(p, now);
+                if (this.plugin.debugging(p)) {
+                    this.plugin.debug(p, "[timer] " + ruchNaSek + " ruchow/s (deny>" + TIMER_DENY + ", ban>=" + TIMER_BAN + ")");
+                }
                 if (ruchNaSek >= TIMER_BAN && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
                     int c = this.timerPod.getOrDefault(p, 0) + 1;
                     this.timerPod.put(p, c);
@@ -132,6 +135,9 @@ public class SpeedTimerMonitor implements Listener {
         // ---------- SPEED ---------- (po ziemi i w powietrzu; fly lapie FlyMonitor)
         double prog = PROG_BPT + this.bonusSpeed(p);
         if (this.naLodzie(to)) prog += 0.35;   // sprint po lodzie jest znacznie szybszy
+        if (this.plugin.debugging(p) && pozioma > 0.15) {
+            this.plugin.debug(p, String.format("[speed] %.2f kr/tick (prog %.2f)", pozioma, prog));
+        }
         if (pozioma > prog && this.plugin.panelAktywny(CheckType.SPEED)) {
             int c = this.speedPod.getOrDefault(p, 0) + 1;
             this.speedPod.put(p, c);

@@ -104,6 +104,12 @@ public class FlyMonitor implements Listener {
             this.hoverT.put(p, 0);
         }
 
+        if (this.plugin.debugging(p) && air % 5 == 0) {
+            this.plugin.debug(p, String.format("[fly] luka=%.2f dy=%.3f powietrze=%ds wznos=%d hover=%d minDy=%.2f",
+                    luka, dy, air / 20, this.wznos.getOrDefault(p, 0), this.hoverT.getOrDefault(p, 0),
+                    this.minDy.getOrDefault(p, 0.0)));
+        }
+
         boolean fly = false;
         String powod = null;
         if (this.wznos.getOrDefault(p, 0) >= PROG_WZNOS) {
