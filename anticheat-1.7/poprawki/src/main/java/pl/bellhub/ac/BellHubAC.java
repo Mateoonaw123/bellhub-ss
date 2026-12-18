@@ -304,6 +304,7 @@ implements Listener {
     public int banyDzis() { return this.banyDzis; }
     public void markFlaga() { this.flagiDzis++; }
     public void markBan() { this.banyDzis++; }
+    public pl.bellhub.ac.check.CheckType[] panelChecki() { return PANEL_CHECKI; }
     public boolean panelAktywny(pl.bellhub.ac.check.CheckType ct) { return this.panelAktywne.contains(ct); }
     public java.util.Set<pl.bellhub.ac.check.CheckType> panelAktywne() { return this.panelAktywne; }
 

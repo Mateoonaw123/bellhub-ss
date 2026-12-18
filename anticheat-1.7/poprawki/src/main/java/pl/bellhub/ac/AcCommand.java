@@ -41,7 +41,7 @@ import pl.bellhub.ac.util.Kolory;
 
 public final class AcCommand
 implements TabExecutor {
-    private static final List<String> SUBS = List.of("alerts", "info", "reset", "reload", "debug", "name", "prefix", "reason", "message", "bossbar", "acces", "id", "panel", "testuj");
+    private static final List<String> SUBS = List.of("alerts", "info", "reset", "reload", "debug", "name", "prefix", "reason", "message", "bossbar", "acces", "id", "panel", "checks", "check", "testuj");
     private final BellHubAC plugin;
     private final MiniMessage mm = MiniMessage.miniMessage();
 
@@ -320,6 +320,53 @@ implements TabExecutor {
                 this.send(commandSender, "<gray>Wpisz IP serwera + port + token w aplikacji. Port musi byc otwarty na hostingu.");
                 return true;
             }
+            case "checks":
+            case "lista": {
+                if (!this.check(commandSender, "id")) {
+                    return true;
+                }
+                this.send(commandSender, "<gray>Checki (ON = serwer wykrywa, OFF = pomija):");
+                for (pl.bellhub.ac.check.CheckType ct : this.plugin.panelChecki()) {
+                    boolean on = this.plugin.panelAktywny(ct);
+                    this.send(commandSender, " <white>" + ct.key() + "</white> <gray>- " + ct.display()
+                            + " " + (on ? "<green>ON" : "<red>OFF"));
+                }
+                this.send(commandSender, "<gray>Zmiana: <white>/ac check <nazwa> <on|off></white>  albo  <white>/ac check all <on|off>");
+                return true;
+            }
+            case "check": {
+                if (!this.check(commandSender, "id")) {
+                    return true;
+                }
+                if (stringArray.length < 3) {
+                    this.send(commandSender, "<gray>U\u017cycie: <white>/ac check <nazwa|all> <on|off></white>");
+                    this.send(commandSender, "<gray>Lista: <white>/ac checks");
+                    return true;
+                }
+                String nazwa = stringArray[1].toLowerCase();
+                String stan = stringArray[2].toLowerCase();
+                boolean on;
+                if (stan.equals("on") || stan.equals("wlacz") || stan.equals("true")) on = true;
+                else if (stan.equals("off") || stan.equals("wylacz") || stan.equals("false")) on = false;
+                else { this.send(commandSender, "<red>Podaj on lub off."); return true; }
+                if (nazwa.equals("all") || nazwa.equals("wszystkie")) {
+                    this.plugin.setWszystkieAktywne(on);
+                    this.send(commandSender, "<gray>Wszystkie checki: " + (on ? "<green>ON" : "<red>OFF"));
+                    return true;
+                }
+                pl.bellhub.ac.check.CheckType wybrany = null;
+                for (pl.bellhub.ac.check.CheckType ct : this.plugin.panelChecki()) {
+                    if (ct.key().equalsIgnoreCase(nazwa) || ct.name().equalsIgnoreCase(nazwa)) { wybrany = ct; break; }
+                }
+                if (wybrany == null) {
+                    this.send(commandSender, "<red>Nie znam checka '" + nazwa + "'. Lista: /ac checks");
+                    return true;
+                }
+                this.plugin.setCheckAktywny(wybrany, on);
+                this.send(commandSender, "<gray>Check <white>" + wybrany.key() + "</white> ("
+                        + wybrany.display() + "): " + (on ? "<green>ON" : "<red>OFF"));
+                return true;
+            }
             case "id": {
                 if (!this.check(commandSender, string2)) {
                     return true;
@@ -359,7 +406,7 @@ implements TabExecutor {
                 if (this.can(commandSender, "info")) {
                     this.send(commandSender, "<gray>Wersja <white>" + this.plugin.getPluginMeta().getVersion() + "</white>. " + this.mm.escapeTags(this.plugin.violations().banInfo()));
                 }
-                for (String[] stringArray2 : new String[][]{{"alerts", "/ac alerts [off]", "w\u0142\u0105cz alerty (off - wy\u0142\u0105cz)"}, {"info", "/ac info <gracz>", "punkty, ping, CPS gracza"}, {"reset", "/ac reset <gracz>", "wyzeruj punkty"}, {"reload", "/ac reload", "prze\u0142aduj config"}, {"debug", "/ac debug", "analiza Twoich uderze\u0144 (do test\u00f3w)"}, {"bossbar", "/ac bossbar [on|off]", "poka\u017c/ukryj BossBar"}, {"name", "/ac name <nazwa>", "zmie\u0144 nazw\u0119 antycheata"}, {"prefix", "/ac prefix <tekst>", "zmie\u0144 prefix wiadomo\u015bci"}, {"reason", "/ac reason <tekst>", "zmie\u0144 pow\u00f3d bana"}, {"message", "/ac message <klucz> <tekst>", "zmie\u0144 dowoln\u0105 wiadomo\u015b\u0107"}, {"id", "/ac id", "poka\u017c ID serwera (do licencji)"}, {"panel", "/ac panel", "poka\u017c port i token do aplikacji"}, {"acces", "/ac acces <klucz>", "aktywuj plugin licencj\u0105"}, {"testuj", "/ac testuj [on|off]", "tryb nauki - uczy sie co jest poprawne, bez banow"}}) {
+                for (String[] stringArray2 : new String[][]{{"alerts", "/ac alerts [off]", "w\u0142\u0105cz alerty (off - wy\u0142\u0105cz)"}, {"info", "/ac info <gracz>", "punkty, ping, CPS gracza"}, {"reset", "/ac reset <gracz>", "wyzeruj punkty"}, {"reload", "/ac reload", "prze\u0142aduj config"}, {"debug", "/ac debug", "analiza Twoich uderze\u0144 (do test\u00f3w)"}, {"bossbar", "/ac bossbar [on|off]", "poka\u017c/ukryj BossBar"}, {"name", "/ac name <nazwa>", "zmie\u0144 nazw\u0119 antycheata"}, {"prefix", "/ac prefix <tekst>", "zmie\u0144 prefix wiadomo\u015bci"}, {"reason", "/ac reason <tekst>", "zmie\u0144 pow\u00f3d bana"}, {"message", "/ac message <klucz> <tekst>", "zmie\u0144 dowoln\u0105 wiadomo\u015b\u0107"}, {"id", "/ac id", "poka\u017c ID serwera (do licencji)"}, {"panel", "/ac panel", "poka\u017c port i token do aplikacji"}, {"checks", "/ac checks", "lista check\u00f3w ON/OFF"}, {"check", "/ac check <nazwa> <on|off>", "w\u0142\u0105cz/wy\u0142\u0105cz wykrywanie"}, {"acces", "/ac acces <klucz>", "aktywuj plugin licencj\u0105"}, {"testuj", "/ac testuj [on|off]", "tryb nauki - uczy sie co jest poprawne, bez banow"}}) {
                     if (!this.can(commandSender, stringArray2[0]) && (!stringArray2[0].equals("alerts") || !commandSender.hasPermission("bellhubac.alerts"))) continue;
                     this.send(commandSender, "<gray>" + this.mm.escapeTags(stringArray2[1]) + " <dark_gray>-</dark_gray> " + stringArray2[2]);
                     bl = true;
