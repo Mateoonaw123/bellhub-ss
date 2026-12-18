@@ -308,7 +308,12 @@ implements Listener {
             playerData.still = 0;
             return;
         }
-        if (playerData.still >= 30 + Math.min(20, player.getPing() / 50)) {
+        // 18.12: prog wiszenia podniesiony 30->100 tickow (~5 s), zeby przejsc PONAD
+        // 4 s lodu na patyku (lewitacja - i tak pomijana w free) ORAZ 4 s sputania (gracz
+        // zamrozony w powietrzu bez lewitacji). Prawdziwy fly wisi dluzej niz 5 s -> nadal lapany.
+        // Alt-tab / zamrozony klient: ClientTickEndEvent przestaje przychodzic, wiec licznik
+        // sam staje i nie zglasza. Dodatkowo pomijamy przy lagu serwera (ochrona przed falszywka).
+        if (playerData.still >= 100 + Math.min(40, player.getPing() / 50) && !this.plugin.lagging()) {
             this.caught(player, playerData, n, 0.0);
         }
     }

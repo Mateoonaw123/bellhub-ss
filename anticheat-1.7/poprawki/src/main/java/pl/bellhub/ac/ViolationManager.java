@@ -84,7 +84,7 @@ public final class ViolationManager {
     private static final Map<CheckType, Double> WYUCZONE = new EnumMap<CheckType, Double>(CheckType.class);
     private static final Set<CheckType> BEZ_BANU = EnumSet.of(CheckType.TIMER, CheckType.WEBBYPASS, CheckType.ELYTRA);
     // Tylko te checki pokazuja alert na czacie i moga liczyc sie do bana. Reszta tylko cofa ruch (setback), bez alertu i bana.
-    private static final Set<CheckType> ALERTOWE = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.MULTIAURA, CheckType.ELYTRA);
+    private static final Set<CheckType> ALERTOWE = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.MULTIAURA, CheckType.ELYTRA, CheckType.FLY);
     // Setback dla "cichych" checkow robimy TYLKO gdy cheat jest naprawde ewidentny (razace wykrycie albo spam w krotkim czasie).
     private static final int SETBACK_PROG_SPAM = 4;        // tyle wykryc tego checka...
     private static final long SETBACK_OKNO_MS = 5000L;      // ...w tylu ms = ewidentny cheat
@@ -209,7 +209,8 @@ public final class ViolationManager {
         // 18.12 decyzja Mateusza: w naszym pluginie zostaja TYLKO reach, hitboxy i komar.
         // Ruch/fly/speed/noslow/timer itd. obsluguje GrimAC. Kazdy inny check nic nie robi.
         if (checkType != CheckType.REACH && checkType != CheckType.HITBOX
-                && checkType != CheckType.MULTIAURA && checkType != CheckType.ELYTRA) {
+                && checkType != CheckType.MULTIAURA && checkType != CheckType.ELYTRA
+                && checkType != CheckType.FLY) {
             return;
         }
         Long l2;
@@ -286,7 +287,7 @@ public final class ViolationManager {
         // Dziala NIEZALEZNIE od banEnabled w configu (wymuszamy tempban przez konsole), zeby na pewno banowal.
         // Komar (ELYTRA) jest WYLACZONY z licznika - nietuningowany, wiec nie chcemy nieslusznych banow.
         // Pomijamy liczenie przy lagu (ochrona przed falszywka) i gracza z bellhubac.noban/bypass.
-        if (checkType != CheckType.ELYTRA && !this.plugin.lagging() && !BellHubAC.bypass((Permissible)player)) {
+        if (checkType != CheckType.ELYTRA && checkType != CheckType.FLY && !this.plugin.lagging() && !BellHubAC.bypass((Permissible)player)) {
             ArrayDeque wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new ArrayDeque());
             wyk.addLast(l);
             while (!wyk.isEmpty() && l - (Long)wyk.peekFirst() > 600000L) {
