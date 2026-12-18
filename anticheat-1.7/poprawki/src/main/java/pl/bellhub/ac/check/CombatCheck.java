@@ -192,9 +192,11 @@ public final class CombatCheck implements Listener {
                               && (var27.prevLookDir == null || !looksAt(var38, var9, var27.prevLookDir, var37, var34))) {
                               var1.setCancelled(true);
                               this.debug(var2, "<red>cios zablokowany (obok hitboxa)");
-                              // 18.12 Mateusz: alert dla admina za KAZDY zablokowany cios hitboxa (ghost hit),
-                              // tak jak robi to reach. Tylko alert (admin-only, throttle 400ms), bez punktow i bez bana.
-                              this.plugin.violations().alertOnly(var2, var27, CheckType.HITBOX, "cios zablokowany (powiekszony hitbox / ghost hit)");
+                              // 18.12 Mateusz: ludzie bija przez pajeczyny/na powiekszonych hitboxach.
+                              // Kazdy taki zablokowany cios (ghost hit) ma sie TERAZ wyswietlac na AC I liczyc do bana.
+                              // flag() -> HITBOX jest w ALERTOWE (alert) + POTWIERDZ need=1 (od razu) + liczy sie do 5 wykryc = tempban 7d.
+                              // Bramka buffer>=0.5 ponizej chroni przed pojedyncza falszywka (musi byc juz wczesniejszy chybiony cios).
+                              this.plugin.violations().flag(var2, var27, CheckType.HITBOX, "bije z powiekszonym hitboxem (ghost hit)");
                            }
 
                            if (!var39) {
