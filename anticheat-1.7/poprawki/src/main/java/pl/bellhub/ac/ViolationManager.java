@@ -412,6 +412,19 @@ public final class ViolationManager {
         }
     }
 
+    // Alert FLY z nowego, ostroznego wykrywacza (FlyMonitor). Pomija twardy blok FLY w flag()
+    // i sprawdzenie enabled (FLY moze nie miec configu). ALERT-ONLY: admin widzi, brak bana/VL.
+    public void alertFly(Player player, PlayerData playerData, String string) {
+        if (BellHubAC.bypass((Permissible)player)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (this.alert(player, playerData, CheckType.FLY, playerData.vl(CheckType.FLY), string, now)) {
+            this.log(player, CheckType.FLY, playerData.vl(CheckType.FLY), string);
+            this.plugin.bossBar().warning(player, CheckType.FLY, string);
+        }
+    }
+
     private boolean countBlatant(PlayerData playerData, CheckType checkType, Settings settings, long l) {
         while (!playerData.blatantHits.isEmpty() && l - playerData.blatantHits.peekFirst() > (long)settings.banWindowSeconds * 1000L) {
             playerData.blatantHits.removeFirst();

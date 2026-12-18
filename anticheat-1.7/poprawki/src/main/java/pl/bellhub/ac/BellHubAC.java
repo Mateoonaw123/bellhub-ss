@@ -203,6 +203,7 @@ implements Listener {
         Bukkit.getPluginManager().registerEvents((Listener)new FlyCheck(this), (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.WebCheck(this), (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.EventowkaCheck(this), (Plugin)this);
+        Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.FlyMonitor(this), (Plugin)this);
         this.packets = new PacketCheck(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.packets, (Plugin)this);
         Bukkit.getOnlinePlayers().forEach(this.packets::add);
