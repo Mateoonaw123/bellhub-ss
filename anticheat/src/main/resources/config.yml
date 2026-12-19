@@ -1,0 +1,379 @@
+# ==========================================================
+#  BellHubAC - antycheat PvP dla serwera BellHub
+#  Po zmianach wpisz w grze lub w konsoli: /ac reload
+# ==========================================================
+
+# Prefiks wiadomosci (format MiniMessage)
+# Nie zmieniaj - po aktualizacji pluginu stary config sam sie podmieni
+config-version: 31
+
+# Nazwa antycheata - wstawiana wszedzie tam, gdzie jest %name% (zmiana w grze: /ac name <nazwa>)
+name: "BellHubAC"
+# Prefix wiadomosci, kolory MiniMessage: <red>, <gold>, <#ff8800>, <bold> ... (zmiana w grze: /ac prefix <tekst>)
+prefix: "<dark_gray>[<red>%name%</red>]</dark_gray> "
+
+# Co ile sekund punkty naruszen (VL) spadaja o "decay" z danego checku
+decay-every-seconds: 30
+
+# Gracze z wiekszym pingiem nie sa sprawdzani z checkow ruchu (zeby lag nie dawal falszywek)
+max-ping-for-movement-checks: 400
+
+# Gdy serwer laguje (TPS ponizej tej wartosci), checki ruchu sie wylaczaja
+min-tps: 18.0
+
+# Zapisywac wszystkie wykrycia do pliku plugins/BellHubAC/violations.log
+log-to-file: true
+
+# BAN - wbudowany, nie potrzebuje zadnego innego pluginu.
+# Zwykle wykrycia NIE banuja - antycheat tylko blokuje akcje (cofa gracza, anuluje cios, blok itd.).
+# Do bana licza sie tylko RAZACE wykrycia ("duzy odpal"), np.:
+#   Reach 4+ kratki, latanie / wiszenie w powietrzu, skok 2+ kratki za wysoko, Speed 60% ponad limit,
+#   Timer wykryty 2 razy w 1.5 s, Nuker 4+ bloki na tick lub z 7+ kratek, 30+ CPS,
+#   multi-aura (cele za plecami), skret w powietrzu ponad 100 stopni, elytra 70+ kratek/s.
+# Ban: gdy gracz uzbiera "blatant-detections" razacych wykryc w ciagu "within-seconds" sekund.
+ban:
+  enabled: true
+  blatant-detections: 5
+  within-seconds: 120
+  days: 7
+  reason: "Cheaty - %name%"
+
+# Wspolny wpis dla kazdego checku:
+#   enabled  - czy check dziala
+#   decay    - o ile spada VL co "decay-every-seconds"
+#   alert-from-vl - od ilu VL admini dostaja alert
+#   punishments - komendy wykonywane z konsoli po przekroczeniu VL
+#                 %player% = nick gracza, %vl% = punkty, %check% = nazwa checku
+#   Domyslnie puste - ban robi sekcja "ban" wyzej.
+checks:
+  reach:
+    enabled: true
+    # Do 3.1 kratki nic sie nie dzieje.
+    # Powyzej max-distance (3.1) cios jest blokowany i adminy dostaja alert, ale gracz NIE dostaje punktow (to moze byc lag).
+    # Powyzej max-distance + leniency (3.4) uderzenie jest blokowane i liczy sie do bana.
+    max-distance: 3.1
+    leniency: 0.3
+    # Od tej odleglosci wykrycie jest "razace" i liczy sie do bana
+    blatant-distance: 4.0
+    cancel-hits: true
+    decay: 1
+    alert-from-vl: 0
+    punishments: {}
+  hitbox:
+    # KillAura / Hitboxy / uderzanie bez patrzenia na przeciwnika (gracze i moby)
+    enabled: true
+    expand: 0.25
+    # Zapas przy graczach (mniej = ostrzej na powiekszone hitboxy). Vanilla = 0
+    expand-players: 0.1
+    # Cios obok prawdziwego hitboxa (powiekszone hitboxy) sie nie liczy
+    cancel-hits: true
+    # Sprawdzac reach/hitbox takze przy biciu mobow
+    check-mobs: true
+    # Moby z nietypowym hitboxem - nigdy nie sprawdzane (smok jest pomijany zawsze).
+    # Moby z innych pluginow (MythicMobs, ModelEngine, bossy z nazwa) tez sa pomijane automatycznie.
+    ignored-mobs:
+      - ENDER_DRAGON
+      - WITHER
+      - GIANT
+      - GHAST
+      - SLIME
+      - MAGMA_CUBE
+      - PHANTOM
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  multiaura:
+    # Uderzanie kilku graczy w roznych kierunkach w jednej chwili
+    enabled: true
+    min-angle: 70
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  autoclicker:
+    enabled: true
+    # Maksymalne CPS. Butterfly/jitter potrafi dac ~20, wiec nie ustawiaj za nisko.
+    max-cps: 20
+    # Zbyt rowne klikanie (odchylenie w ms). Im mniej, tym ostrzej.
+    min-deviation-ms: 12
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  speed:
+    enabled: true
+    # Mnoznik limitu predkosci (1.0 = normalnie, wieksze = lagodniej)
+    multiplier: 1.0
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  fly:
+    enabled: true
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  nofall:
+    enabled: true
+    # Gracz dostaje obrazenia, ktore by dostal bez cheata
+    apply-damage: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  velocity:
+    # AntiKnockback - gracz nie odlatuje po uderzeniu
+    enabled: true
+    # Minimalna czesc odrzutu, ktora gracz musi przyjac (0.3 = 30%)
+    min-ratio: 0.3
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  elytra:
+    # "Komar": gonienie na elytrze z fajerwerkami szybszymi niz pozwala gra.
+    # Gra pozwala odpalic najwyzej 5 fajerwerkow na sekunde, a lot z nimi to ok. 34 kratki/s.
+    # Bicie gracza bez patrzenia na niego w locie lapie check "hitbox".
+    enabled: true
+    # Spam fajerwerkami NIE jest blokowany. Wykrycie dopiero przy tempie niemozliwym bez cheata.
+    max-fireworks-per-second: 10
+    max-speed: 45
+    # --- KOMAR (elytra + aura). Bicie w locie jest normalne (SkyPvP) - lapiemy tylko rzeczy nieludzkie.
+    # Po wykryciu ciosy w locie nie licza sie przez block-ticks (100 = 5 s).
+    komar-enabled: true
+    # Celownik skacze na cel o tyle stopni w 1 tick przy ciosie -> cios nie liczy sie;
+    # jesli zaraz wraca (cicha aura) 2 razy -> wykrycie.
+    snap-angle: 90
+    # Krazenie wokol uderzonego celu w odleglosci do orbit-distance: pelne kolo w orbit-window-ticks.
+    orbit-distance: 6
+    orbit-degrees: 360
+    orbit-window-ticks: 60
+    # Celownik przyklejony do celu: blad <= lock-max-error stopni, gdy cel przesuwa sie na ekranie
+    # o >= lock-min-target-move stopni/tick, przez lock-ticks z ostatnich 20 tickow.
+    lock-max-error: 1.5
+    lock-min-target-move: 5
+    lock-ticks: 12
+    block-ticks: 100
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  noslow:
+    # Normalne chodzenie w pajeczynie albo podczas jedzenia refow/koxow, picia, luku, tarczy.
+    # Legalnie w pajeczynie idzie sie ok. 0.7 kratki/s, a jedzac ok. 1 kratke/s.
+    # Za szybkiego gracza od razu cofa (setback), punkt dostaje dopiero gdy sie powtarza.
+    enabled: true
+    max-speed-cobweb: 2.0
+    # Jedzenie / picie / luk / tarcza: do tylu kratek na sekunde wolno sie ruszac (decyzja: 3.2)
+    max-speed-using-item: 3.2
+    # zapas pomiaru: alert dopiero powyzej max + leniency
+    leniency: 0.3
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  timer:
+    # Timer: gra przyspieszona (wiecej niz 20 tickow na sekunde). Cofa gracza.
+    enabled: true
+    # Ile ms gracz moze "wyprzedzic" serwer, zanim zostanie zlapany (lag daje do ~200, skoki sieci wiecej)
+    max-ahead-ms: 500
+    # Cofanie za timer wylaczone - skoki pingu dawaly cofanie normalnym graczom
+    setback: false
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  fastplace:
+    # Stawianie blokow szybciej niz pozwala gra (najwyzej 5 na sekunde). Nadmiarowe bloki sie nie stawiaja.
+    enabled: true
+    max-per-second: 9
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  scaffold:
+    # Stawianie bloku na scianie, na ktora gracz nie patrzy (Scaffold / auto-bridge)
+    enabled: true
+    expand: 0.3
+    cancel: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  nuker:
+    # Nuker / AutoMine. Uczciwe kopanie (nawet Efficiency 40 na generatorze) to max 1 blok na tick,
+    # tylko ten, na ktory patrzysz, w zasiegu reki i nie za sciana. Wszystko inne jest blokowane.
+    enabled: true
+    max-blocks-per-tick: 2
+    max-distance: 5.3
+    # Bloki i swiaty, ktorych Nuker w ogole nie sprawdza. Nazwy po angielsku, np. OAK_LOG.
+    ignored-blocks: []
+    ignored-worlds: []
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  ghosthand:
+    # Otwieranie skrzynek przez sciane (GhostHand)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  cheststealer:
+    # Wyciaganie ze skrzynki szybciej, niz czlowiek zdazy ja zobaczyc
+    enabled: true
+    min-reaction-ms: 80
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  autototem:
+    # Nowy totem w drugiej rece szybciej niz czlowiek zdazy (AutoTotem)
+    enabled: true
+    min-reaction-ms: 150
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  inventorymove:
+    # Chodzenie z otwartym ekwipunkiem (InventoryMove): po kliknieciu w ekwipunku gracz przechodzi
+    # wiecej niz min-distance kratki w 6 tickow (ped po zatrzymaniu wygasa szybciej).
+    # Wykrycie dopiero po "detections" takich kliknieciach w 20 s. Nie blokuje niczego.
+    enabled: true
+    min-distance: 0.9
+    detections: 5
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  step:
+    # Wchodzenie na wysoki blok bez skoku (Step)
+    enabled: true
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  waterwalk:
+    # Chodzenie po wodzie lub lawie (WaterWalk / Jesus)
+    enabled: true
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  noswing:
+    # Bicie bez machania reka (NoSwing)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  criticals:
+    # Ciosy krytyczne bez prawdziwego skoku (Criticals)
+    enabled: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  waterspeed:
+    # Plywanie szybciej niz pozwala gra (WaterSpeed). Nie liczy Depth Strider i Dolphin's Grace.
+    enabled: true
+    max-speed: 7.0
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  aim:
+    # KillAura z "silent rotations" - cheat obraca glowe tylko dla serwera (u cheatera kamera stoi).
+    # Sprawdzane tylko w walce (3 s od ciosu). Po wykryciu ciosy nie licza sie przez block-ticks.
+    enabled: true
+    # 1) Obroty bez kroku myszki (cheat liczy katy sam). Moze sie mylic przy padzie/kontrolerze
+    #    i kamerze kinowej (F8) - dlatego bez punktow "razacych", tylko blokada ciosow.
+    gcd-enabled: true
+    gcd-samples: 25
+    gcd-fails: 6
+    # 2) Skok celownika na cel przy ciosie (o snap-angle stopni w 1 tick) i powrot zaraz po nim,
+    #    snap-backs razy w 10 s. Skok >= snap-cancel-angle od razu anuluje cios.
+    snap-angle: 80
+    snap-backs: 5
+    snap-cancel-angle: 150
+    # 3) Celownik przyklejony do srodka szybko ruszajacego sie celu (blad <= lock-max-error stopni)
+    lock-max-error: 1.0
+    lock-min-target-move: 5
+    lock-ticks: 14
+    block-ticks: 100
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  triggerbot:
+    # TriggerBot: cios zawsze dokladnie w ticku naladowania broni, choc celownik byl na celu wczesniej.
+    # Czlowiek reaguje z opoznieniem i rozrzutem. Wykrycie: "perfect" idealnych z ostatnich "samples" ciosow.
+    enabled: true
+    # Bardzo ostro, zeby nie bylo falszywek: 19 z 20 ciosow idealnie w tick naladowania,
+    # przy celowniku na celu min. 5 tickow wczesniej. Domyslnie tylko alert, bez blokowania ciosow.
+    samples: 20
+    perfect: 19
+    aim-before-ticks: 5
+    block-ticks: 0
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  weaponswap:
+    # ShieldBreaker / MaceSwap: siekiera albo mace wyjeta w tym samym ticku co cios i od razu schowana.
+    # Reczny swap jest legalny - liczy sie dopiero "swaps" takich ciosow w 20 s. Potem takie ciosy nie licza sie przez block-ticks.
+    enabled: true
+    swaps: 3
+    block-ticks: 200
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  wallhit:
+    # Bicie przez sciane: cel calkiem zasloniety pelnymi blokami (szklo, liscie, plotki nie licza sie).
+    # Taki cios zawsze sie nie liczy; wykrycie po "hits" w 10 s, razace od "blatant-hits".
+    enabled: true
+    cancel-hits: true
+    hits: 3
+    blatant-hits: 6
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+  strafe:
+    # Strafe: ostre skrecanie w powietrzu (gra pozwala skrecic ped tylko troche na tick)
+    enabled: true
+    min-angle: 20
+    setback: true
+    decay: 1
+    alert-from-vl: 1
+    punishments: {}
+
+# BossBar dla administracji (permisja bellhubac.bossbar, komenda /ac bossbar [on|off]).
+# Strony zmieniaja sie co page-seconds. Kolor: zielony / zolty od yellow-detections / czerwony
+# od red-detections albo przy kazdym RAZACYM wykryciu. Pasek wypelnia sie do red-detections.
+# Placeholdery: %name% %status% %detections% %blatant% %warnings% %suspects% %window%
+#   %top_player% %top_check% %top_checks% %top_score% %top_ping% %top_cps% %server_top_check%
+#   %last% %last_info% %last_ago% %tps% %online% %bans% %total%
+# Strony z %top_...% pokazuja sie tylko, gdy ktos ma wykrycia.
+bossbar:
+  enabled: true
+  visible-by-default: true
+  update-interval-ticks: 20
+  page-seconds: 5
+  window-seconds: 120
+  yellow-detections: 3
+  red-detections: 10
+  # od tylu "punktow" w oknie gracz liczy sie jako podejrzany (razace wykrycie = 3)
+  suspect-detections: 2
+  status:
+    green: "<green>SPOKOJNIE"
+    yellow: "<yellow>PODEJRZANE"
+    red: "<red><bold>ALARM</bold>"
+  pages:
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> %status% <dark_gray>|</dark_gray> <white>Wykrycia: <yellow>%detections%</yellow> <gray>(razace: <red>%blatant%</red>)</gray> <dark_gray>|</dark_gray> <white>Podejrzani: <red>%suspects%</red> <dark_gray>|</dark_gray> <gray>ostatnie %window%s"
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> <white>Najbardziej podejrzany: <red>%top_player%</red> <dark_gray>|</dark_gray> <gray>%top_checks%</gray> <dark_gray>|</dark_gray> <white>Ping <yellow>%top_ping%ms</yellow> CPS <yellow>%top_cps%</yellow>"
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> <white>Ostatnie: <red>%last%</red> <gray>(%last_ago%)</gray> <dark_gray>|</dark_gray> <gray>%last_info%"
+    - "<gold><bold>%name%</bold></gold> <dark_gray>|</dark_gray> <white>TPS %tps%</white> <dark_gray>|</dark_gray> <white>Online: <aqua>%online%</aqua> <dark_gray>|</dark_gray> <white>Najczestszy cheat: <red>%server_top_check%</red> <dark_gray>|</dark_gray> <white>Wykryc: <yellow>%total%</yellow> Banow: <red>%bans%</red> <gray>(od startu)"
+
+# Wszystkie wiadomosci (zmiana w grze: /ac message <klucz> <tekst>). %name% = nazwa antycheata.
+messages:
+  alert: "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>"
+  alert-hover: "<gray>Ping: <white>%ping%ms</white>\n<gray>Kliknij, aby sie przeteleportowac"
+  alerts-on: "<green>Alerty wlaczone."
+  alerts-off: "<red>Alerty wylaczone."
+  reloaded: "<green>Config przeladowany."
+  no-permission: "<red>Brak uprawnien."
+  player-not-found: "<red>Nie ma takiego gracza online."
+  reset: "<green>Wyzerowano punkty gracza %player%."
+  ban-broadcast: "<red>%player%</red> <gray>zbanowany na <white>%days% dni</white> (%summary%)"
+  debug-on: "<green>Debug wlaczony - zobaczysz analize kazdego swojego uderzenia."
+  debug-off: "<red>Debug wylaczony."
+  debug-prefix: "<dark_gray>[AC debug]</dark_gray> "
+  no-violations: "<green>Brak naruszen."
+  changed: "<green>Zmieniono. Tak to teraz wyglada."
+  bossbar-on: "<green>BossBar wlaczony."
+  bossbar-off: "<red>BossBar wylaczony."

@@ -1,0 +1,81 @@
+name: BellHubAC
+version: '${version}'
+main: pl.bellhub.ac.BellHubAC
+api-version: '1.21'
+author: BellHub
+description: Antycheat PvP dla serwera BellHub
+commands:
+  ac:
+    description: Komendy antycheata BellHubAC
+    usage: /ac
+    aliases: [bellhubac, anticheat]
+permissions:
+  bellhubac.*:
+    description: Wszystko z antycheata (alerty + wszystkie komendy). NIE daje bypassu.
+    default: op
+    children:
+      bellhubac.alerts: true
+      bellhubac.bossbar: true
+      bellhubac.command.*: true
+  bellhubac.command.*:
+    description: Wszystkie komendy /ac
+    default: op
+    children:
+      bellhubac.bossbar:
+    description: Widzi BossBar antycheata
+    default: op
+  bellhubac.command.bossbar:
+    description: /ac bossbar - pokaz/ukryj BossBar
+    default: op
+  bellhubac.command.alerts: true
+      bellhubac.command.info: true
+      bellhubac.command.reset: true
+      bellhubac.command.reload: true
+      bellhubac.command.debug: true
+      bellhubac.command.name: true
+      bellhubac.command.prefix: true
+      bellhubac.command.reason: true
+      bellhubac.command.message: true
+      bellhubac.command.bossbar: true
+  bellhubac.alerts:
+    description: Widzi alerty i bany antycheata
+    default: op
+  bellhubac.bossbar:
+    description: Widzi BossBar antycheata
+    default: op
+  bellhubac.command.bossbar:
+    description: /ac bossbar - pokaz/ukryj BossBar
+    default: op
+  bellhubac.command.alerts:
+    description: /ac alerts - wlacza/wylacza alerty
+    default: op
+  bellhubac.command.info:
+    description: /ac info <gracz>
+    default: op
+  bellhubac.command.reset:
+    description: /ac reset <gracz>
+    default: op
+  bellhubac.command.reload:
+    description: /ac reload
+    default: op
+  bellhubac.command.debug:
+    description: /ac debug
+    default: op
+  bellhubac.command.name:
+    description: /ac name - zmiana nazwy antycheata
+    default: op
+  bellhubac.command.prefix:
+    description: /ac prefix - zmiana prefixu
+    default: op
+  bellhubac.command.reason:
+    description: /ac reason - zmiana powodu bana
+    default: op
+  bellhubac.command.message:
+    description: /ac message - zmiana wiadomosci
+    default: op
+  bellhubac.admin:
+    description: Stara permisja - daje wszystkie komendy /ac
+    default: op
+  bellhubac.bypass:
+    description: Antycheat calkiem ignoruje gracza (tylko do testow / zaufanych)
+    default: false

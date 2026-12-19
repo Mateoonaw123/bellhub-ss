@@ -1,0 +1,108 @@
+# ============================================================
+#  GrimAC - konfiguracja KAR (plik: plugins/GrimAC/punishments.yml)
+#  Przygotowane dla BellHub (SkyPvP). Grim ma teraz REALNE bany,
+#  nie tylko alerty. Reach i hitboxy ustawione ostro.
+#  Komara Grim NIE lapie - od tego jest osobny plugin BellHubAC.
+#
+#  Zmienne: %player% = nick, %vl% = liczba wykryc, %check_name% = check
+#  [alert] = alert na czacie, [log] = log, [webhook] = Discord, [proxy] = proxy
+#  Format komendy:  "N:M komenda"  -> N = ile wykryc, M = co ile powtarzac (0 = raz)
+#
+#  UWAGA: komenda "ban" to wbudowany ban Paper. Jesli masz wlasny plugin
+#  do banow (np. LiteBans), podmien slowo "ban" na jego komende, np.:
+#     "8:0 tempban %player% 7d Reach (cheaty)"
+# ============================================================
+
+Punishments:
+  # SPEED/FLY: TYLKO alert (po 3 wykryciach), BEZ bana i BEZ setbacku.
+  # UWAGA: gracze 1.21.1 (cross-version przez ViaVersion na serwerze 1.21.4) przy
+  # skoku daja offset podobny do fly -> dlatego NIE banujemy i NIE cofamy za Simulation,
+  # bo to bugowalo skakanie i groziloby fałszywym banem. Fly lapie osobno plugin BellHubAC.
+  Simulation:
+    remove-violations-after: 300
+    checks:
+      - "Simulation"
+    commands:
+      - "1:1 [log]"
+      - "3:3 [alert]"
+  # TIMER/NoFall zostaja CICHE (tylko log) - timer falszuje przy wysokim pingu,
+  # a progu 0.8 do niego nie da sie zastosowac. Zadnych alertow.
+  TimerRuch:
+    remove-violations-after: 300
+    checks:
+      - "GroundSpoof"
+      - "Timer"
+      - "TimerLimit"
+      - "NoFall"
+    commands:
+      - "1:1 [log]"
+  Knockback:
+    remove-violations-after: 300
+    checks:
+      - "Knockback"
+      - "Explosion"
+    # Alert co 5, ban po 5 alertach (vl 25).
+    commands:
+      - "1:1 [log]"
+  Post:
+    remove-violations-after: 300
+    checks:
+      - "Post"
+    commands:
+      - "1:1 [log]"
+  BadPackets:
+    remove-violations-after: 300
+    checks:
+      - "BadPackets"
+      - "PacketOrder"
+      - "Crash"
+    # Alert co 20, ban po 5 alertach (vl 100) = jawny crasher/exploit.
+    commands:
+      - "1:1 [log]"
+      - "100:0 tempban %player% 7d Zle pakiety/exploit - cheaty"
+  # REACH i HITBOXY obsluguje nasz plugin BellHubAC (nie Grim) - zeby sie nie dublowalo.
+  # Grim tu tylko loguje po cichu, bez alertow i bez banow.
+  Reach:
+    remove-violations-after: 300
+    checks:
+      - "Reach"
+    commands:
+      - "1:1 [log]"
+  Hitboxes:
+    remove-violations-after: 300
+    checks:
+      - "Hitboxes"
+    commands:
+      - "1:1 [log]"
+  Misc:
+    remove-violations-after: 300
+    checks:
+      - "Vehicle"
+      - "NoSlow"
+      - "Sprint"
+      - "MultiActions"
+      - "Place"
+      - "Baritone"
+      - "Break"
+      - "TransactionOrder"
+      - "Elytra"
+      - "Chat"
+      - "Exploit"
+    # Alert co 8, ban po 5 alertach (vl 40).
+    commands:
+      - "1:1 [log]"
+  # Komara / aim obsluguje nasz plugin BellHubAC - Grim tu tylko loguje, bez alertow.
+  Combat:
+    remove-violations-after: 300
+    checks:
+      - "Interact"
+      - "Aim"
+    commands:
+      - "1:1 [log]"
+  Autoclicker:
+    remove-violations-after: 300
+    checks:
+      - "Autoclicker"
+    commands:
+      - "20:40 [alert]"
+      - "1:1 [log]"

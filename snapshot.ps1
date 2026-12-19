@@ -419,6 +419,9 @@ Dwm2V[Kw
 HOEHv3xZ
 i2nkhYbY
 pkohge
+// 16.12: loader Doomsday podszyty pod addon "Full Bright" (L3nnart_), klasy net/java/a..y,
+// zaszyfrowany ladunek w pliku o losowej nazwie. NIESPRAWDZONE na czystym kliencie.
+64FV7OQUIMC8I
 
 // ---- Dodane z analizy innego skanera (krabmc) - NIESPRAWDZONE, przetestuj na czystym kliencie ----
 
@@ -435,6 +438,10 @@ su/catlean
 
 [Grim (cheat)]
 sixfive/
+// 16.12: Grim client 5.0 / 4.4 (tru3club, "recovered client") - NIESPRAWDZONE
+tru3club/
+BundledRecovery
+memory_recovered
 
 [Meteor]
 // tylko pelna sciezka klas Meteora: sam "meteor-client" pojawia sie na listach modow/kompatybilnosci,

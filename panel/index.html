@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BellHubAC – Panel</title>
+<style>
+  :root{
+    --bg:#0a0b14; --panel:#101120; --card:#15162480; --cardsolid:#161728;
+    --card2:#1b1c2e; --border:#262a45; --border2:#2f335380;
+    --text:#e9eaf3; --muted:#9293a9; --muted2:#6f7190;
+    --accent:#7b5cff; --accent2:#9a7cff; --accentbg:rgba(123,92,255,.14);
+    --green:#2ecc71; --greenbg:rgba(46,204,113,.13); --greenbd:rgba(46,204,113,.35);
+    --red:#ef4455; --redbg:rgba(239,68,85,.12); --redbd:rgba(239,68,85,.35);
+    --amber:#f0b429;
+    --shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+    background:radial-gradient(1200px 700px at 20% -10%,#17183080,transparent),
+               radial-gradient(900px 600px at 110% 10%,#1b123a66,transparent),var(--bg);
+    color:var(--text);min-height:100vh;font-size:14px;letter-spacing:.1px}
+  .titlebar{height:34px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 14px;background:#07070d;color:#8a8ca3;font-size:12px;border-bottom:1px solid #16182c}
+  .titlebar .dots{color:#6b6d85;letter-spacing:6px}
+  .app{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 34px)}
+  .side{background:linear-gradient(180deg,#0f1020,#0c0d19);border-right:1px solid var(--border);
+    padding:20px 14px;display:flex;flex-direction:column;gap:6px}
+  .brand{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0 18px}
+  .brand .logo{width:60px;height:60px;border-radius:16px;display:grid;place-items:center;
+    background:linear-gradient(145deg,#2a1d5e,#120f26);border:1px solid #3a2d78;box-shadow:0 6px 18px #0008}
+  .brand h1{font-size:16px;font-weight:700}.brand span{font-size:11px;color:var(--muted2)}
+  .nav{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+  .nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:var(--muted);
+    text-decoration:none;font-weight:500;transition:.15s}
+  .nav a:hover{background:#ffffff08;color:var(--text)}
+  .nav a.active{background:var(--accentbg);color:#cdbcff;border:1px solid #4a3a9a66}
+  .nav svg{width:17px;height:17px;flex:none;opacity:.9}
+  .side .foot{margin-top:auto;display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:10px;
+    background:#0c0d1a;border:1px solid var(--border)}
+  .side .foot .pulse{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px var(--redbg)}
+  .side .foot.on .pulse{background:var(--green);box-shadow:0 0 0 4px var(--greenbg)}
+  .side .foot b{font-size:12px}.side .foot small{display:block;color:var(--muted2);font-size:11px}
+  .main{padding:22px 24px;display:grid;grid-template-columns:1fr 310px;gap:20px;align-items:start}
+  .col{display:flex;flex-direction:column;gap:18px;min-width:0}
+
+  .banner{grid-column:1 / -1;display:flex;align-items:center;gap:16px;padding:16px 20px;border-radius:14px;
+    background:linear-gradient(90deg,var(--redbg),#12142480);border:1px solid var(--redbd);flex-wrap:wrap}
+  .banner.on{background:linear-gradient(90deg,var(--greenbg),#12142480);border-color:var(--greenbd)}
+  .banner .dot{width:42px;height:42px;border-radius:50%;background:var(--red);display:grid;place-items:center;flex:none}
+  .banner.on .dot{background:var(--green);box-shadow:0 6px 16px rgba(46,204,113,.4)}
+  .banner .dot svg{width:22px;height:22px;stroke:#fff;stroke-width:3}
+  .banner.on .dot svg{stroke:#06240f}
+  .banner h2{font-size:17px}.banner.on h2{color:#d8ffe6}
+  .banner p{color:var(--muted);font-size:12.5px;margin-top:2px}.banner.on p{color:#9fcfb2}
+  .conn{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .conn input{background:#0c0d18;border:1px solid var(--border);border-radius:9px;color:var(--text);
+    padding:9px 11px;font:inherit;font-size:13px;width:120px;outline:none}
+  .conn input:focus{border-color:var(--accent)}
+  .conn input.ip{width:150px}.conn input.port{width:78px}.conn input.tok{width:130px}
+  .ping{background:#0d1a12;border:1px solid var(--greenbd);color:#7ee6a6;padding:7px 12px;border-radius:20px;font-size:12px;font-weight:600}
+  .bt{font:inherit;cursor:pointer;border-radius:9px;padding:9px 15px;font-size:13px;font-weight:600;border:1px solid var(--accent);
+    background:linear-gradient(90deg,#6a46ff,#8a5cff);color:#fff;transition:.15s}
+  .bt:hover{filter:brightness(1.12)}.bt.ghost{background:#191a2a;border-color:var(--border);color:var(--muted)}
+  .bt.ghost:hover{color:var(--text)}
+
+  .card{background:var(--card);backdrop-filter:blur(4px);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow)}
+  .card .hd{padding:16px 20px 4px}.card .hd .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .card h3{font-size:15px;font-weight:700}.card .sub{color:var(--muted);font-size:12px;margin-top:5px;max-width:560px;line-height:1.5}
+  .chip{font-size:11.5px;font-weight:600;padding:5px 11px;border-radius:20px;background:var(--accentbg);color:#c3b2ff;border:1px solid #4a3a9a55;white-space:nowrap}
+  .checks{padding:8px 10px 14px}
+  .check{display:flex;align-items:center;gap:14px;padding:12px 12px;border-radius:12px;transition:.15s}
+  .check:hover{background:#ffffff05}
+  .check .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none;background:#20233c;border:1px solid var(--border2)}
+  .check .ic svg{width:19px;height:19px;stroke:#b9a9ff;stroke-width:1.8;fill:none}
+  .check.off .ic{background:#191a28}.check.off .ic svg{stroke:#5f6180}
+  .check .tx{flex:1;min-width:0}.check .tx b{font-size:14px;font-weight:600}.check .tx small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .sw{display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none;flex:none}
+  .sw.dis{opacity:.4;cursor:not-allowed}
+  .sw .lab{font-size:11px;font-weight:700;letter-spacing:.6px;width:26px;text-align:right;color:var(--muted2)}
+  .sw.on .lab{color:#9fe8bb}
+  .track{width:46px;height:26px;border-radius:20px;background:#2a2c40;position:relative;transition:.2s;border:1px solid #33364f}
+  .track .knob{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#c7c9dd;transition:.2s;box-shadow:0 2px 5px #0007}
+  .sw.on .track{background:linear-gradient(90deg,#6a46ff,#3f8bff);border-color:#7b5cff}
+  .sw.on .track .knob{left:22px;background:#fff}
+  .logs .hd{display:flex;align-items:center;justify-content:space-between}
+  .btn{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--border);background:#1a1b2b;color:var(--muted);padding:7px 12px;font-size:12px;font-weight:600;transition:.15s}
+  .btn:hover{background:#22243a;color:var(--text)}
+  .logbox{margin:4px 16px 16px;background:#0b0c16;border:1px solid var(--border);border-radius:11px;height:150px;overflow:auto;padding:12px 14px;font-family:'Consolas',ui-monospace,monospace;font-size:12px;line-height:1.85}
+  .logbox .t{color:#5d5f7d}.logbox .on{color:#7ee6a6}.logbox .off{color:#ff8a98}.logbox .sys{color:#c3b2ff}.logbox .err{color:#ffb020}
+  .side-card{background:var(--cardsolid);border:1px solid var(--border);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+  .side-card h4{font-size:13.5px;color:#c9cbe0;margin-bottom:12px;font-weight:700}
+  .kv{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #23263d;font-size:13px}
+  .kv:last-child{border:0}.kv .k{color:var(--muted)}.kv .v{font-weight:600}.kv .v.good{color:var(--green)}.kv .v.bad{color:var(--red)}
+  .actions{display:flex;flex-direction:column;gap:9px}
+  .abtn{font:inherit;cursor:pointer;border-radius:10px;padding:11px;font-size:13px;font-weight:600;border:1px solid var(--border);background:#191a2a;color:var(--text);transition:.15s;text-align:center}
+  .abtn:hover{filter:brightness(1.15)}.abtn:disabled{opacity:.4;cursor:not-allowed}
+  .abtn.primary{background:linear-gradient(90deg,#6a46ff,#8a5cff);border-color:#7b5cff;box-shadow:0 6px 16px #6a46ff40}
+  .abtn.danger{background:var(--redbg);border-color:#5c2230;color:#ff9aa6}
+  .today{display:flex;gap:12px}
+  .today .box{flex:1;background:#101120;border:1px solid var(--border);border-radius:12px;padding:13px;text-align:center}
+  .today .box small{color:var(--muted2);font-size:11px}.today .box b{display:block;font-size:22px;margin-top:4px;color:#dfe0ef}
+  .note{color:var(--muted2);font-size:11px;margin-top:12px;line-height:1.5}
+  .note code{background:#191a2a;padding:1px 6px;border-radius:5px;color:#b9a9ff;font-size:11px}
+</style>
+</head>
+<body>
+  <div class="titlebar"><span>BellHubAC – Panel</span><span class="dots">▾ ⟲ ▸ ⛶</span></div>
+  <div class="app">
+    <aside class="side">
+      <div class="brand">
+        <div class="logo"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#b9a9ff" stroke-width="1.7"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5l8-3z"/><path d="M9 12l2 2 4-4" stroke-width="2"/></svg></div>
+        <div style="text-align:center"><h1>BellHubAC</h1><span>Panel administratora</span></div>
+      </div>
+      <nav class="nav">
+        <a class="active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10l9-7 9 7v9a2 2 0 0 1-2 2h-5v-6H10v6H5a2 2 0 0 1-2-2z"/></svg>Panel główny</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13a7 7 0 0 0 0-2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.4 2.4a7 7 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.4 2.4h5l.4-2.4a7 7 0 0 0 1.7-1l2.3 1 2-3.4z"/></svg>Ustawienia</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/><path d="M17 11l2 2 4-4"/></svg>Gracze</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Logi</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>O programie</a>
+      </nav>
+      <div class="foot" id="foot"><div class="pulse"></div><div><b>Status klienta</b><small id="footTxt">Niepołączono</small></div></div>
+    </aside>
+
+    <main class="main">
+      <div class="banner" id="banner">
+        <div class="dot"><svg id="dotIcon" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg></div>
+        <div>
+          <h2 id="bTitle">Niepołączono z serwerem</h2>
+          <p id="bSub">Podaj IP, port API i token (z konsoli serwera po starcie BellHubAC).</p>
+        </div>
+        <div class="conn" id="connForm">
+          <input class="ip" id="fIp" placeholder="IP serwera" autocomplete="off">
+          <input class="port" id="fPort" placeholder="port" value="8765" autocomplete="off">
+          <input class="tok" id="fTok" placeholder="token" autocomplete="off">
+          <button class="bt" id="connBtn" onclick="connect()">Połącz</button>
+        </div>
+        <div class="conn" id="connOk" style="display:none">
+          <span class="ping" id="ping">Ping: – ms</span>
+          <button class="bt ghost" onclick="refresh()">Odśwież</button>
+          <button class="bt ghost" onclick="disconnect()">Rozłącz</button>
+        </div>
+      </div>
+
+      <div class="col">
+        <section class="card">
+          <div class="hd"><div class="row"><h3>Wykrywanie cheatów</h3><span class="chip">Aktywne: <b id="activeCount">– / –</b></span></div>
+            <p class="sub">Wyłączone sprawdzenia serwer pomija dla wszystkich graczy. Zmiana działa od razu i zapisuje się w logach. Steruje tym konto z tokenem administratora.</p></div>
+          <div class="checks" id="checks"></div>
+        </section>
+        <section class="card logs">
+          <div class="hd"><h3>Logi zmian</h3><button class="btn" onclick="clearLog()">Wyczyść logi</button></div>
+          <div class="logbox" id="logbox"></div>
+        </section>
+      </div>
+
+      <div class="col">
+        <div class="side-card">
+          <h4>Informacje o serwerze</h4>
+          <div class="kv"><span class="k">Serwer</span><span class="v" id="iServer">–</span></div>
+          <div class="kv"><span class="k">Połączenie</span><span class="v" id="iConn">–</span></div>
+          <div class="kv"><span class="k">Wersja pluginu</span><span class="v" id="iVer">–</span></div>
+          <div class="kv"><span class="k">Gracze online</span><span class="v" id="iOnline">–</span></div>
+          <div class="kv"><span class="k">Jakość połączenia</span><span class="v" id="iQual">–</span></div>
+        </div>
+        <div class="side-card">
+          <h4>Szybkie akcje</h4>
+          <div class="actions">
+            <button class="abtn primary" id="aAll" onclick="allOn()" disabled>Włącz wszystkie sprawdzenia</button>
+            <button class="abtn" id="aRefresh" onclick="refresh()" disabled>Odśwież status</button>
+            <button class="abtn danger" id="aDisc" onclick="disconnect()" disabled>Rozłącz</button>
+          </div>
+          <p class="note">Dostęp ma tylko osoba z <code>tokenem</code> z konsoli serwera. Port API musi być otwarty na hostingu.</p>
+        </div>
+        <div class="side-card">
+          <h4>Dzisiaj</h4>
+          <div class="today">
+            <div class="box"><small>Flagi</small><b id="tFlagi">—</b></div>
+            <div class="box"><small>Bany</small><b id="tBany">—</b></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+<script>
+  const ICONS={
+    hitbox:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 3v18M4 7.5l8 4.5 8-4.5"/>',
+    speed:'<path d="M13 2L3 14h7l-1 8 10-12h-7z"/>',
+    timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+    fly:'<path d="M3 16l9-11 9 11M6 20l6-5 6 5"/>',
+    reach:'<path d="M4 12h14M13 6l6 6-6 6"/>',
+    multiaura:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+    elytra:'<path d="M12 3c5 2 8 6 8 11-3-2-5-2-8-2s-5 0-8 2c0-5 3-9 8-11z"/>',
+    autoclicker:'<path d="M6 3l14 7-6 2-2 6z"/>',
+    scaffold:'<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/>'
+  };
+  const DEMO=[
+    {id:'hitbox',nazwa:'Hitbox Check',opis:'Wykrywa zmienione hitboxy (większe/mniejsze).',on:true},
+    {id:'reach',nazwa:'Reach Check',opis:'Wykrywa bicie z za dużej odległości.',on:true},
+    {id:'multiaura',nazwa:'KillAura Check',opis:'Wykrywa automatyczne atakowanie graczy.',on:true},
+    {id:'elytra',nazwa:'Komar (Elytra)',opis:'Wykrywa aim-assist / komara w locie.',on:true},
+    {id:'speed',nazwa:'Speed Check',opis:'Wykrywa nienaturalną prędkość ruchu.',on:false},
+    {id:'fly',nazwa:'Fly Check',opis:'Wykrywa latanie bez uprawnień.',on:false},
+    {id:'timer',nazwa:'Timer Check',opis:'Wykrywa przyspieszony lub zwolniony zegar gry.',on:false},
+    {id:'autoclicker',nazwa:'AutoClicker Check',opis:'Wykrywa nienaturalnie równe kliknięcia (CPS).',on:false},
+    {id:'scaffold',nazwa:'Scaffold Check',opis:'Wykrywa automatyczne stawianie bloków.',on:false},
+  ];
+
+  let S={connected:false, ip:'', port:'', token:'', checks:[], base:''};
+  const $=id=>document.getElementById(id);
+  const box=$('checks'), logbox=$('logbox');
+  const DEMO_MODE = location.hash.includes('demo');
+
+  function stamp(){const d=new Date();const p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());}
+  function log(type,text){const d=document.createElement('div');const t=document.createElement('span');t.className='t';t.textContent='['+stamp()+'] ';const s=document.createElement('span');s.className=type;s.textContent=text;d.appendChild(t);d.appendChild(s);logbox.insertBefore(d,logbox.firstChild);}
+  function clearLog(){logbox.innerHTML='';log('sys','Wyczyszczono logi zmian');}
+
+  async function api(path){
+    const c=new AbortController(); const t=setTimeout(()=>c.abort(),3500);
+    try{
+      const r=await fetch(S.base+path+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(S.token),{signal:c.signal});
+      clearTimeout(t);
+      if(!r.ok) throw new Error('HTTP '+r.status+(r.status===401?' (zły token)':''));
+      return await r.json();
+    }catch(e){clearTimeout(t);throw e;}
+  }
+
+  async function connect(){
+    if(DEMO_MODE){ S.ip='[IP SERWERA]';S.port='25565';setConnected({serwer:'BellHub',wersja:'1.7.38',online:7,flagi:12,bany:2,checki:DEMO},32); return; }
+    let ipRaw=$('fIp').value.trim(); S.port=$('fPort').value.trim(); S.token=$('fTok').value.trim();
+    // usuń http(s):// i końcowy / jeśli ktoś wkleił cały adres
+    ipRaw=ipRaw.replace(/^https?:\/\//i,'').replace(/\/+$/,'');
+    // jeśli w polu IP jest też port (np. 1.2.3.4:30006) — odetnij go, port bierzemy z pola port
+    if(ipRaw.includes(':')){
+      const parts=ipRaw.split(':');
+      S.ip=parts[0];
+      if((!S.port) && parts[1]) S.port=parts[1].replace(/[^0-9]/g,'');
+      log('sys','W polu IP był port — użyłem portu z pola „port” ('+S.port+').');
+    } else { S.ip=ipRaw; }
+    if(!S.ip||!S.port){ log('err','Podaj IP i port API.'); return; }
+    S.base='http://'+S.ip+':'+S.port+'/api';
+    $('connBtn').textContent='Łączę…';
+    const t0=performance.now();
+    try{
+      const d=await api('/status');
+      const ping=Math.round(performance.now()-t0);
+      localStorage.setItem('bhac',JSON.stringify({ip:S.ip,port:S.port,token:S.token}));
+      setConnected(d,ping);
+      log('sys','Połączono z serwerem '+(d.serwer||'BellHub')+' ('+S.ip+':'+S.port+')');
+    }catch(e){
+      $('connBtn').textContent='Połącz';
+      log('err','Nie mogę połączyć: '+e.message+' — sprawdź IP, port i czy port jest otwarty na hostingu.');
+    }
+  }
+
+  function setConnected(d,ping){
+    S.connected=true; S.checks=d.checki||[];
+    $('banner').classList.add('on'); $('foot').classList.add('on'); $('footTxt').textContent='Połączono';
+    $('dotIcon').innerHTML='<path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>';
+    $('bTitle').textContent='Połączono z serwerem '+(d.serwer||'BellHub');
+    $('bSub').textContent=S.ip+':'+S.port;
+    $('connForm').style.display='none'; $('connOk').style.display='flex';
+    if(ping!=null) $('ping').textContent='Ping: '+ping+' ms';
+    $('aAll').disabled=false; $('aRefresh').disabled=false; $('aDisc').disabled=false;
+    paint(d);
+  }
+
+  function disconnect(){
+    S.connected=false; S.checks=[];
+    $('banner').classList.remove('on'); $('foot').classList.remove('on'); $('footTxt').textContent='Niepołączono';
+    $('dotIcon').innerHTML='<path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/>';
+    $('bTitle').textContent='Niepołączono z serwerem';
+    $('bSub').textContent='Podaj IP, port API i token (z konsoli serwera po starcie BellHubAC).';
+    $('connForm').style.display='flex'; $('connOk').style.display='none'; $('connBtn').textContent='Połącz';
+    ['iServer','iVer','iOnline'].forEach(i=>$(i).textContent='–');
+    $('iConn').textContent='–'; $('iConn').className='v'; $('iQual').textContent='–'; $('iQual').className='v';
+    $('tFlagi').textContent='—'; $('tBany').textContent='—'; $('activeCount').textContent='– / –';
+    $('aAll').disabled=true; $('aRefresh').disabled=true; $('aDisc').disabled=true;
+    render(); log('sys','Rozłączono z serwerem');
+  }
+
+  async function refresh(){ if(DEMO_MODE) return; try{ const d=await api('/status'); paint(d); }catch(e){ log('err','Odświeżenie nie wyszło: '+e.message); } }
+
+  function paint(d){
+    S.checks=d.checki||S.checks;
+    $('iServer').textContent=d.serwer||'BellHub';
+    $('iVer').textContent=d.wersja||'–';
+    $('iOnline').textContent=(d.online!=null?d.online:'–');
+    $('iConn').textContent='Połączono'; $('iConn').className='v good';
+    $('iQual').textContent='Doskonała'; $('iQual').className='v good';
+    $('tFlagi').textContent=(d.flagi!=null?d.flagi:'—');
+    $('tBany').textContent=(d.bany!=null?d.bany:'—');
+    render();
+  }
+
+  function render(){
+    box.innerHTML='';
+    const list = S.connected ? S.checks : DEMO.map(c=>({...c,on:false}));
+    list.forEach(c=>{
+      const row=document.createElement('div'); row.className='check'+(c.on?'':' off');
+      row.innerHTML='<div class="ic"><svg viewBox="0 0 24 24">'+(ICONS[c.id]||'')+'</svg></div>'+
+        '<div class="tx"><b></b><small></small></div>'+
+        '<div class="sw '+(c.on?'on':'')+' '+(S.connected?'':'dis')+'"><span class="lab">'+(c.on?'ON':'OFF')+'</span><div class="track"><div class="knob"></div></div></div>';
+      row.querySelector('.tx b').textContent=c.nazwa;
+      row.querySelector('.tx small').textContent=c.opis;
+      if(S.connected) row.querySelector('.sw').onclick=()=>toggle(c.id);
+      box.appendChild(row);
+    });
+    const n=list.filter(c=>c.on).length;
+    $('activeCount').textContent = S.connected ? (n+' / '+list.length) : '– / –';
+  }
+
+  async function toggle(id){
+    const c=S.checks.find(x=>x.id===id); if(!c) return;
+    const target=!c.on;
+    try{
+      await api('/check?id='+id+'&enabled='+target);
+      c.on=target; render();
+      log(target?'on':'off','Admin '+(target?'włączył: ':'wyłączył: ')+c.nazwa);
+    }catch(e){ log('err','Nie udało się zmienić '+c.nazwa+': '+e.message); }
+  }
+  async function allOn(){
+    try{ await api('/all?enabled=true'); S.checks.forEach(c=>c.on=true); render();
+      log('sys','Admin włączył wszystkie sprawdzenia'); }catch(e){ log('err','Nie wyszło: '+e.message); }
+  }
+
+  render();
+  try{ const s=JSON.parse(localStorage.getItem('bhac')||'{}'); if(s.ip){$('fIp').value=s.ip;$('fPort').value=s.port||'8765';$('fTok').value=s.token||'';} }catch(e){}
+  if(DEMO_MODE){ connect(); log('sys','Tryb podglądu (demo) — dane przykładowe'); }
+  else log('sys','Gotowy. Wpisz dane serwera i kliknij Połącz.');
+</script>
+</body>
+</html>
