@@ -81,6 +81,8 @@ public class FlyMonitor implements Listener {
         if (g != null && System.currentTimeMillis() < g) { this.reset(p); return; }
 
         double dy = to.getY() - from.getY();
+        // ogromny skok pozycji = teleport/korekta/setback, nie lot - zerujemy serie
+        if (Math.abs(dy) > 4.0 || from.distanceSquared(to) > 64.0) { this.reset(p); return; }
         double luka = this.lukaPodNogami(to);
         boolean wPowietrzu = luka > LUKA;
 

@@ -113,6 +113,8 @@ public class SpeedTimerMonitor implements Listener {
         }
 
         if (wGrace || pomin) { this.speedPod.put(p, 0); this.webPod.put(p, 0); return; }
+        // ogromny skok w jednym ruchu = teleport/korekta serwera/setback, NIE speed - pomijamy
+        if (pozioma > 8.0) { this.speedPod.put(p, 0); this.webPod.put(p, 0); return; }
 
         // ---------- NOSLOW / WEB (pajeczyna) ----------
         if (this.wPajeczynie(to) && pozioma > WEB_PROG && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
@@ -160,9 +162,13 @@ public class SpeedTimerMonitor implements Listener {
     }
 
     private boolean wPajeczynie(Location loc) {
-        Material feet = loc.getBlock().getType();
-        Material glowa = loc.clone().add(0, 1, 0).getBlock().getType();
-        return feet == Material.COBWEB || glowa == Material.COBWEB;
+        return this.blokSpowalniajacy(loc.getBlock().getType())
+                || this.blokSpowalniajacy(loc.clone().add(0, 1, 0).getBlock().getType());
+    }
+
+    /** Bloki ktore vanilla mocno spowalniaja - szybki ruch w nich = noslow. */
+    private boolean blokSpowalniajacy(Material m) {
+        return m == Material.COBWEB || m == Material.SWEET_BERRY_BUSH || m == Material.POWDER_SNOW;
     }
 
     private double bonusSpeed(Player p) {
