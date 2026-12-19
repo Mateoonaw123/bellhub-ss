@@ -283,25 +283,18 @@ public final class ViolationManager {
             return;
         }
         if (!ALERTOWE.contains((Object)checkType)) {
-            // Reszta checkow (ruch itd.): NIE pokazuj alertu, nie dawaj punktow, nie banuj.
-            // Cofamy ruch (setback) TYLKO gdy cheat jest naprawde ewidentny: wykrycie oznaczone jako razace (bl)
-            // albo spam >= SETBACK_PROG_SPAM wykryc tego checka w SETBACK_OKNO_MS. Inaczej tylko liczymy, bez cofania.
+            // 19.12 Mateusz: "niech wszystko daje bana jezeli jest na opcji ON". Check, ktory tu dociera,
+            // jest JUZ AKTYWNY (przeszedl panelAktywny wyzej), wiec nie wyciszamy go - rejestrujemy tylko
+            // setback (zeby dalej cofac/niezezwalac na ruch), a potem LECIMY DALEJ pelna sciezka ponizej:
+            // alert na czacie + licznik 5 wykryc = ban. Brak juz "cichej" sciezki dla aktywnych checkow.
             ArrayDeque hist = (ArrayDeque)SETBACK_HIST.computeIfAbsent(playerData, k -> new EnumMap(CheckType.class)).computeIfAbsent(checkType, k -> new ArrayDeque());
             hist.addLast(l);
             while (!hist.isEmpty() && l - (Long)hist.peekFirst() > SETBACK_OKNO_MS) {
                 hist.removeFirst();
             }
-            boolean ewidentny = bl || hist.size() >= SETBACK_PROG_SPAM;
-            if (ewidentny) {
+            if (bl || hist.size() >= SETBACK_PROG_SPAM) {
                 SETBACK_OK.put(playerData, l + SETBACK_WAZNOSC_MS);
-                this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - COFAM (ewidentny cheat) " + (String)object);
-                // 18.12 Mateusz: admin ma widziec alert gdy ktos cheatuje tez na checkach ruchu (fly/speed itd.),
-                // ale BEZ bana - tylko podglad dla stafu (seesAlerts). Zwykli gracze tego NIE widza.
-                this.alertOnly(player, playerData, checkType, (String)object + " (podglad - cofniete, bez bana)");
-            } else {
-                this.plugin.debug(player, "<gray>[cichy] " + checkType.display() + " - jeszcze nie cofam (" + hist.size() + "/" + SETBACK_PROG_SPAM + ") " + (String)object);
             }
-            return;
         }
         if (POTWIERDZ.contains((Object)checkType)) {
             // 18.12 Mateusz: ma sie wyswietlac CZESCIEJ. Mniej wymaganych potwierdzen:
