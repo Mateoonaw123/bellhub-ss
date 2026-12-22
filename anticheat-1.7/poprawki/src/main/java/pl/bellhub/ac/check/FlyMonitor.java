@@ -132,7 +132,7 @@ public class FlyMonitor implements Listener {
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
                 String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
-                this.plugin.debug(p, "[fly v1.7.86] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
+                this.plugin.debug(p, "[fly v1.7.87] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
                         + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)
@@ -190,7 +190,8 @@ public class FlyMonitor implements Listener {
         // = leci. Ustawiamy FLY (alert + licznik + ban po flyCzasSek) a reakcja nizej cofa go na ziemie.
         Location bezp0 = this.ostBezpieczna.get(p);
         boolean odbil0 = Boolean.TRUE.equals(this.skokOdbicie.get(p));
-        if (bezp0 != null && bezp0.getWorld() == to.getWorld() && luka > 0.4 && !odbil0) {
+        // airborne = luka>0.4 LUB realnie nie na ziemi (lot nisko nad blokiem ma luka=0 ale onGround=false)
+        if (bezp0 != null && bezp0.getWorld() == to.getWorld() && (luka > 0.4 || !p.isOnGround()) && !odbil0) {
             double nadZiemia = to.getY() - bezp0.getY();
             double limitWys = WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);  // 1.4 + 0.75/poziom Jump Boost
             if (nadZiemia > limitWys) {
@@ -276,11 +277,15 @@ public class FlyMonitor implements Listener {
             // skoku liczymy wzgledem tej wartosci (nie Y swiata), wiec skok z wiezy czy w dolku
             // jest mierzony tak samo. Zapisz tez, czy blok pod nogami odbija (slime/bed/honey):
             // wtedy pomijamy kontrole wysokosci (odbicie legalnie wyrzuca ponad 1.5 bloku).
-            this.skokStartY.put(p, to.getY());
-            this.skokOdbicie.put(p, this.odbijajacyBlok(to));
-            // ZAPAMIETAJ ostatnia BEZPIECZNA pozycje na ziemi (stoi/idzie po podlodze, nie spada mocno).
-            // Do tej pozycji cofniemy gracza przy wykryciu fly (powrot na ziemie, nie w powietrze).
-            if (dy > -0.5) {
+            // WAZNE (naprawa 1.7.87): aktualizuj punkt startu skoku i BEZPIECZNA pozycje TYLKO gdy
+            // gracz REALNIE stoi na ziemi (p.isOnGround()). Wczesniej wystarczalo luka<=0.30, ale
+            // fly-cheat latajac NISKO nad blokiem ma luka=0.00 przy onGround=false (widac w logu:
+            // onGround=false luka=0.00 dy=0.780) -> punkt "ziemi" zapisywal sie W POWIETRZU, przez
+            // co nadZiemia ciagle wracalo do ~0 i blokada wznoszenia sie nie uruchamiala, a cofniecie
+            // teleportowalo w powietrze (gracz dalej latal). ThunderHack Flight NIE spoofuje onGround.
+            if (p.isOnGround() && dy > -0.5) {
+                this.skokStartY.put(p, to.getY());
+                this.skokOdbicie.put(p, this.odbijajacyBlok(to));
                 Location safe = from.clone();
                 safe.setYaw(to.getYaw());
                 safe.setPitch(to.getPitch());
