@@ -134,6 +134,24 @@ public class MovementMonitor implements Listener {
     // RUSZA SIE poziomo i NIE skrada (manualne mostkowanie na krawedzi zwykle ze skradaniem/wolne).
     // >= SCAFFOLD_MIN takich blokow pod rzad w oknie = scaffold -> ANULUJ postawienie (most pada) +
     // alertRuchBan (licznik 5/5 -> ban). To realna blokada: bez bloku nie przejdzie nad przepascia. =====
+    // ZAMROZENIE: zamrozony cheater nie moze stawiac/niszczyc blokow ani bic - nic nie zrobi.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void zamrozBlockPlace(BlockPlaceEvent e) {
+        if (this.plugin.violations().zamrozony(e.getPlayer())) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void zamrozBlockBreak(org.bukkit.event.block.BlockBreakEvent e) {
+        if (this.plugin.violations().zamrozony(e.getPlayer())) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void zamrozAtak(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Player && this.plugin.violations().zamrozony((Player) e.getDamager())) {
+            e.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent e) {
         Player p = e.getPlayer();
