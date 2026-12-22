@@ -138,7 +138,7 @@ public class FlyMonitor implements Listener {
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
                 String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
-                this.plugin.debug(p, "[fly v1.7.90] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
+                this.plugin.debug(p, "[fly v1.7.91] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
                         + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)
@@ -361,21 +361,25 @@ public class FlyMonitor implements Listener {
                 e.setTo(cel);
                 p.setVelocity(new Vector(0.0, 0.0, 0.0));
             } else {
-                // Teleport na cooldownie / brak bezpiecznej pozycji: TWARDY LIMIT WYSOKOSCI co tick -
-                // nie pozwalamy wzniesc sie wyzej niz ziemia+WZNOS_LIMIT. Gracz FIZYCZNIE nie moze
-                // sie wzniesc (kazdy tick przycina Y w dol) + ciagnie w dol. Z blokada w X/Z na from.
-                Location cel = (this.wolne(from) ? from : to).clone();
+                // Brak dobrej pozycji-ziemi (null / za daleko / cel w bloku): GWARANTOWANY brak
+                // wzniesienia NIEZALEZNY od ostBezpieczna. (1) Y nie moze byc wyzej niz w poprzednim
+                // ticku -> gracz NIGDY sie nie wznosi. (2) Aktywne SCIAGANIE w dol o tyle, ile jest
+                // wolnego miejsca pod nogami (luka), max 0.5/tick -> ciagniemy do ziemi bez wpychania
+                // w blok. Zaczynamy od X/Z gdzie klient jest (to), zeby nie teleportowac w bok.
+                Location cel = to.clone();
+                double limY = from.getY();
                 if (safe != null && safe.getWorld() == to.getWorld()) {
                     double maxY = safe.getY() + WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);
-                    if (cel.getY() > maxY) cel.setY(maxY);
+                    if (maxY < limY) limY = maxY;  // znamy ziemie -> sciagaj jeszcze nizej
                 }
+                if (cel.getY() > limY) cel.setY(limY);
+                double lukaCel = this.lukaPodNogami(cel);
+                if (lukaCel > 0.1) cel.setY(cel.getY() - Math.min(0.5, lukaCel - 0.05));  // zejdz w wolne
                 cel.setYaw(to.getYaw());
                 cel.setPitch(to.getPitch());
                 e.setTo(cel);
                 p.setVelocity(new Vector(0.0, -0.5, 0.0));
             }
-            // gdy ani safe ani from nie sa wolne (desync bloku) - NIE cofamy wcale, tylko alert,
-            // by nie zabugowac gracza w scianie (Mateusz: nie wolno umieszczac gracza w bloku).
             this.wznos.put(p, Math.max(0, PROG_WZNOS - 1));
             this.antiGrav.put(p, Math.max(0, PROG_ANTIGRAV - 2));
             this.hoverT.put(p, Math.max(0, PROG_HOVER - 6));
