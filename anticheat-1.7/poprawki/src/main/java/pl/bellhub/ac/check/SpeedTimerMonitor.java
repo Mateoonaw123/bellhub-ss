@@ -33,6 +33,9 @@ public class SpeedTimerMonitor implements Listener {
     private static final double ACCEL_POWIETRZE = 0.06;  // maks. przyrost/tik w powietrzu
     private static final double TOL = 0.10;              // tolerancja (ping/zaokraglenia)
     private static final int SPEED_POD_RZAD = 6;
+    // Sprint-jump/bunnyhop: w chwili odbicia od ziemi gra dodaje jednorazowy "kop" do przodu
+    // (~0.2 kr/tick). Bez tego predykcja by sie lamala przy KAZDYM legalnym sprint-skoku.
+    private static final double SPRINT_SKOK_BOOST = 0.22;
 
     // TIMER - BALANS CZASU (jak NCP/Grim): porownujemy liczbe ticikow ruchu do czasu rzeczywistego.
     // norma 20 ticikow/s (50 ms/tik). ratio = ticki / (okno/50). Okno 2 s wygladza jitter pingu.
@@ -64,6 +67,7 @@ public class SpeedTimerMonitor implements Listener {
     private final WeakHashMap<Player, Integer> timerPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Long> ostTimerSek = new WeakHashMap<Player, Long>();
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
+    private final WeakHashMap<Player, Boolean> bylNaZiemi = new WeakHashMap<Player, Boolean>();  // czy w poprzednim ruchu gracz byl na ziemi
 
     public SpeedTimerMonitor(BellHubAC plugin) {
         this.plugin = plugin;
@@ -89,7 +93,9 @@ public class SpeedTimerMonitor implements Listener {
 
         Long g = this.graceDo.get(p);
         boolean wGrace = g != null && System.currentTimeMillis() < g;
-        boolean pomin = this.pomijaj(p);
+        // Gracze z bypass (zwykle op/admin) sa calkowicie pomijani - ani blokady, ani alertu.
+        // Bez tego op mial "zablokowany ruch" za timer, ale nie pokazywal sie na alertach.
+        boolean pomin = this.pomijaj(p) || BellHubAC.bypass(p);
         boolean lag = this.plugin.lagging();
         long now = System.currentTimeMillis();
 
@@ -203,6 +209,12 @@ public class SpeedTimerMonitor implements Listener {
         // ---------- SPEED ---------- PREDYKCJA z fizyki: v_max = v_prev*tarcie + przyspieszenie
         double prevH = this.prevPoz.getOrDefault(p, pozioma);
         double prog = this.predMaxPozioma(p, to, prevH);
+        // Sprint-skok/bunnyhop: tick odbicia od ziemi (byl na ziemi, teraz w powietrzu, leci w gore)
+        // dostaje jednorazowy kop do przodu - doliczamy go do predykcji, by nie falszowac legalnego skoku.
+        boolean bylZiemia = Boolean.TRUE.equals(this.bylNaZiemi.get(p));
+        boolean odbicie = bylZiemia && !this.naZiemi(to) && dyMove > 0.0;
+        if (odbicie) prog += SPRINT_SKOK_BOOST;
+        this.bylNaZiemi.put(p, this.naZiemi(to));
         double limit = prog * (1.0 + TOL);
         if (this.plugin.debugging(p) && pozioma > 0.15) {
             this.plugin.debug(p, String.format("[speed] %.3f kr/tick (pred %.3f, prev %.3f)", pozioma, prog, prevH));

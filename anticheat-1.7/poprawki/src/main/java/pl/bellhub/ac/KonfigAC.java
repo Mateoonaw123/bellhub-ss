@@ -31,7 +31,7 @@ public final class KonfigAC {
 
     // --- speed (kr/tick, gra 20/s) ---
     public volatile double speedZiemia = 0.45;
-    public volatile double speedPowietrze = 0.48;
+    public volatile double speedPowietrze = 0.62;   // bunnyhop/sprint-skok peak ~0.56 + zapas na ping/ViaVersion
     public volatile double speedSlime = 0.55;
     public volatile double speedLod = 0.70;
 
@@ -48,7 +48,7 @@ public final class KonfigAC {
     // --- skok (wysokosc w blokach) ---
     public volatile double skokBaza = 1.25;
     public volatile double skokNaPoziom = 0.63; // na poziom Jump Boost
-    public volatile double skokMargines = 0.5;
+    public volatile double skokMargines = 1.25;  // zapas: parkour / wskok na blok / ping (highjump-cheat wznosi duzo wiecej)
 
     public KonfigAC(File dataFolder, Logger log) {
         this.plik = new File(dataFolder, "anticheat.yml");
@@ -107,7 +107,7 @@ public final class KonfigAC {
       + "  kazda-blokada: true     # pokazuj na alertach KAZDE cofniecie/zablokowanie ruchu\n\n"
       + "speed:                    # sufit poziomej predkosci (kr/tick); sprint+skok ~0.356\n"
       + "  ziemia: 0.45\n"
-      + "  powietrze: 0.48\n"
+      + "  powietrze: 0.62         # bunnyhop/sprint-skok w powietrzu dochodzi ~0.56 - zapas, by nie falszowac\n"
       + "  slime: 0.55\n"
       + "  lod: 0.70\n\n"
       + "reach:\n"
@@ -120,5 +120,5 @@ public final class KonfigAC {
       + "skok:                     # wysokosc skoku w blokach\n"
       + "  bazowa-wysokosc: 1.25   # bez efektu\n"
       + "  na-poziom-jumpboost: 0.63   # +tyle na kazdy poziom Jump Boost (I=1.84, II=2.52)\n"
-      + "  margines: 0.5           # zapas na ping / wskok na blok\n";
+      + "  margines: 1.25          # zapas na parkour / wskok na blok / ping (highjump-cheat wznosi duzo wiecej)\n";
 }

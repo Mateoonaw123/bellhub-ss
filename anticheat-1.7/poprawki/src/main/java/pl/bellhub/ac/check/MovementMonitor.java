@@ -36,7 +36,7 @@ public class MovementMonitor implements Listener {
 
     // HIGHJUMP: vanilla start skoku dy = 0.42 (+0.1/poziom Jump Boost). Zapas 0.12.
     private static final double JUMP_BAZA = 0.42;
-    private static final double JUMP_ZAPAS = 0.12;
+    private static final double JUMP_ZAPAS = 0.30;   // zapas na ViaVersion/1.8 klienty + ping (vanilla skok dy=0.42)
     // HIGHJUMP wg WYSOKOSCI (Mateusz): 1.25 bloku bez efektu, +0.63/poziom Jump Boost, zapas na ping.
     private static final double HJ_BAZA = 1.25;
     private static final double HJ_NA_POZIOM = 0.63;
