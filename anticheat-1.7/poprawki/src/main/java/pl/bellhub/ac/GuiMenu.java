@@ -15,8 +15,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.SkullMeta;
-import pl.bellhub.ac.PlayerData;
 import pl.bellhub.ac.ViolationManager;
 import pl.bellhub.ac.check.CheckType;
 
@@ -35,7 +33,6 @@ public class GuiMenu implements Listener {
     private static final int SLOT_RELOAD = 49;
     private static final int SLOT_ALERTY = 50;
     private static final int SLOT_BOSSBAR = 51;
-    private static final int SLOT_GRACZE = 53;
 
     public GuiMenu(BellHubAC plugin) {
         this.plugin = plugin;
@@ -57,15 +54,6 @@ public class GuiMenu implements Listener {
         Inventory inv = Bukkit.createInventory((InventoryHolder)h, 54, Component.text("BellHubAC - panel"));
         h.inv = inv;
         this.wypelnijMain(inv);
-        p.openInventory(inv);
-    }
-
-    private void otworzGraczy(Player p) {
-        Holder h = new Holder();
-        h.strona = "players";
-        Inventory inv = Bukkit.createInventory((InventoryHolder)h, 54, Component.text("BellHubAC - gracze"));
-        h.inv = inv;
-        this.wypelnijGraczy(inv);
         p.openInventory(inv);
     }
 
@@ -95,27 +83,6 @@ public class GuiMenu implements Listener {
                 List.of("<gray>Kliknij, aby wlaczyc/wylaczyc", "<gray>pokazywanie alertow Tobie")));
         inv.setItem(SLOT_BOSSBAR, this.item(Material.PAINTING, "<aqua>BossBar (dla Ciebie)",
                 List.of("<gray>Kliknij, aby pokazac/ukryc pasek")));
-        inv.setItem(SLOT_GRACZE, this.item(Material.PLAYER_HEAD, "<white>Gracze (debug / reset)",
-                List.of("<gray>Podglad wartosci ruchu i zerowanie punktow")));
-    }
-
-    private void wypelnijGraczy(Inventory inv) {
-        inv.clear();
-        int slot = 0;
-        for (Player cel : Bukkit.getOnlinePlayers()) {
-            if (slot >= 45) break;
-            boolean dbg = this.plugin.debugPlayers().contains(cel.getUniqueId());
-            PlayerData pd = this.plugin.data(cel);
-            List<String> lore = new ArrayList<String>();
-            lore.add("<gray>ping: <white>" + cel.getPing() + "ms");
-            try { lore.add("<gray>CPS: <white>" + this.plugin.clicks().cps(pd)); } catch (Throwable t) {}
-            lore.add(dbg ? "<green>DEBUG WLACZONY" : "<gray>debug wylaczony");
-            lore.add("<yellow>LPM: wlacz/wylacz debug");
-            lore.add("<yellow>PPM: wyzeruj punkty");
-            ItemStack it = this.glowa(cel, (dbg ? "<green>" : "<white>") + cel.getName(), lore);
-            inv.setItem(slot++, it);
-        }
-        inv.setItem(49, this.item(Material.ARROW, "<white>Powrot", List.of("<gray>Wroc do panelu")));
     }
 
     @EventHandler
@@ -131,8 +98,6 @@ public class GuiMenu implements Listener {
         int slot = e.getRawSlot();
         if ("main".equals(holder.strona)) {
             this.klikMain(p, top, slot);
-        } else if ("players".equals(holder.strona)) {
-            this.klikGracze(p, top, slot, e.isRightClick());
         }
     }
 
@@ -162,29 +127,7 @@ public class GuiMenu implements Listener {
                 break;
             }
             case SLOT_BOSSBAR: this.plugin.bossBar().toggle(p, null); break;
-            case SLOT_GRACZE: this.otworzGraczy(p); break;
         }
-    }
-
-    private void klikGracze(Player p, Inventory inv, int slot, boolean prawy) {
-        if (slot == 49) { this.otworz(p); return; }
-        List<Player> online = new ArrayList<Player>(Bukkit.getOnlinePlayers());
-        if (slot < 0 || slot >= online.size() || slot >= 45) return;
-        Player cel = online.get(slot);
-        if (prawy) {
-            PlayerData pd = this.plugin.data(cel);
-            if (pd != null) pd.resetViolations();
-            p.sendMessage(Component.text("Wyzerowano punkty gracza " + cel.getName() + ".", NamedTextColor.GREEN));
-        } else {
-            UUID u = cel.getUniqueId();
-            if (this.plugin.debugPlayers().remove(u)) {
-                p.sendMessage(Component.text("Debug gracza " + cel.getName() + " wylaczony.", NamedTextColor.RED));
-            } else {
-                this.plugin.debugPlayers().add(u);
-                p.sendMessage(Component.text("Debug gracza " + cel.getName() + " wlaczony - w czacie widac wartosci ruchu.", NamedTextColor.GREEN));
-            }
-        }
-        this.wypelnijGraczy(inv);
     }
 
     private ItemStack item(Material m, String nazwa, List<String> lore) {
@@ -197,22 +140,6 @@ public class GuiMenu implements Listener {
                 for (String s : lore) l.add(pl.bellhub.ac.util.Kolory.tekst(s).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
                 meta.lore(l);
             }
-            it.setItemMeta(meta);
-        }
-        return it;
-    }
-
-    private ItemStack glowa(Player cel, String nazwa, List<String> lore) {
-        ItemStack it = new ItemStack(Material.PLAYER_HEAD);
-        ItemMeta meta = it.getItemMeta();
-        if (meta instanceof SkullMeta) {
-            try { ((SkullMeta)meta).setOwningPlayer(cel); } catch (Throwable t) {}
-        }
-        if (meta != null) {
-            meta.displayName(pl.bellhub.ac.util.Kolory.tekst(nazwa).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
-            List<Component> l = new ArrayList<Component>();
-            for (String s : lore) l.add(pl.bellhub.ac.util.Kolory.tekst(s).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
-            meta.lore(l);
             it.setItemMeta(meta);
         }
         return it;
