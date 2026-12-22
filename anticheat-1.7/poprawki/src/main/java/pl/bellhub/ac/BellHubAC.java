@@ -155,7 +155,7 @@ implements Listener {
         if (!this.integralnoscOk) {
             // UWAGA: na zywym Paper/Purpur jar bywa remapowany, wiec podpis moze sie nie zgadzac
             // mimo oryginalnego pliku. Dlatego ochrona plikow NIE blokuje juz checkow - tylko ostrzega.
-            this.getLogger().warning("BellHubAC: ochrona plikow nie potwierdzila podpisu (" + guardErr + "). To normalne na remapowanym serwerze. Checki dzialaja dalej.");
+            this.getLogger().warning("Vexorac: ochrona plikow nie potwierdzila podpisu (" + guardErr + "). To normalne na remapowanym serwerze. Checki dzialaja dalej.");
         }
         this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((BellHubAC)this).getResource(arg_0), this.getLogger());
         this.konfig.wczytaj();
@@ -165,9 +165,7 @@ implements Listener {
         // nazwa antycheata z anticheat.yml (nazwaAC) jest JEDNYM zrodlem prawdy: nadpisuje
         // settings.name, ktore zasila %name% na bossbarze i w prefixie. Dzieki temu /ac nazwa
         // zmienia i alerty, i bossbar, i przezywa restart.
-        if (this.konfigAC.nazwaAC != null && !this.konfigAC.nazwaAC.trim().isEmpty()) {
-            this.settings.name = this.konfigAC.nazwaAC;
-        }
+        this.zastosujNazwe();
         this.violations = new ViolationManager(this);
         this.violations.wczytajNauke();
         this.violations.wczytajNaruszenia();
@@ -199,11 +197,11 @@ implements Listener {
         if (this.licencja.aktywny() || wlascicielBellHub) {
             this.aktywuj();
             if (wlascicielBellHub && !this.licencja.aktywny()) {
-                this.getLogger().info("BellHubAC: serwer BellHub - aktywny bez licencji (ID rozpoznane).");
+                this.getLogger().info("Vexorac: serwer BellHub - aktywny bez licencji (ID rozpoznane).");
             }
         } else {
             this.getLogger().warning("==================================================");
-            this.getLogger().warning("BellHubAC: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
+            this.getLogger().warning("Vexorac: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
             this.getLogger().warning("ID tego serwera: " + this.licencja.serverId());
             this.getLogger().warning("Wpisz w grze/konsoli:  /ac acces <klucz>");
             this.getLogger().warning("Klucz generuje wlasciciel (Mateusz / BellHub) dla tego ID.");
@@ -247,13 +245,13 @@ implements Listener {
         // trwaly licznik naruszen zapisywany co 10 s (jesli cos sie zmienilo) - przezywa restart
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::zapiszNaruszenia, 200L, 200L);
         this.bossBar.start();
-        this.getLogger().info("BellHubAC aktywny (licencja OK).");
+        this.getLogger().info("Vexorac aktywny (licencja OK).");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
         this.loadPanel();
         this.api = new ApiServer(this, this.panelPort, this.panelToken);
         this.api.start();
         this.getLogger().info("==================================================");
-        this.getLogger().info("BellHubAC - PANEL ZDALNY");
+        this.getLogger().info("Vexorac - PANEL ZDALNY");
         this.getLogger().info("  Port API: " + this.panelPort + "   Token: " + this.panelToken);
         this.getLogger().info("  W aplikacji wpisz IP serwera, ten port i token.");
         this.getLogger().info("  (Port musi byc otwarty/alokowany na panelu hostingu.)");
@@ -293,10 +291,19 @@ implements Listener {
     public void reloadConfig() {
         this.konfig.wczytaj();
         if (this.konfigAC != null) this.konfigAC.wczytaj();
-        // utrzymaj nazwe antycheata (nazwaAC) jako zrodlo prawdy dla bossbara/prefixu
-        if (this.konfigAC != null && this.settings != null
-                && this.konfigAC.nazwaAC != null && !this.konfigAC.nazwaAC.trim().isEmpty()) {
-            this.settings.name = this.konfigAC.nazwaAC;
+        this.zastosujNazwe();
+    }
+
+    /** Nazwa antycheata (nazwaAC) jest zrodlem prawdy: nadpisuje settings.name (= %name% na
+     *  bossbarze i w prefixie) oraz usuwa stara nazwe "BellHubAC" z prefixu, gdyby byla wpisana
+     *  literalnie w jego configu. Dzieki temu nazwa jest "wszedzie" ta sama. */
+    public void zastosujNazwe() {
+        if (this.konfigAC == null || this.settings == null) return;
+        String n = this.konfigAC.nazwaAC;
+        if (n == null || n.trim().isEmpty()) return;
+        this.settings.name = n;
+        if (this.settings.prefix != null && this.settings.prefix.contains("BellHubAC")) {
+            this.settings.prefix = this.settings.prefix.replace("BellHubAC", n);
         }
     }
 
@@ -338,10 +345,7 @@ implements Listener {
     public void reload() {
         this.reloadConfig();
         this.settings = new Settings(this.getConfig());
-        // po przebudowie Settings znow nadpisz nazwe wartoscia z anticheat.yml (nazwaAC)
-        if (this.konfigAC != null && this.konfigAC.nazwaAC != null && !this.konfigAC.nazwaAC.trim().isEmpty()) {
-            this.settings.name = this.konfigAC.nazwaAC;
-        }
+        this.zastosujNazwe();
         this.scheduleDecay();
         this.bossBar.start();
     }
@@ -403,7 +407,7 @@ implements Listener {
             }
             this.savePanel();
         } catch (Exception e) {
-            this.getLogger().warning("BellHubAC: nie moge wczytac panel.yml (" + e.getMessage() + "). Uzywam domyslnych.");
+            this.getLogger().warning("Vexorac: nie moge wczytac panel.yml (" + e.getMessage() + "). Uzywam domyslnych.");
             this.panelAktywne.clear();
             for (pl.bellhub.ac.check.CheckType ct : PANEL_DOMYSLNE) this.panelAktywne.add(ct);
         }
@@ -421,7 +425,7 @@ implements Listener {
             y.set("aktywne", lista);
             y.save(f);
         } catch (Exception e) {
-            this.getLogger().warning("BellHubAC: nie moge zapisac panel.yml (" + e.getMessage() + ").");
+            this.getLogger().warning("Vexorac: nie moge zapisac panel.yml (" + e.getMessage() + ").");
         }
     }
     public int panelPort() { return this.panelPort; }

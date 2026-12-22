@@ -90,6 +90,18 @@ public final class KonfigAC {
             this.banKomenda = c.getString("ban.komenda", this.banKomenda);
             this.unbanKomenda = c.getString("ban.unban-komenda", this.unbanKomenda);
             this.nazwaAC = c.getString("nazwa", this.nazwaAC);
+            // MIGRACJA: stara nazwa "BellHubAC" -> "Vexorac" (Mateusz chce Vexorac wszedzie,
+            // bez recznego ustawiania). Zapisujemy z powrotem do pliku, zeby bylo trwale.
+            if (this.nazwaAC == null || this.nazwaAC.trim().isEmpty()
+                    || this.nazwaAC.trim().equalsIgnoreCase("BellHubAC")) {
+                this.nazwaAC = "Vexorac";
+                try { c.set("nazwa", this.nazwaAC); c.save(this.plik); } catch (Exception ignore) {}
+            }
+            // MIGRACJA powodu bana: stara nazwa w komendzie -> Vexorac
+            if (this.banKomenda != null && this.banKomenda.contains("BellHubAC")) {
+                this.banKomenda = this.banKomenda.replace("BellHubAC", "Vexorac");
+                try { c.set("ban.komenda", this.banKomenda); c.save(this.plik); } catch (Exception ignore) {}
+            }
             this.alertKazdaBlokada = c.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
             this.speedZiemia = c.getDouble("speed.ziemia", this.speedZiemia);
             this.speedPowietrze = c.getDouble("speed.powietrze", this.speedPowietrze);

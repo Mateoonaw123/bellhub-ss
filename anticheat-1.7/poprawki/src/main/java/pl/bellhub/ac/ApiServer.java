@@ -35,9 +35,9 @@ public final class ApiServer {
             this.server.createContext("/api/", this::handle);
             this.server.setExecutor(null);
             this.server.start();
-            this.plugin.getLogger().info("BellHubAC: panel API wystartowal na porcie " + this.port + ".");
+            this.plugin.getLogger().info("Vexorac: panel API wystartowal na porcie " + this.port + ".");
         } catch (IOException e) {
-            this.plugin.getLogger().warning("BellHubAC: nie moge wystartowac panelu API na porcie " + this.port
+            this.plugin.getLogger().warning("Vexorac: nie moge wystartowac panelu API na porcie " + this.port
                     + " (" + e.getMessage() + "). Zdalny panel nie bedzie dzialac, reszta antycheata OK.");
         }
     }
