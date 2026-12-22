@@ -16,6 +16,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import pl.bellhub.ac.BellHubAC;
@@ -83,6 +84,16 @@ public class MovementMonitor implements Listener {
     private final WeakHashMap<Player, Boolean> ekwipunekOtwarty = new WeakHashMap<Player, Boolean>();
     private static final double INV_RUCH_MIN = 0.10;
 
+    // SCAFFOLD: auto-stawianie blokow pod soba podczas ruchu (mostkowanie). Z samej pozycji
+    // nieodrozialny od skoku (dane z logu: dy 0.42->0.08 jak skok), wiec lapiemy przez BlockPlaceEvent:
+    // bloki stawiane POD/ZA nogami, w ruchu do przodu, BEZ skradania, w szybkim tempie = scaffold.
+    // Reakcja: ANULUJ postawienie bloku (event.setCancelled) -> most sie nie buduje = realna blokada.
+    private final WeakHashMap<Player, java.util.ArrayDeque<Long>> scaffoldCzasy = new WeakHashMap<Player, java.util.ArrayDeque<Long>>();
+    private final WeakHashMap<Player, Long> ostRuchPoziomy = new WeakHashMap<Player, Long>();  // ostatni tick z realnym ruchem poziomym
+    private static final int SCAFFOLD_MIN = 4;        // tyle blokow-mostu pod rzad w oknie = scaffold
+    private static final long SCAFFOLD_OKNO_MS = 1600L;
+    private static final long SCAFFOLD_RUCH_MS = 500L; // ruch poziomy musial byc w ostatnich 0.5s
+
     public MovementMonitor(BellHubAC plugin) {
         this.plugin = plugin;
     }
@@ -118,6 +129,49 @@ public class MovementMonitor implements Listener {
         }
     }
 
+    // ===== SCAFFOLD: auto-mostkowanie. Lapiemy na stawianiu blokow (nie z pozycji - ta jest jak skok).
+    // Blok-mostu = postawiony POD/przy nogach (<= poziom stop), w promieniu ~2 krat, gdy gracz
+    // RUSZA SIE poziomo i NIE skrada (manualne mostkowanie na krawedzi zwykle ze skradaniem/wolne).
+    // >= SCAFFOLD_MIN takich blokow pod rzad w oknie = scaffold -> ANULUJ postawienie (most pada) +
+    // alertRuchBan (licznik 5/5 -> ban). To realna blokada: bez bloku nie przejdzie nad przepascia. =====
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockPlace(BlockPlaceEvent e) {
+        Player p = e.getPlayer();
+        if (!this.plugin.panelAktywny(CheckType.SCAFFOLD)) return;
+        org.bukkit.GameMode gm = p.getGameMode();
+        if (gm == org.bukkit.GameMode.CREATIVE || gm == org.bukkit.GameMode.SPECTATOR) return;
+        if (BellHubAC.bypass(p)) return;
+        if (p.isSneaking()) return;                 // skradanie = manualne, ostrozne mostkowanie
+        Long g = this.graceDo.get(p);
+        if (g != null && System.currentTimeMillis() < g) return;   // po join/teleport
+        if (this.plugin.lagging()) return;
+
+        Location loc = p.getLocation();
+        org.bukkit.block.Block b = e.getBlockPlaced();
+        double stopY = loc.getY();
+        // blok-mostu: na poziomie stop lub nizej (nie budowanie w gore), blisko poziomo (pod/za nogami)
+        double dxp = (b.getX() + 0.5) - loc.getX();
+        double dzp = (b.getZ() + 0.5) - loc.getZ();
+        double poz = Math.sqrt(dxp * dxp + dzp * dzp);
+        boolean mostowy = (b.getY() <= Math.floor(stopY)) && poz <= 2.2;
+        if (!mostowy) return;
+        // gracz musi sie realnie ruszac poziomo (most buduje sie idac do przodu)
+        Long ruch = this.ostRuchPoziomy.get(p);
+        if (ruch == null || System.currentTimeMillis() - ruch > SCAFFOLD_RUCH_MS) return;
+
+        long teraz = System.currentTimeMillis();
+        java.util.ArrayDeque<Long> q = this.scaffoldCzasy.get(p);
+        if (q == null) { q = new java.util.ArrayDeque<Long>(); this.scaffoldCzasy.put(p, q); }
+        q.addLast(teraz);
+        while (!q.isEmpty() && teraz - q.peekFirst() > SCAFFOLD_OKNO_MS) q.pollFirst();
+        if (q.size() >= SCAFFOLD_MIN) {
+            // SCAFFOLD potwierdzony -> ANULUJ postawienie (realna blokada) + wykrycie do licznika/bana
+            e.setCancelled(true);
+            this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.SCAFFOLD,
+                    String.format("scaffold (auto-most: %d blokow/%.1fs pod nogami w ruchu)", q.size(), SCAFFOLD_OKNO_MS / 1000.0));
+        }
+    }
+
     private void reset(Player p) {
         this.lastDy.remove(p);
         this.waterPod.put(p, 0);
@@ -144,6 +198,8 @@ public class MovementMonitor implements Listener {
         double dz = to.getZ() - from.getZ();
         double dy = to.getY() - from.getY();
         double pozioma = Math.sqrt(dx * dx + dz * dz);
+        // zapamietaj ostatni realny ruch poziomy (do wykrycia scaffolda: most buduje sie w ruchu)
+        if (pozioma > 0.12) this.ostRuchPoziomy.put(p, System.currentTimeMillis());
         // teleport / korekta serwera / setback - nie liczymy
         if (Math.abs(dy) > 4.0 || from.distanceSquared(to) > 64.0) { this.reset(p); return; }
 
