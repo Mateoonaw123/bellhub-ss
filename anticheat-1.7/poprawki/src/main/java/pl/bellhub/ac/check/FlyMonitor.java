@@ -138,7 +138,7 @@ public class FlyMonitor implements Listener {
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
                 String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
-                this.plugin.debug(p, "[fly v1.7.100] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
+                this.plugin.debug(p, "[fly v1.7.101] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
                         + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)
@@ -199,6 +199,7 @@ public class FlyMonitor implements Listener {
         // airborne = luka>0.4 LUB realnie nie na ziemi (lot nisko nad blokiem ma luka=0 ale onGround=false)
         if (bezp0 != null && bezp0.getWorld() == to.getWorld() && (luka > 0.4 || !p.isOnGround()) && !odbil0) {
             double nadZiemia = to.getY() - bezp0.getY();
+            if (nadZiemia > 0.0) this.plugin.kalibracja().probka("skok-wysokosc", nadZiemia);  // kalibracja wysokosci skoku/lotu
             double wznLim = kf != null ? kf.flyMaxWzniesienie : WZNOS_LIMIT;
             double naPoz = kf != null ? kf.flyNaPoziomJump : JUMP_NA_BOOST;
             double limitWys = wznLim + naPoz * poziomSkoku(p);  // konfig: fly.yml max-wzniesienie-krat + na-poziom-jumpboost

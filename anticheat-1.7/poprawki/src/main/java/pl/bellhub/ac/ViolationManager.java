@@ -423,6 +423,24 @@ public final class ViolationManager {
     /** DOKLADNY format alertu wg specyfikacji:
      *  [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5
      *  Widoczny tylko dla adminow z uprawnieniem do alertow + konsola. Bez dodatkowych pol. */
+    /** Ladny title na ekranie adminow przy automatycznym banie (Mateusz: piekne komunikaty na title). */
+    private void tytulBan(Player winowajca, CheckType checkType) {
+        try {
+            String nazwa = this.plugin.konfigAC() != null ? this.plugin.konfigAC().nazwaBezpieczna(checkType) : checkType.nazwaAlert();
+            net.kyori.adventure.text.Component tytul = Kolory.tekst("<red><bold>⚠ " + this.mm.escapeTags(this.nazwaAC()) + " ⚠</bold></red>");
+            net.kyori.adventure.text.Component pod = Kolory.tekst("<white>" + this.mm.escapeTags(winowajca.getName())
+                    + "</white> <gray>zbanowany za</gray> <yellow>" + this.mm.escapeTags(nazwa) + "</yellow>");
+            net.kyori.adventure.title.Title t = net.kyori.adventure.title.Title.title(tytul, pod,
+                    net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(200),
+                            java.time.Duration.ofMillis(2500), java.time.Duration.ofMillis(600)));
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
+                    viewer.showTitle(t);
+                }
+            }
+        } catch (Exception ignore) {}
+    }
+
     private void alertSpec(Player player, CheckType checkType, int x, int prog) {
         KonfigAC kf = this.plugin.konfigAC();
         // NAZWA checka z fallbackiem (mozg.yml nazwy: -> nazwaAlert() -> klucz); NIGDY pusta/"Unknown".
@@ -540,6 +558,7 @@ public final class ViolationManager {
             this.naglosnij(player.getName() + " | AUTOMATIC BAN | " + prog + "/" + prog + " za " + checkType.display());
             this.historia(player, checkType, prog + "/" + prog + " naruszen (" + checkType.display() + ")", prog, true);
             this.historiaDetal(player, checkType, powod, prog, true, true);
+            this.tytulBan(player, checkType);   // ladny title na ekranie adminow
             vm.remove(checkType);
             this.naruszeniaDirty = true;
             final String cmd = this.komendaBana(player, checkType, powod);
@@ -857,7 +876,8 @@ public final class ViolationManager {
             UUID id = player.getUniqueId();
             EnumMap<CheckType, Long> bm = this.blokadaOst.computeIfAbsent(id, x -> new EnumMap<CheckType, Long>(CheckType.class));
             Long lb = bm.get(checkType);
-            if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
+            long thr = this.plugin.konfigAC() != null ? this.plugin.konfigAC().blokadaThrottleMs : BLOKADA_ALERT_MS;
+            if (lb == null || now - lb >= thr) {
                 bm.put(checkType, now);
                 // kazda blokada ruchu na alertach, w formacie spec (biezacy licznik X/5)
                 this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan(checkType));
@@ -895,7 +915,8 @@ public final class ViolationManager {
             UUID id = player.getUniqueId();
             EnumMap<CheckType, Long> bm = this.blokadaOst.computeIfAbsent(id, x -> new EnumMap<CheckType, Long>(CheckType.class));
             Long lb = bm.get(checkType);
-            if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
+            long thr = this.plugin.konfigAC() != null ? this.plugin.konfigAC().blokadaThrottleMs : BLOKADA_ALERT_MS;
+            if (lb == null || now - lb >= thr) {
                 bm.put(checkType, now);
                 this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan(checkType));
                 this.historiaDetal(player, checkType, string, this.vlTeraz(id, checkType, now), false, false);

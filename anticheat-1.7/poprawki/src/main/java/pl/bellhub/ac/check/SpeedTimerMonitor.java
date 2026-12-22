@@ -123,6 +123,7 @@ public class SpeedTimerMonitor implements Listener {
             long oknoMs = Math.max(TIMER_OKNO_MS / 4, now - q.peekFirst() + 50);
             double oczekTickow = oknoMs / 50.0;        // 20/s = 1 tik / 50 ms
             double ratio = q.size() / Math.max(1.0, oczekTickow);
+            if (q.size() >= 20) this.plugin.kalibracja().probka("timer-ratio", ratio);  // kalibracja timera
             pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
             double denyRatio = kf != null ? kf.timerDeny : TIMER_DENY_RATIO;
             double banRatio = kf != null ? kf.timerBan : TIMER_BAN_RATIO;
@@ -248,6 +249,11 @@ public class SpeedTimerMonitor implements Listener {
         // SAMOUCZENIE: dostroj sufit do realnej, czystej bazy serwera. Metryka per powierzchnia.
         // Uczymy sie TYLKO z czystych probek (ponizej configowego sufitu, bez odrzutu) i limit jest
         // zaciskany do [podloga_fizyki, sufitConfig] - nauka moze zaostrzyc, nigdy rozluznic ponad config.
+        // KALIBRACJA: probka predkosci do aktywnego testu (czysty/cheat) - no-op gdy test wylaczony.
+        boolean odrzutK = (pozioma - prevH) > KNOCKBACK_DELTA;
+        if (!odrzutK && pozioma > 0.05) {
+            this.plugin.kalibracja().probka(this.naZiemi(to) ? "speed-ziemia" : "speed-powietrze", pozioma);
+        }
         pl.bellhub.ac.KonfigAC kfn = this.plugin.konfigAC();
         if (kfn != null && kfn.naukaWlaczona) {
             boolean ziemiaN = this.naZiemi(to);

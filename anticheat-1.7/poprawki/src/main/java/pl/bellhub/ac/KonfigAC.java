@@ -165,7 +165,8 @@ public final class KonfigAC {
     }
 
     // --- MOZG OPERACJI: centralny config walki (mozg.yml) ---
-    public volatile double reachMax = 3.1;              // z ilu kratek gracz moze hitnac
+    public volatile double reachMax = 3.01;             // z ilu kratek gracz moze hitnac (3.01 = max, 3.02+ = flag)
+    public volatile long blokadaThrottleMs = 0L;        // 0 = pokazuj KAZDE cofniecie (Mateusz); wyzej = rzadziej
     public volatile double hitboxTolGracz = 0.04;       // o ile powiekszony hitbox GRACZA tolerowany
     public volatile double hitboxTolOgolna = 0.2;       // tolerancja dla mobow/reszty
 
@@ -423,6 +424,61 @@ public final class KonfigAC {
         }
     }
 
+    /**
+     * ZASTOSUJ KALIBRACJE: na podstawie testu czysty vs cheat ustaw progi tak, by blokowac cheaty
+     * ale nie czystych. Zwraca czytelny raport (co ustawiono / czego nie da sie rozroznic).
+     */
+    public java.util.List<String> zastosujKalibracje(pl.bellhub.ac.Kalibracja kal) {
+        java.util.List<String> raport = new java.util.ArrayList<String>();
+        try {
+            File f = new File(this.folderWykryw, "checki.yml");
+            if (!f.exists()) {
+                this.folderWykryw.mkdirs();
+                Files.write(f.toPath(), CHECKI_YML.getBytes(StandardCharsets.UTF_8));
+            }
+            YamlConfiguration cc = YamlConfiguration.loadConfiguration(f);
+            boolean zmiana = false;
+            // speed-ziemia -> checki.speed.ziemia
+            zmiana |= wpiszProg(cc, kal, raport, "speed-ziemia", "checki.speed.ziemia", "Speed (ziemia)", "kr/tick");
+            zmiana |= wpiszProg(cc, kal, raport, "speed-powietrze", "checki.speed.powietrze", "Speed (powietrze)", "kr/tick");
+            // skok-wysokosc -> checki.fly.max-wzniesienie-krat (limit wzniesienia nad ziemia)
+            zmiana |= wpiszProg(cc, kal, raport, "skok-wysokosc", "checki.fly.max-wzniesienie-krat", "Fly/Jump (wysokosc)", "bloku");
+            // timer-ratio -> checki.timer.ban-ratio (oraz deny-ratio = ban-ratio*0.85)
+            if (kal.rozroznialna("timer-ratio")) {
+                double prog = kal.proponowanyProg("timer-ratio");
+                cc.set("checki.timer.ban-ratio", Double.valueOf(round2(prog)));
+                cc.set("checki.timer.deny-ratio", Double.valueOf(round2(Math.max(1.05, prog * 0.85))));
+                raport.add("Timer: ban x" + round2(prog) + " (czysty x" + round2(kal.czystyMax("timer-ratio"))
+                        + ", cheat x" + round2(kal.cheatMax("timer-ratio")) + ")");
+                zmiana = true;
+            } else if (kal.czysteProbki("timer-ratio") > 0) {
+                raport.add("Timer: nie da sie rozroznic (czysty x" + round2(kal.czystyMax("timer-ratio"))
+                        + ", cheat x" + round2(kal.cheatMax("timer-ratio")) + ")");
+            }
+            if (zmiana) { cc.save(f); this.wczytaj(); }   // zapis + przeladowanie progow
+            if (raport.isEmpty()) raport.add("Brak danych - najpierw zrob test czysty i test cheat.");
+        } catch (Exception e) {
+            raport.add("Blad zapisu kalibracji: " + e.getMessage());
+        }
+        return raport;
+    }
+
+    private boolean wpiszProg(YamlConfiguration cc, pl.bellhub.ac.Kalibracja kal, java.util.List<String> raport,
+                              String metryka, String sciezka, String nazwa, String jedn) {
+        if (kal.czysteProbki(metryka) <= 0) return false;
+        double cz = kal.czystyMax(metryka), ch = kal.cheatMax(metryka);
+        if (kal.rozroznialna(metryka)) {
+            double prog = round2(kal.proponowanyProg(metryka));
+            cc.set(sciezka, Double.valueOf(prog));
+            raport.add(nazwa + ": " + prog + " " + jedn + " (czysty " + round2(cz) + ", cheat " + round2(ch) + ")");
+            return true;
+        }
+        raport.add(nazwa + ": nie da sie rozroznic (czysty " + round2(cz) + ", cheat " + round2(ch) + " " + jedn + ")");
+        return false;
+    }
+
+    private static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
+
     /** Zapisz wlaczony: do scalonego wykrywanie/checki.yml (uzywane przez GUI, by toggle byl trwaly). */
     public void ustawWlaczony(pl.bellhub.ac.check.CheckType t, boolean on) {
         if (t == null) return;
@@ -465,6 +521,7 @@ public final class KonfigAC {
                 try { c.set("ban.komenda", this.banKomenda); c.save(this.plik); } catch (Exception ignore) {}
             }
             this.alertKazdaBlokada = c.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
+            this.blokadaThrottleMs = c.getLong("alerty.throttle-blokady-ms", this.blokadaThrottleMs);
         } catch (Exception e) {
             this.log.warning("Nie moge wczytac anticheat.yml: " + e.getMessage());
         }
@@ -529,6 +586,7 @@ public final class KonfigAC {
                 if (ukm != null && !ukm.trim().isEmpty()) this.unbanKomenda = ukm;
             }
             if (mc.isSet("alerty.kazda-blokada")) this.alertKazdaBlokada = mc.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
+            if (mc.isSet("alerty.throttle-blokady-ms")) this.blokadaThrottleMs = mc.getLong("alerty.throttle-blokady-ms", this.blokadaThrottleMs);
 
             // FALLBACK NAZW: mozg.yml -> nazwy: { fly: "Fly (lot)", reach: "Reach", ... }
             org.bukkit.configuration.ConfigurationSection ns = mc.getConfigurationSection("nazwy");
@@ -753,7 +811,7 @@ public final class KonfigAC {
       + "# i z anticheat.yml. Czego tu NIE ma, bierze sie z tamtych (fallback).\n\n"
       + "# --- WALKA ---\n"
       + "reach:\n"
-      + "  max-bloki: 3.1            # z ILU kratek gracz moze hitnac gracza (powyzej = cios blokowany)\n\n"
+      + "  max-bloki: 3.01           # z ILU kratek gracz moze hitnac gracza (powyzej = cios blokowany)\n\n"
       + "hitbox:\n"
       + "  tolerancja-gracz: 0.04   # trafienia w GRACZA (mniej = ostrzej na hitbox-cheat)\n"
       + "  tolerancja-ogolna: 0.2   # moby / reszta\n\n"
@@ -766,7 +824,13 @@ public final class KonfigAC {
       + "  komenda: \"tempban {gracz} {dni}d Cheaty - Vexorac\"   # {gracz} {dni} {powod} {typ} {uuid}\n"
       + "  unban-komenda: \"pardon {gracz}\"\n"
       + "alerty:\n"
-      + "  kazda-blokada: true       # pokazuj KAZDE cofniecie/zablokowanie ruchu\n\n"
+      + "  kazda-blokada: true       # pokazuj KAZDE cofniecie/zablokowanie ruchu\n"
+      + "  throttle-blokady-ms: 0    # 0 = pokazuj doslownie kazde cofniecie; wyzej (np. 150) = rzadziej\n\n"
+      + "# --- SAMOUCZENIE (AC uczy sie czystej bazy ruchu) ---\n"
+      + "nauka:\n"
+      + "  wlaczona: true\n"
+      + "  margines: 1.12            # zapas nad czystym szczytem\n"
+      + "  min-probek: 3000          # ile czystych probek zanim nauka zacznie dzialac\n\n"
       + "# --- FALLBACK NAZW: gdy check nie zna nazwy naruszenia, bierze sie stad (nigdy puste/Unknown) ---\n"
       + "nazwy:\n"
       + "  reach: Reach\n"
@@ -796,7 +860,7 @@ public final class KonfigAC {
       + "checki:\n"
       + "  reach:\n"
       + "    # wlaczony: true\n"
-      + "    max-bloki: 3.1\n"
+      + "    max-bloki: 3.01\n"
       + "    # wiadomosc-alertu: \"&cReach! {gracz} bije z dystansu ({x}/{prog})\"\n"
       + "    # ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
       + "    # punishments:\n"

@@ -322,6 +322,11 @@ implements Listener {
         return this.konfigAC;
     }
 
+    private final pl.bellhub.ac.Kalibracja kalibracja = new pl.bellhub.ac.Kalibracja();
+    public pl.bellhub.ac.Kalibracja kalibracja() {
+        return this.kalibracja;
+    }
+
     public BossBarManager bossBar() {
         return this.bossBar;
     }
