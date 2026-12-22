@@ -65,6 +65,11 @@ public class MovementMonitor implements Listener {
     private final WeakHashMap<Player, Double> prevPozioma = new WeakHashMap<Player, Double>();
     private final WeakHashMap<Player, Integer> strafePod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
+    // przyciaganie do ziemi (fly/highjump/invmove) - ostatnia bezpieczna pozycja na ziemi + anty-zapetlenie
+    private final WeakHashMap<Player, Location> ostBezpieczna = new WeakHashMap<Player, Location>();
+    private final WeakHashMap<Player, Long> ostCofniecie = new WeakHashMap<Player, Long>();
+    private static final long COFNIECIE_COOLDOWN_MS = 200L;
+    private static final double COFNIECIE_MAX_DYST = 32.0;
 
     public MovementMonitor(BellHubAC plugin) {
         this.plugin = plugin;
@@ -117,7 +122,7 @@ public class MovementMonitor implements Listener {
         // NOFALL / AIR MOVEMENT / INVALID MOVEMENT liczymy ZAWSZE (niezaleznie od dalszych
         // returnow przy drabinie/wodzie) - kazdy feeduje wspolny licznik przez flag()->alertRuchBan.
         this.sprawdzNoFall(p, to, dy);
-        this.sprawdzAirInvalid(p, from, to, dx, dz, dy, pozioma);
+        if (this.sprawdzAirInvalid(e, p, from, to, dx, dz, dy, pozioma)) return;
 
         boolean wCieczy = this.wCieczy(to);
         boolean naDrabinie = this.naDrabinie(to);
@@ -178,6 +183,14 @@ public class MovementMonitor implements Listener {
         double luka = this.lukaPodNogami(to);
         boolean wPowietrzu = luka > 0.30;
 
+        // zapamietaj ostatnia BEZPIECZNA pozycje na ziemi (do przyciagniecia przy highjump/invmove)
+        if (!wPowietrzu && dy > -0.5) {
+            Location s = from.clone();
+            s.setYaw(to.getYaw());
+            s.setPitch(to.getPitch());
+            this.ostBezpieczna.put(p, s);
+        }
+
         // ---------- PHASE / NOCLIP ---------- (gracz wewnatrz litych blokow i aktywnie sie porusza)
         if (pozioma > 0.05 && this.wLitymBloku(to) && this.plugin.panelAktywny(CheckType.PHASE)) {
             int c = this.phasePod.getOrDefault(p, 0) + 1;
@@ -207,12 +220,9 @@ public class MovementMonitor implements Listener {
         // ---------- HIGHJUMP ---------- (start skoku z ziemi wyzszy niz vanilla)
         if (prevDy <= 0.0 && dy > this.maksSkok(p) && dy <= 2.0 && !this.odbijajacy(from)
                 && this.plugin.panelAktywny(CheckType.HIGHJUMP)) {
-            // DENY: przytnij start skoku do vanilla
-            Location nowe = to.clone();
-            nowe.setY(from.getY() + this.maksSkok(p));
-            e.setTo(nowe);
-            p.setVelocity(new Vector(0.0, this.maksSkok(p) - 0.2, 0.0));
+            // Mateusz: highjump = PRZYCIAGNIJ DO ZIEMI od razu (nie tylko przytnij skok)
             this.flag(p, CheckType.HIGHJUMP, String.format("highjump (skok dy=%.2f, max %.2f)", dy, this.maksSkok(p)));
+            this.przyciagnijDoZiemi(p, e, from, to);
             return;
         }
 
@@ -266,17 +276,18 @@ public class MovementMonitor implements Listener {
      * ponad vanilla (air-strafe/air-accel) przez kilka ticikow -> STRAFE. Oba pomijaja knockback
      * (noDamageTicks), riptide, elytre, pojazd, wode.
      */
-    private void sprawdzAirInvalid(Player p, Location from, Location to, double dx, double dz, double dy, double pozioma) {
+    private boolean sprawdzAirInvalid(PlayerMoveEvent e, Player p, Location from, Location to, double dx, double dz, double dy, double pozioma) {
         double prevH = this.prevPozioma.getOrDefault(p, pozioma);
         this.prevPozioma.put(p, pozioma);
         boolean knock = p.getNoDamageTicks() > 0 || p.isRiptiding() || p.isInsideVehicle() || p.isGliding();
 
-        // INVALID MOVEMENT (blink/teleport bez eventu teleportu)
+        // INVALID MOVEMENT (blink/teleport bez eventu teleportu) - Mateusz: przyciagnij do ziemi
         if (this.plugin.panelAktywny(CheckType.INVMOVE) && !knock && pozioma > INVALID_H) {
             this.flag(p, CheckType.INVMOVE,
                     String.format("invalid-move (%.2f kratki poziomo w 1 tick bez powodu)", pozioma));
             this.strafePod.put(p, 0);
-            return;
+            this.przyciagnijDoZiemi(p, e, from, to);
+            return true;
         }
 
         // AIR MOVEMENT (air-strafe): przyspieszenie poziome w powietrzu
@@ -293,6 +304,28 @@ public class MovementMonitor implements Listener {
             }
         } else {
             this.strafePod.put(p, 0);
+        }
+        return false;
+    }
+
+    /** Przyciagnij gracza do ostatniej bezpiecznej pozycji na ziemi (anty-zapetlenie 200ms). */
+    private void przyciagnijDoZiemi(Player p, PlayerMoveEvent e, Location from, Location to) {
+        long now = System.currentTimeMillis();
+        Long ost = this.ostCofniecie.get(p);
+        boolean wCooldown = ost != null && now - ost < COFNIECIE_COOLDOWN_MS;
+        Location safe = this.ostBezpieczna.get(p);
+        if (!wCooldown && safe != null && safe.getWorld() == to.getWorld()
+                && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST) {
+            this.ostCofniecie.put(p, now);
+            Location cel = safe.clone();
+            cel.setYaw(to.getYaw());
+            cel.setPitch(to.getPitch());
+            e.setTo(cel);
+            p.setVelocity(new Vector(0.0, 0.0, 0.0));
+        } else {
+            // brak/zbyt daleka bezpieczna pozycja albo cooldown: przypnij na from + opadanie
+            e.setTo(from.clone());
+            p.setVelocity(new Vector(0.0, -0.5, 0.0));
         }
     }
 
