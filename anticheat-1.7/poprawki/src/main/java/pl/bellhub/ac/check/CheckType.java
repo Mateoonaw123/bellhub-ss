@@ -63,6 +63,26 @@ public enum CheckType {
       return this.display;
    }
 
+   /** Krotka, kanoniczna nazwa cheata do alertu [NAZWA] Gracz: X | Check: &lt;to&gt; | Alert: Z/5.
+    *  Warianty KillAura skladaja sie do "KillAura", odrzut do "AntiKB" itd. */
+   public String nazwaAlert() {
+      switch (this) {
+         case REACH: return "Reach";
+         case HITBOX:
+         case MULTIAURA:
+         case AIMLOCK: return "KillAura";
+         case SPEED: return "Speed";
+         case FLY: return "Fly";
+         case NOFALL: return "NoFall";
+         case VELOCITY: return "AntiKB";
+         case TIMER: return "Timer";
+         case SPIDER: return "Spider";
+         case HIGHJUMP: return "HighJump";
+         case INVMOVE: return "InventoryMove";
+         default: return this.display;
+      }
+   }
+
    /** Znajdz typ po kluczu (np. "fly"), ignorujac wielkosc liter. null gdy brak. */
    public static CheckType odKlucza(String klucz) {
       if (klucz == null) return null;

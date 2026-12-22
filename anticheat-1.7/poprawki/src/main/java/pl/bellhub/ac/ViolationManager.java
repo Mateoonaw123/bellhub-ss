@@ -312,15 +312,80 @@ public final class ViolationManager {
         } catch (Exception ignore) {}
     }
 
+    /** Ostatnie wpisy historii dla gracza (po nicku), najnowsze na koncu. Do /anticheat history. */
+    public java.util.List<String> historiaGracza(String nick, int max) {
+        java.util.ArrayList<String> wynik = new java.util.ArrayList<String>();
+        try {
+            Path f = this.plugin.getDataFolder().toPath().resolve("historia.log");
+            if (!Files.exists(f)) return wynik;
+            java.util.List<String> linie = Files.readAllLines(f, StandardCharsets.UTF_8);
+            String szukaj = " " + nick + " (";
+            for (String l : linie) {
+                if (l.contains(szukaj)) wynik.add(l);
+            }
+            if (wynik.size() > max) {
+                return new java.util.ArrayList<String>(wynik.subList(wynik.size() - max, wynik.size()));
+            }
+        } catch (Exception ignore) {}
+        return wynik;
+    }
+
+    /** Odbanuj gracza: uruchom konfigurowalna komende unban + wyczysc liczniki/flage banu. */
+    public void odbanuj(String nick, UUID uuid) {
+        KonfigAC k = this.plugin.konfigAC();
+        String wzor = (k != null && k.unbanKomenda != null && !k.unbanKomenda.trim().isEmpty())
+                ? k.unbanKomenda : "pardon {gracz}";
+        String cmd = wzor.replace("{gracz}", nick).replace("{player}", nick)
+                .replace("{uuid}", uuid == null ? "" : uuid.toString());
+        if (cmd.startsWith("/")) cmd = cmd.substring(1);
+        final String fcmd = cmd;
+        Bukkit.getScheduler().runTask((Plugin) this.plugin,
+                () -> Bukkit.dispatchCommand((CommandSender) Bukkit.getConsoleSender(), fcmd));
+        if (uuid != null) {
+            this.resetNaruszenia(uuid);
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null) {
+                PlayerData pd = this.plugin.data(p);
+                if (pd != null) pd.banned = false;
+            }
+        }
+    }
+
     /** Rozeslij linie [ANTICHEAT] do adminow (widzacych alerty) i konsoli. */
     private void naglosnij(String tekst) {
-        Component c = Kolory.tekst("<gold>[ANTICHEAT]</gold> " + this.mm.escapeTags(tekst));
+        KonfigAC k = this.plugin.konfigAC();
+        String nazwa = (k != null && k.nazwaAC != null && !k.nazwaAC.trim().isEmpty()) ? k.nazwaAC : "BellHubAC";
+        Component c = Kolory.tekst("<gold>[" + this.mm.escapeTags(nazwa) + "]</gold> " + this.mm.escapeTags(tekst));
         for (Player viewer : Bukkit.getOnlinePlayers()) {
             if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
                 viewer.sendMessage(c);
             }
         }
         Bukkit.getConsoleSender().sendMessage(c);
+    }
+
+    /** Nazwa antycheata z configu (do prefixu alertow). */
+    private String nazwaAC() {
+        KonfigAC k = this.plugin.konfigAC();
+        return (k != null && k.nazwaAC != null && !k.nazwaAC.trim().isEmpty()) ? k.nazwaAC : "BellHubAC";
+    }
+
+    /** DOKLADNY format alertu wg specyfikacji:
+     *  [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5
+     *  Widoczny tylko dla adminow z uprawnieniem do alertow + konsola. Bez dodatkowych pol. */
+    private void alertSpec(Player player, CheckType checkType, int x, int prog) {
+        String linia = "[" + this.nazwaAC() + "] Gracz: " + player.getName()
+                + " | Check: " + checkType.nazwaAlert() + " | Alert: " + x + "/" + prog;
+        Component c = Kolory.tekst("<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
+                + this.mm.escapeTags(player.getName()) + "</white> <dark_gray>|</dark_gray> <gray>Check:</gray> <red>"
+                + this.mm.escapeTags(checkType.nazwaAlert()) + "</red> <dark_gray>|</dark_gray> <gray>Alert:</gray> <yellow>"
+                + x + "/" + prog + "</yellow>");
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
+                viewer.sendMessage(c);
+            }
+        }
+        Bukkit.getConsoleSender().sendMessage(Kolory.tekst(this.mm.escapeTags(linia)));
     }
 
     /** Zbuduj komende bana z anticheat.yml (kazdy serwer ma inny plugin). Placeholdery:
@@ -370,8 +435,8 @@ public final class ViolationManager {
         vm.put(checkType, new double[]{nowy, now});
         this.naruszeniaDirty = true;
         int c = (int) Math.ceil(nowy);
-        this.naglosnij(player.getName() + " | " + checkType.display() + " | " + (ruch ? "blokada ruchu" : "wykrycie")
-                + " | " + (powod == null ? "" : powod) + " | Violations: " + c + "/" + prog);
+        // DOKLADNY format: [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5 (kazde wykrycie/blokada/setback)
+        this.alertSpec(player, checkType, c, prog);
         this.historia(player, checkType, powod, c, false);
         if (nowy >= (double) prog) {
             if (player.hasPermission("bellhubac.noban")) {
@@ -645,8 +710,8 @@ public final class ViolationManager {
             Long lb = bm.get(checkType);
             if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
                 bm.put(checkType, now);
-                this.naglosnij(player.getName() + " | " + checkType.display() + " | blokada ruchu | "
-                        + (string == null ? "" : string));
+                // kazda blokada ruchu na alertach, w formacie spec (biezacy licznik X/5)
+                this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan());
             }
         }
         return pokazane;
@@ -657,11 +722,34 @@ public final class ViolationManager {
     // z komunikatem "[ANTICHEAT] nick | Cheat | blokada ruchu | Violations: X/5". Liczymy tylko
     // widoczne wykrycia, wiec jeden ciagly ruch nie nalicza co tick (ochrona przed falszywym banem).
     public void alertRuchBan(Player player, PlayerData playerData, CheckType checkType, String string) {
-        boolean pokazane = this.alertRuch(player, playerData, checkType, string);
-        if (!pokazane) {
+        if (BellHubAC.bypass((Permissible) player)) {
             return;
         }
-        this.naliczNaruszenie(player, playerData, checkType, string, true);
+        long now = System.currentTimeMillis();
+        // Throttle 400ms jak w alert() - decyduje, czy to zdarzenie liczymy (ochrona przed
+        // naliczaniem co tick ciaglego ruchu). Gdy liczymy, naliczNaruszenie nadaje JEDEN alert
+        // w formacie spec (post-inkrement X/5); nie dublujemy wiec osobnego alertu detekcji.
+        Long la = playerData.lastAlert.get(checkType);
+        boolean pokazane = (la == null || now - la > 400L);
+        if (pokazane) {
+            playerData.lastAlert.put(checkType, now);
+            this.log(player, checkType, playerData.vl(checkType), string);
+            this.plugin.bossBar().warning(player, checkType, string);
+            this.naliczNaruszenie(player, playerData, checkType, string, true);
+            return;
+        }
+        // Zdarzenie przytlumione przez throttle: pokaz zwiezla blokade (spec, biezacy X/5),
+        // throttle BLOKADA_ALERT_MS, by nie zalac czatu - "nie pomijaj powiadomien".
+        KonfigAC k = this.plugin.konfigAC();
+        if (k == null || k.alertKazdaBlokada) {
+            UUID id = player.getUniqueId();
+            EnumMap<CheckType, Long> bm = this.blokadaOst.computeIfAbsent(id, x -> new EnumMap<CheckType, Long>(CheckType.class));
+            Long lb = bm.get(checkType);
+            if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
+                bm.put(checkType, now);
+                this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan());
+            }
+        }
     }
 
     private boolean countBlatant(PlayerData playerData, CheckType checkType, Settings settings, long l) {
@@ -752,10 +840,20 @@ public final class ViolationManager {
             return false;
         }
         playerData.lastAlert.put(checkType, l);
-        Settings settings = this.plugin.settings();
-        String string2 = settings.prefix + settings.message("alert", "<white>%player%</white> <gray>nie przechodzi</gray> <red>%check%</red> <gray>(VL <yellow>%vl%</yellow>)</gray> <dark_gray>%info%</dark_gray>");
-        String string3 = settings.message("alert-hover", "<gray>Ping: <white>%ping%ms</white>\n<gray>Kliknij, aby si\u0119 przeteleportowa\u0107");
-        Component component = Kolory.tekst(this.fill(string2, player, checkType, d, string)).hoverEvent((HoverEventSource)HoverEvent.showText((Component)Kolory.tekst(this.fill(string3, player, checkType, d, string)))).clickEvent(ClickEvent.runCommand((String)("/tp " + player.getName())));
+        // DOKLADNY format wg specyfikacji: [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5.
+        // X = postep do bana (VL tego typu po wygasaniu), prog = prog-naruszen z configu.
+        // Hover (ping) i klik-teleport zostaja jako wygoda admina - nie sa polami w linii.
+        int prog = this.progBan();
+        int x = (int) Math.ceil(this.vlTeraz(player.getUniqueId(), checkType, l));
+        String linia = "<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
+                + this.mm.escapeTags(player.getName()) + "</white> <dark_gray>|</dark_gray> <gray>Check:</gray> <red>"
+                + this.mm.escapeTags(checkType.nazwaAlert()) + "</red> <dark_gray>|</dark_gray> <gray>Alert:</gray> <yellow>"
+                + x + "/" + prog + "</yellow>";
+        String hover = "<gray>Ping: <white>" + player.getPing() + "ms</white>\n<gray>Powod: <white>"
+                + this.mm.escapeTags(string == null ? "" : string) + "</white>\n<gray>Kliknij, aby si\u0119 przeteleportowa\u0107";
+        Component component = Kolory.tekst(linia)
+                .hoverEvent((HoverEventSource)HoverEvent.showText((Component)Kolory.tekst(hover)))
+                .clickEvent(ClickEvent.runCommand((String)("/tp " + player.getName())));
         for (Player player2 : Bukkit.getOnlinePlayers()) {
             if (!ViolationManager.seesAlerts(player2) || this.alertsDisabled.contains(player2.getUniqueId())) continue;
             player2.sendMessage(component);

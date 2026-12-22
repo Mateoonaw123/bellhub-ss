@@ -157,6 +157,42 @@ public final class AcCommand implements TabExecutor {
             this.send(commandSender, "<green>Zresetowano naruszenia (VL) gracza <white>" + nick + "</white>.");
             return true;
         }
+        if (sub.equals("history") || sub.equals("historia")) {
+            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "history")
+                    && !this.can(commandSender, "violations")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            if (args.length < 2) {
+                this.send(commandSender, "<gray>Uzycie: <white>/anticheat history <gracz>");
+                return true;
+            }
+            java.util.List<String> h = this.plugin.violations().historiaGracza(args[1], 10);
+            if (h.isEmpty()) {
+                this.send(commandSender, "<gray>Historia <white>" + args[1] + "</white>: <green>brak wpisow.");
+            } else {
+                this.send(commandSender, "<gray>Ostatnie alerty <white>" + args[1] + "</white> (" + h.size() + "):");
+                for (String l : h) this.send(commandSender, "<dark_gray>- <gray>" + l);
+            }
+            return true;
+        }
+        if (sub.equals("unban") || sub.equals("odban")) {
+            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "unban")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            if (args.length < 2) {
+                this.send(commandSender, "<gray>Uzycie: <white>/anticheat unban <gracz>");
+                return true;
+            }
+            Player cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
+            java.util.UUID uid = cel != null ? cel.getUniqueId()
+                    : org.bukkit.Bukkit.getOfflinePlayer(args[1]).getUniqueId();
+            String nick = cel != null ? cel.getName() : args[1];
+            this.plugin.violations().odbanuj(nick, uid);
+            this.send(commandSender, "<green>Odbanowano <white>" + nick + "</white> i wyczyszczono liczniki.");
+            return true;
+        }
 
         // wszystko inne (brak argumentu lub 'gui') -> otworz panel GUI
         if (!(commandSender instanceof Player)) {
@@ -187,14 +223,15 @@ public final class AcCommand implements TabExecutor {
     public List<String> onTabComplete(CommandSender commandSender, Command command, String label, String[] args) {
         ArrayList<String> lista = new ArrayList<String>();
         if (args.length == 1) {
-            for (String s : List.of("gui", "info", "violations", "reset", "reload", "alerts", "id", "acces")) {
+            for (String s : List.of("gui", "info", "violations", "reset", "history", "unban", "reload", "alerts", "id", "acces")) {
                 if (s.startsWith(args[0].toLowerCase())) lista.add(s);
             }
         } else if (args.length == 2) {
             String s0 = args[0].toLowerCase();
             if (s0.equals("alerts") || s0.equals("alerty")) {
                 for (String s : List.of("on", "off")) if (s.startsWith(args[1].toLowerCase())) lista.add(s);
-            } else if (s0.equals("info") || s0.equals("violations") || s0.equals("vl") || s0.equals("reset")) {
+            } else if (s0.equals("info") || s0.equals("violations") || s0.equals("vl") || s0.equals("reset")
+                    || s0.equals("history") || s0.equals("historia") || s0.equals("unban") || s0.equals("odban")) {
                 for (Player pl : org.bukkit.Bukkit.getOnlinePlayers()) {
                     if (pl.getName().toLowerCase().startsWith(args[1].toLowerCase())) lista.add(pl.getName());
                 }

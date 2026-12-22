@@ -22,8 +22,12 @@ public final class KonfigAC {
     // komenda bana - kazdy serwer ma inny plugin do banow. Placeholdery:
     // {gracz}/{player}=nick, {dni}=dni-bana, {powod}=powod wykrycia, {typ}=nazwa cheata, {uuid}
     public volatile String banKomenda = "tempban {gracz} {dni}d Cheaty - BellHubAC";
+    // komenda odbanowania (do /anticheat unban) - placeholdery {gracz}/{player}/{uuid}
+    public volatile String unbanKomenda = "pardon {gracz}";
     // czy KAZDA blokada ruchu (setback/deny) ma sie pokazac na alertach (Mateusz: tak)
     public volatile boolean alertKazdaBlokada = true;
+    // nazwa antycheata w alertach: [NAZWA] Gracz: X | Check: Y | Alert: Z/5
+    public volatile String nazwaAC = "BellHubAC";
 
     // --- speed (kr/tick, gra 20/s) ---
     public volatile double speedZiemia = 0.45;
@@ -67,6 +71,8 @@ public final class KonfigAC {
             this.wygasanieSek = c.getDouble("ban.wygasanie-sekund", this.wygasanieSek);
             this.dniBana = c.getInt("ban.dni-bana", this.dniBana);
             this.banKomenda = c.getString("ban.komenda", this.banKomenda);
+            this.unbanKomenda = c.getString("ban.unban-komenda", this.unbanKomenda);
+            this.nazwaAC = c.getString("nazwa", this.nazwaAC);
             this.alertKazdaBlokada = c.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
             this.speedZiemia = c.getDouble("speed.ziemia", this.speedZiemia);
             this.speedPowietrze = c.getDouble("speed.powietrze", this.speedPowietrze);
@@ -88,13 +94,15 @@ public final class KonfigAC {
         "# BellHubAC - konfiguracja antycheata.\n"
       + "# Limity w kr/tick (gra dziala 20 tickow/s, wiec bloki/s / 20).\n"
       + "# Wartosci vanilla: chod 4.317 b/s, sprint 5.612 b/s, sprint+skok ~7.127 b/s.\n\n"
+      + "nazwa: BellHubAC          # nazwa w alertach: [NAZWA] Gracz: X | Check: Y | Alert: Z/5 (np. NIGHTAC)\n\n"
       + "ban:\n"
       + "  prog-naruszen: 5        # tyle wykryc TEGO SAMEGO cheata = automatyczny ban\n"
       + "  wygasanie-sekund: 45    # co tyle sekund bez nowych wykryc spada 1 naruszenie (VL)\n"
       + "  dni-bana: 7\n"
       + "  # komenda bana - kazdy serwer ma inny plugin. Placeholdery:\n"
       + "  # {gracz} nick, {dni} dni-bana, {powod} powod, {typ} nazwa cheata, {uuid}\n"
-      + "  komenda: \"tempban {gracz} {dni}d Cheaty - BellHubAC\"\n\n"
+      + "  komenda: \"tempban {gracz} {dni}d Cheaty - BellHubAC\"\n"
+      + "  unban-komenda: \"pardon {gracz}\"   # /anticheat unban - placeholdery {gracz}/{player}/{uuid}\n\n"
       + "alerty:\n"
       + "  kazda-blokada: true     # pokazuj na alertach KAZDE cofniecie/zablokowanie ruchu\n\n"
       + "speed:                    # sufit poziomej predkosci (kr/tick); sprint+skok ~0.356\n"
