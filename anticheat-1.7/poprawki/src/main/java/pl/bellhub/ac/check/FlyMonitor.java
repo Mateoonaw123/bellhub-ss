@@ -64,6 +64,7 @@ public class FlyMonitor implements Listener {
     private final WeakHashMap<Player, Long> ostGlide = new WeakHashMap<Player, Long>();        // ostatni tick lotu elytra (grace po zdjeciu/zmianie elytry)
     private final WeakHashMap<Player, Long> flyOd = new WeakHashMap<Player, Long>();           // poczatek CIAGLEGO potwierdzonego lotu (Fly Time Detection)
     private final WeakHashMap<Player, java.util.ArrayDeque<String>> histPoz = new WeakHashMap<Player, java.util.ArrayDeque<String>>(); // historia pozycji/fizyki do diagnostyki
+    private final WeakHashMap<Player, Long> debugOst = new WeakHashMap<Player, Long>();           // throttle diagnostyki
     private static final long GLIDE_GRACE_MS = 2000L;   // po zakonczeniu lotu elytra momentum opada ~2s - nie karz
     private static final long COFNIECIE_COOLDOWN_MS = 200L;  // nie teleportuj czesciej (anty-flicker)
     private static final double COFNIECIE_MAX_DYST = 32.0;   // dalej niz tyle - nie teleportuj, tylko przypnij
@@ -104,6 +105,21 @@ public class FlyMonitor implements Listener {
         Location to = e.getTo();
         if (to == null) return;
         Player p = e.getPlayer();
+
+        // ===== DIAGNOSTYKA (/ac flydebug): drukuje co 0.5s NIEZALEZNIE od pominiecia, zeby
+        // bylo widac DLACZEGO nic nie leci (pomijaj? lag? fly off? luka za mala?). =====
+        if (this.plugin.debugging(p)) {
+            long nowD = System.currentTimeMillis();
+            Long lastD = this.debugOst.get(p);
+            if (lastD == null || nowD - lastD > 500) {
+                this.debugOst.put(p, nowD);
+                double lk = this.lukaPodNogami(p.getLocation());
+                this.plugin.debug(p, "[fly v1.7.83] pomijaj=" + this.pomijaj(p) + " lag=" + this.plugin.lagging()
+                        + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
+                        + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
+                        + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", to.getY() - from.getY()));
+            }
+        }
 
         if (this.pomijaj(p)) { this.reset(p); return; }
         Long g = this.graceDo.get(p);

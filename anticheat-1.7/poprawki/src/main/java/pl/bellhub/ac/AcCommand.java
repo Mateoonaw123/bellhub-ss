@@ -78,6 +78,42 @@ public final class AcCommand implements TabExecutor {
             return true;
         }
 
+        // /ac flydebug [nick] - wlacz/wylacz podglad wartosci Fly na czacie (diagnostyka).
+        // Mozna z konsoli z nickiem (gdy latasz na koncie bez OP): /ac flydebug TwojNick
+        if (sub.equals("flydebug") || sub.equals("debug")) {
+            boolean adminOk = commandSender.hasPermission("bellhubac.admin")
+                    || this.can(commandSender, "reload") || !(commandSender instanceof Player);
+            if (!adminOk) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            org.bukkit.entity.Player cel;
+            if (args.length >= 2) {
+                cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
+                if (cel == null) {
+                    this.send(commandSender, "<red>Nie ma online gracza: <white>" + args[1]);
+                    return true;
+                }
+            } else if (commandSender instanceof Player) {
+                cel = (Player) commandSender;
+            } else {
+                this.send(commandSender, "<gray>Z konsoli podaj nick: <white>/ac flydebug <nick>");
+                return true;
+            }
+            java.util.UUID id = cel.getUniqueId();
+            java.util.Set<java.util.UUID> dbg = this.plugin.debugPlayers();
+            if (dbg.contains(id)) {
+                dbg.remove(id);
+                this.send(commandSender, "<gray>Fly debug dla <white>" + cel.getName() + "<gray>: <red>WYLACZONY");
+            } else {
+                dbg.add(id);
+                this.send(commandSender, "<gray>Fly debug dla <white>" + cel.getName()
+                        + "<gray>: <green>WLACZONY <gray>- niech lata i patrzy na czat, zrob screena.");
+                cel.sendMessage(pl.bellhub.ac.util.Kolory.tekst("<gray>[AC] Fly debug wlaczony - lataj, obserwuj czat."));
+            }
+            return true;
+        }
+
         // ===== Komendy (Mateusz): id, gui, list, nazwa, alerts, bossbar (+ ukryte acces/reload) =====
 
         // /ac list - GUI zbanowanych graczy (za co i kiedy); klik = odbanuj
