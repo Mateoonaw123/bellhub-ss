@@ -245,6 +245,20 @@ public class SpeedTimerMonitor implements Listener {
         // / jittera pingu / skoku NIE flaguja (czysty sprint ~0.29, sprint-jump ~0.4, lod ~0.4).
         // Flaguje dopiero realnie szybki ruch (speed-hack).
         double absCap = this.absCap(p, to);
+        // SAMOUCZENIE: dostroj sufit do realnej, czystej bazy serwera. Metryka per powierzchnia.
+        // Uczymy sie TYLKO z czystych probek (ponizej configowego sufitu, bez odrzutu) i limit jest
+        // zaciskany do [podloga_fizyki, sufitConfig] - nauka moze zaostrzyc, nigdy rozluznic ponad config.
+        pl.bellhub.ac.KonfigAC kfn = this.plugin.konfigAC();
+        if (kfn != null && kfn.naukaWlaczona) {
+            boolean ziemiaN = this.naZiemi(to);
+            String metr = ziemiaN ? "speed-ziemia" : "speed-powietrze";
+            double podloga = ziemiaN ? 0.42 : 0.60;   // nad realnym szczytem legalnego ruchu (anty-falszywka)
+            boolean odrzutN = (pozioma - prevH) > KNOCKBACK_DELTA;
+            if (!odrzutN && pozioma > 0.05 && pozioma <= absCap) {
+                kfn.ucz(metr, pozioma);   // czysta probka (ponizej configowego sufitu)
+            }
+            absCap = kfn.limitNauka(metr, absCap, podloga);   // adaptacyjny sufit
+        }
         // ANTY-FALSZYWKA ODRZUTU/KNOCKBACKA: skok poziomej predkosci o >0.4 kr/tick w JEDNYM ticku jest
         // fizycznie niemozliwy z samego inputu (max przyspieszenie gracza ~0.2/tick) = zewnetrzna sila:
         // odrzut po trafieniu, custom-knock "lod na patyku", velocity-event. NIE jest to speed-hack

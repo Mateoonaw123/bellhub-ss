@@ -256,9 +256,103 @@ public final class KonfigAC {
     public volatile int scaffoldMin = 4;             // tyle blokow-mostu pod rzad = scaffold
     public volatile long scaffoldOknoMs = 1600L;
 
+    // ===================== SAMOUCZENIE (adaptacyjna baza "czystego" ruchu) =====================
+    // Idea: uczymy sie jak wyglada NORMALNY (czysty) ruch graczy i dostrajamy progi do realiow
+    // serwera. BEZPIECZENSTWO: uczymy sie TYLKO z zachowan ponizej aktualnego limitu (czyste probki),
+    // a wynik jest ZACISNIETY do [podloga_fizyki, sufit_z_configu] - wiec nauka moze co najwyzej
+    // ZAOSTRZYC wykrywanie do realnej bazy, NIGDY rozluznic ponad config => cheater nie "nauczy" AC lotu.
+    public volatile boolean naukaWlaczona = true;
+    public volatile double naukaMargines = 1.12;          // ile zapasu nad czystym szczytem (anty-falszywka)
+    public volatile int naukaMinProbek = 3000;            // ile czystych probek zanim nauka zacznie dzialac
+    private static final double NAUKA_LEAK = 0.9999925;   // powolny zanik starego szczytu na probke
+    private final Map<String, double[]> nauka = new ConcurrentHashMap<String, double[]>(); // metryka -> {szczyt, probki}
+    private volatile boolean naukaDirty = false;
+    private final File plikNauka;
+
+    /** Zapamietaj CZYSTA probke ruchu (wolac tylko dla zachowan uznanych za legalne/ponizej limitu). */
+    public void ucz(String metryka, double wartosc) {
+        if (!this.naukaWlaczona || Double.isNaN(wartosc) || Double.isInfinite(wartosc) || wartosc <= 0.0) return;
+        double[] d = this.nauka.get(metryka);
+        if (d == null) { d = new double[]{0.0, 0.0}; this.nauka.put(metryka, d); }
+        double szczyt = d[0] * NAUKA_LEAK;         // powolny zanik - stare rekordy blakna
+        if (wartosc > szczyt) szczyt = wartosc;
+        d[0] = szczyt;
+        d[1] = d[1] + 1.0;
+        this.naukaDirty = true;
+    }
+
+    /**
+     * Adaptacyjny limit dla metryki: czysty_szczyt * margines, ale ZACISNIETY do [podloga, sufitConfig].
+     * - za malo danych -> zwraca sufitConfig (zachowanie jak bez nauki).
+     * - inaczej -> dostraja do realnej bazy serwera (zwykle zaciesnia), nigdy nie przekracza configu.
+     */
+    public double limitNauka(String metryka, double sufitConfig, double podloga) {
+        if (!this.naukaWlaczona) return sufitConfig;
+        double[] d = this.nauka.get(metryka);
+        if (d == null || d[1] < this.naukaMinProbek) return sufitConfig;
+        double adapt = d[0] * this.naukaMargines;
+        if (adapt < podloga) adapt = podloga;
+        if (adapt > sufitConfig) adapt = sufitConfig;
+        return adapt;
+    }
+
+    /** Czysty szczyt nauczony dla metryki (0 = brak danych) - do podgladu/diagnostyki. */
+    public double naukaSzczyt(String metryka) {
+        double[] d = this.nauka.get(metryka);
+        return d == null ? 0.0 : d[0];
+    }
+    public long naukaProbki(String metryka) {
+        double[] d = this.nauka.get(metryka);
+        return d == null ? 0L : (long) d[1];
+    }
+
+    private void wczytajNauke() {
+        try {
+            if (!this.plikNauka.exists()) return;
+            YamlConfiguration c = YamlConfiguration.loadConfiguration(this.plikNauka);
+            this.naukaWlaczona = c.getBoolean("wlaczona", this.naukaWlaczona);
+            this.naukaMargines = c.getDouble("margines", this.naukaMargines);
+            this.naukaMinProbek = c.getInt("min-probek", this.naukaMinProbek);
+            org.bukkit.configuration.ConfigurationSection b = c.getConfigurationSection("baza");
+            if (b != null) {
+                for (String k : b.getKeys(false)) {
+                    double szczyt = b.getDouble(k + ".szczyt", 0.0);
+                    double probki = b.getDouble(k + ".probki", 0.0);
+                    if (szczyt > 0.0) this.nauka.put(k, new double[]{szczyt, probki});
+                }
+            }
+        } catch (Exception e) {
+            this.log.warning("Nie moge wczytac nauki (nauka.yml): " + e.getMessage());
+        }
+    }
+
+    /** Zapis nauczonej bazy do nauka.yml (wolane co jakis czas i przy wylaczeniu). */
+    public void zapiszNauke() {
+        if (!this.naukaDirty) return;
+        try {
+            YamlConfiguration c = new YamlConfiguration();
+            c.set("wlaczona", Boolean.valueOf(this.naukaWlaczona));
+            c.set("margines", Double.valueOf(this.naukaMargines));
+            c.set("min-probek", Integer.valueOf(this.naukaMinProbek));
+            c.options().header("Vexorac - SAMOUCZENIE. AC uczy sie czystego ruchu i dostraja progi.\n"
+                    + "baza: metryka -> szczyt (najwyzszy czysty ruch) + probki (ile zebrano).\n"
+                    + "wlaczona: false = wylacz nauke. margines = zapas nad czystym szczytem.\n"
+                    + "Bezpieczne: nauka moze tylko zaostrzyc do realnej bazy, nigdy rozluznic ponad config.");
+            for (Map.Entry<String, double[]> e : this.nauka.entrySet()) {
+                c.set("baza." + e.getKey() + ".szczyt", Double.valueOf(e.getValue()[0]));
+                c.set("baza." + e.getKey() + ".probki", Double.valueOf(e.getValue()[1]));
+            }
+            c.save(this.plikNauka);
+            this.naukaDirty = false;
+        } catch (Exception e) {
+            this.log.warning("Nie moge zapisac nauki (nauka.yml): " + e.getMessage());
+        }
+    }
+
     public KonfigAC(File dataFolder, Logger log) {
         this.plik = new File(dataFolder, "anticheat.yml");
         this.folderWykryw = new File(dataFolder, "wykrywanie");
+        this.plikNauka = new File(dataFolder, "nauka.yml");
         this.log = log;
     }
 
@@ -453,9 +547,16 @@ public final class KonfigAC {
                     this.nadpiszZMozgu(checki.getConfigurationSection(klucz), klucz.toLowerCase());
                 }
             }
+            // samouczenie: mozg.yml -> nauka: { wlaczona, margines, min-probek }
+            if (mc.isSet("nauka.wlaczona")) this.naukaWlaczona = mc.getBoolean("nauka.wlaczona", this.naukaWlaczona);
+            if (mc.isSet("nauka.margines")) this.naukaMargines = mc.getDouble("nauka.margines", this.naukaMargines);
+            if (mc.isSet("nauka.min-probek")) this.naukaMinProbek = mc.getInt("nauka.min-probek", this.naukaMinProbek);
         } catch (Exception e) {
             this.log.warning("Nie moge wczytac mozg.yml: " + e.getMessage());
         }
+
+        // --- SAMOUCZENIE: wczytaj nauczona baze (nauka.yml) ---
+        this.wczytajNauke();
     }
 
     /**

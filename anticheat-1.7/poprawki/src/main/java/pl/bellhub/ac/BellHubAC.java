@@ -244,6 +244,8 @@ implements Listener {
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::flushLog, 40L, 40L);
         // trwaly licznik naruszen zapisywany co 10 s (jesli cos sie zmienilo) - przezywa restart
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::zapiszNaruszenia, 200L, 200L);
+        // samouczenie: nauczona baza czystego ruchu zapisywana co 30 s (przezywa restart)
+        Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, () -> { if (this.konfigAC != null) this.konfigAC.zapiszNauke(); }, 600L, 600L);
         this.bossBar.start();
         this.getLogger().info("Vexorac aktywny (licencja OK).");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
@@ -338,6 +340,7 @@ implements Listener {
             this.violations.flushLog();
             this.violations.zapiszNaruszenia();
         }
+        if (this.konfigAC != null) this.konfigAC.zapiszNauke();
         this.data.clear();
         this.mobHistory.clear();
         this.mobSeen.clear();
