@@ -111,6 +111,8 @@ public class MovementMonitor implements Listener {
                 Location nowe = to.clone();
                 nowe.setY(from.getY() + Math.signum(dy) * CLIMB_MAX);
                 e.setTo(nowe);
+                this.plugin.violations().alertRuch(p, this.plugin.data(p), CheckType.FASTCLIMB,
+                        String.format("fastclimb (%.2f kr/tick na drabinie)", Math.abs(dy)));
                 if (c >= CLIMB_POD) {
                     this.flag(p, CheckType.FASTCLIMB, String.format("fastclimb (%.2f kr/tick na drabinie)", Math.abs(dy)));
                     this.climbPod.put(p, 0);

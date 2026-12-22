@@ -40,6 +40,7 @@ public class FlyMonitor implements Listener {
     private static final double GRAW = 0.08;      // vanilla: przyspieszenie grawitacyjne (kr/tick^2)
     private static final double DRAG = 0.98;      // vanilla: opor pionowy
     private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
+    private static final double ALT_FIRE = 1.6;   // dopiero powyzej tej wysokosci liczymy sygnaly fly (zwykly skok siega ~1.25) - chroni czystego gracza po skoku
     private static final double SKAN_DOL = 4.0;   // jak gleboko szukamy podlogi
     private static final long GRACE_MS = 2500L;
 
@@ -99,6 +100,17 @@ public class FlyMonitor implements Listener {
         int air = this.airT.getOrDefault(p, 0) + 1;
         this.airT.put(p, air);
         this.minDy.put(p, Math.min(this.minDy.getOrDefault(p, 0.0), dy));
+
+        // Zwykly skok siega tylko ~1.25 kratki nad blok. Dopoki gracz nie jest WYRAZNIE
+        // wyzej (luka > ALT_FIRE), NIE liczymy sygnalow fly - inaczej czysty gracz po skoku
+        // dostawalby cofniecie. Prawdziwy lot utrzymuje sie wysoko, wiec i tak go zlapiemy.
+        if (luka <= ALT_FIRE) {
+            this.wznos.put(p, 0);
+            this.hoverT.put(p, 0);
+            this.antiGrav.put(p, 0);
+            this.lastDy.put(p, dy);
+            return;
+        }
 
         // A) wznoszenie
         if (dy > 0.015) {

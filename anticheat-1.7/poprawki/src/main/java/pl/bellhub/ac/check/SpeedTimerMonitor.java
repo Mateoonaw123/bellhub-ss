@@ -106,6 +106,7 @@ public class SpeedTimerMonitor implements Listener {
             // DENY: tempo za wysokie -> odrzuc nadmiarowy ruch (gracz nic nie zyskuje na timerze)
             if (ratio > TIMER_DENY_RATIO && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
                 e.setTo(from);
+                this.powiadom(p, CheckType.TIMER, String.format("timer (tempo x%.2f normy)", ratio));
             }
             // ALERT/BAN: ocena raz na sekunde
             Long ost = this.ostTimerSek.get(p);
@@ -143,6 +144,7 @@ public class SpeedTimerMonitor implements Listener {
             nowe.setX(from.getX() + dx * skala);
             nowe.setZ(from.getZ() + dz * skala);
             e.setTo(nowe);
+            this.powiadom(p, CheckType.WEBBYPASS, String.format("noslow/web (%.2f kr/tick w pajeczynie)", pozioma));
             if (c >= WEB_POD_RZAD) {
                 this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.WEBBYPASS,
                         String.format("noslow/web (%.2f kr/tick w pajeczynie)", pozioma));
@@ -164,6 +166,7 @@ public class SpeedTimerMonitor implements Listener {
             nowe.setX(from.getX() + dx * skala);
             nowe.setZ(from.getZ() + dz * skala);
             e.setTo(nowe);
+            this.powiadom(p, CheckType.WEBBYPASS, String.format("noslow (%.2f kr/tick podczas uzywania przedmiotu)", pozioma));
             if (c >= USE_POD_RZAD) {
                 this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.WEBBYPASS,
                         String.format("noslow (%.2f kr/tick podczas uzywania przedmiotu)", pozioma));
@@ -191,6 +194,7 @@ public class SpeedTimerMonitor implements Listener {
             nowe.setX(from.getX() + dx * skala);
             nowe.setZ(from.getZ() + dz * skala);
             e.setTo(nowe);
+            this.powiadom(p, CheckType.SPEED, String.format("speed (%.2f kr/tick, przewidziano max %.2f)", pozioma, prog));
             // po przycieciu zapamietaj przewidziana (nie oryginalna) predkosc
             this.prevPoz.put(p, prog);
             if (c >= SPEED_POD_RZAD) {
@@ -202,6 +206,12 @@ public class SpeedTimerMonitor implements Listener {
             this.speedPod.put(p, 0);
             this.prevPoz.put(p, pozioma);
         }
+    }
+
+    // Alert przy KAZDYM cofnieciu (DENY), zeby admin widzial ze AC dziala. Sam nie banuje
+    // (ban leci osobno po 5 wykryciach z alertRuchBan). alert() i tak ma throttle 400ms/check.
+    private void powiadom(Player p, CheckType typ, String powod) {
+        this.plugin.violations().alertRuch(p, this.plugin.data(p), typ, powod);
     }
 
     private boolean wPajeczynie(Location loc) {
