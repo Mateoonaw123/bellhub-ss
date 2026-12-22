@@ -219,6 +219,10 @@ public class MovementMonitor implements Listener {
             trzymaj.setPitch(to.getPitch());
             e.setTo(trzymaj);
             p.setVelocity(new org.bukkit.util.Vector(0.0, 0.0, 0.0));
+            try {
+                p.sendActionBar(pl.bellhub.ac.util.Kolory.tekst(
+                    pl.bellhub.ac.util.Kolory.mm("&c&l\u26D4 ZABLOKOWANY &7przez &c&lVEXORAC")));
+            } catch (Exception ignore) {}
             return;
         }
 
