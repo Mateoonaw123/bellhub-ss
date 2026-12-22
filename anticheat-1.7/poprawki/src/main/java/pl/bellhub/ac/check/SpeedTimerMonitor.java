@@ -37,8 +37,11 @@ public class SpeedTimerMonitor implements Listener {
     // TIMER - BALANS CZASU (jak NCP/Grim): porownujemy liczbe ticikow ruchu do czasu rzeczywistego.
     // norma 20 ticikow/s (50 ms/tik). ratio = ticki / (okno/50). Okno 2 s wygladza jitter pingu.
     private static final int TIMER_OKNO_MS = 2000;   // dluzsze okno = mniej falszywek z jittera
-    private static final double TIMER_DENY_RATIO = 1.45;  // powyzej tego tempa odrzucamy nadmiarowe ruchy (hojnie - cross-version jitter)
-    private static final double TIMER_BAN_RATIO = 1.60;   // powyzej tego = timer do alertu/bana
+    // Mateusz: zablokuj przyspieszenie operacji po stronie klienta. Vanilla = 20 ruchow/s (ratio 1.0).
+    // DENY tniemy mocniej (blokujemy nadmiarowe ruchy od timer-hacka), BAN zostaje ostrozny (dlugie
+    // okno 2s + 3 oceny z rzedu), zeby lag/ping nie banowal niewinnych.
+    private static final double TIMER_DENY_RATIO = 1.22;  // >22% ponad norme przez 2s = blokuj nadmiar
+    private static final double TIMER_BAN_RATIO = 1.45;   // >45% ponad norme utrzymane = timer-hack do bana
     private static final int TIMER_SEK = 3;
 
     // NOSLOW / WEB (pajeczyna): vanilla ~0.021 kr/tick w cobweb
@@ -235,19 +238,22 @@ public class SpeedTimerMonitor implements Listener {
         this.plugin.violations().alertRuchBan(p, this.plugin.data(p), typ, powod);
     }
 
-    /** Hojny sufit absolutny predkosci poziomej. Czysty ruch jest DUZO nizszy
-     *  (sprint ~0.29, sprint-jump ~0.4, lod ~0.4), wiec przekroczenie = realny speed-hack. */
+    /** Sufit absolutny predkosci poziomej, dostrojony do wartosci vanilla (Mateusz):
+     *  chod 0.216 / sprint 0.281 / sprint+skok ~0.356 kr/tick (7.127 kr/s). Sufit ustawiony
+     *  tuz nad sprint+skok z zapasem na ping/ViaVersion; lod/slime wyzej (bezwladnosc poslizgu).
+     *  Przekroczenie (razem ze zlamaniem predykcji) = realny speed-hack. */
     private double absCap(Player p, Location to) {
         double cap;
         if (this.naZiemi(to)) {
             double slip = this.slipperiness(to);
-            cap = slip >= 0.9 ? 0.95 : (slip >= 0.75 ? 0.72 : 0.62);  // lod / slime / reszta
+            // lod: poslizg niesie duzo (sprint-jump po lodzie) -> wyzej; slime posrednio; reszta tuz nad sprint+skok
+            cap = slip >= 0.9 ? 0.70 : (slip >= 0.75 ? 0.55 : 0.45);
         } else {
-            cap = 0.72;  // w powietrzu bezwladnosc + kontrola
+            cap = 0.48;  // w powietrzu bezwladnosc sprint-skoku + kontrola
         }
         if (p.hasPotionEffect(PotionEffectType.SPEED)) {
             int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1;
-            cap *= (1.0 + 0.20 * amp);
+            cap *= (1.0 + 0.20 * amp);   // Speed I +20%, Speed II +40% ... (jak w vanilla)
         }
         return cap;
     }

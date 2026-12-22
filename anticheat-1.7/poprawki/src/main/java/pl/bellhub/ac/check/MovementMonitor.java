@@ -37,6 +37,10 @@ public class MovementMonitor implements Listener {
     // HIGHJUMP: vanilla start skoku dy = 0.42 (+0.1/poziom Jump Boost). Zapas 0.12.
     private static final double JUMP_BAZA = 0.42;
     private static final double JUMP_ZAPAS = 0.12;
+    // HIGHJUMP wg WYSOKOSCI (Mateusz): 1.25 bloku bez efektu, +0.63/poziom Jump Boost, zapas na ping.
+    private static final double HJ_BAZA = 1.25;
+    private static final double HJ_NA_POZIOM = 0.63;
+    private static final double HJ_MARGINES = 0.5;
 
     // WATERWALK / JESUS: chodzenie po powierzchni wody bez toniecia
     private static final int WATER_POD = 5;
@@ -258,6 +262,26 @@ public class MovementMonitor implements Listener {
             this.flag(p, CheckType.HIGHJUMP, String.format("highjump (skok dy=%.2f, max %.2f)", dy, this.maksSkok(p)));
             this.przyciagnijDoZiemi(p, e, from, to);
             return;
+        }
+
+        // ---------- HIGHJUMP (WYSOKOSC) ---------- wg wartosci vanilla (Mateusz):
+        // bez efektu 1.25 bloku, Jump Boost I 1.84, Jump Boost II 2.52 (~+0.63/poziom).
+        // Mierzymy wzniesienie wzgledem ostatniej pozycji na ziemi; przekroczenie dozwolonej
+        // wysokosci (z zapasem na ping/wskok na blok) = highjump -> przyciagnij do ziemi.
+        Location bezp = this.ostBezpieczna.get(p);
+        if (bezp != null && bezp.getWorld() == to.getWorld() && wPowietrzu && dy > -0.1
+                && !this.odbijajacy(from) && this.plugin.panelAktywny(CheckType.HIGHJUMP)) {
+            double wzrost = to.getY() - bezp.getY();
+            double maxWys = HJ_BAZA + HJ_MARGINES;
+            if (p.hasPotionEffect(PotionEffectType.JUMP_BOOST)) {
+                int amp = p.getPotionEffect(PotionEffectType.JUMP_BOOST).getAmplifier() + 1;
+                maxWys += HJ_NA_POZIOM * amp;
+            }
+            if (wzrost > maxWys) {
+                this.flag(p, CheckType.HIGHJUMP, String.format("highjump (wznioslo %.2f bloku, max %.2f)", wzrost, maxWys));
+                this.przyciagnijDoZiemi(p, e, from, to);
+                return;
+            }
         }
 
         // ---------- SPIDER ---------- (wspinanie po plaskiej scianie)
