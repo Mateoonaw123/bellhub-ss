@@ -156,8 +156,8 @@ public class MovementMonitor implements Listener {
         double luka = this.lukaPodNogami(to);
         boolean wPowietrzu = luka > 0.30;
 
-        // ---------- PHASE / NOCLIP ---------- (gracz wewnatrz litych blokow)
-        if (this.wLitymBloku(to) && this.plugin.panelAktywny(CheckType.PHASE)) {
+        // ---------- PHASE / NOCLIP ---------- (gracz wewnatrz litych blokow i aktywnie sie porusza)
+        if (pozioma > 0.05 && this.wLitymBloku(to) && this.plugin.panelAktywny(CheckType.PHASE)) {
             int c = this.phasePod.getOrDefault(p, 0) + 1;
             this.phasePod.put(p, c);
             if (c >= PHASE_POD) {

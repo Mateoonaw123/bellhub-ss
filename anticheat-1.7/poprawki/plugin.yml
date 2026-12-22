@@ -1,5 +1,5 @@
 name: BellHubAC
-version: '1.7.53'
+version: '1.7.54'
 main: pl.bellhub.ac.BellHubAC
 api-version: '1.21'
 softdepend: [BellCore]

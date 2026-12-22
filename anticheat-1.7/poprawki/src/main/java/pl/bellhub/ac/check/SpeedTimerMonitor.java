@@ -24,16 +24,21 @@ import pl.bellhub.ac.check.CheckType;
 public class SpeedTimerMonitor implements Listener {
     private final BellHubAC plugin;
 
-    // SPEED - model przewidywanej maks. predkosci (jak Grim: stan gracza -> limit).
-    // Vanilla: chod ~0.216, sprint ~0.281, szczyt sprint-jumpa ~0.33 kr/tick. PROG_BAZA to
-    // twardy sufit z zapasem (0.40), ponizej tego nigdy nie flagujemy. Efekt Speed i lod podnosza prog.
-    private static final double PROG_BAZA = 0.40;  // kr/tick - sufit legalnego sprint-jumpa + zapas na ping
+    // SPEED - model PREDYKCJI PREDKOSCI z fizyki vanilla (rdzen jak Grim), nie staly prog.
+    // Vanilla: v_next = v_prev * tarcie + przyspieszenie, gdzie tarcie = slipperiness(blok)*0.91
+    // na ziemi, a w powietrzu 0.91. Przyspieszenie zalezy od stanu (sprint/skok/efekt Speed).
+    // Dzieki temu rozpedzanie (sprint-jump, lod) jest LEGALNE bo wynika z poprzedniej predkosci,
+    // a cheat ktory "wskakuje" na wysoka predkosc od razu lamie te zaleznosc i jest lapany.
+    private static final double ACCEL_ZIEMIA = 0.18;  // maks. przyrost/tik na ziemi (sprint-jump + zapas)
+    private static final double ACCEL_POWIETRZE = 0.06;  // maks. przyrost/tik w powietrzu
+    private static final double TOL = 0.10;              // tolerancja (ping/zaokraglenia)
     private static final int SPEED_POD_RZAD = 6;
 
-    // TIMER (ruchy/sek; norma ~20). DENY od TIMER_DENY, BAN od TIMER_BAN przez TIMER_SEK sekund.
-    private static final int TIMER_OKNO_MS = 1000;
-    private static final int TIMER_DENY = 24;      // powyzej tylu ruchow/s zaczynamy odrzucac nadmiarowe
-    private static final int TIMER_BAN = 27;       // powyzej tylu ruchow/s = podejrzenie do alertu/bana
+    // TIMER - BALANS CZASU (jak NCP/Grim): porownujemy liczbe ticikow ruchu do czasu rzeczywistego.
+    // norma 20 ticikow/s (50 ms/tik). ratio = ticki / (okno/50). Okno 2 s wygladza jitter pingu.
+    private static final int TIMER_OKNO_MS = 2000;   // dluzsze okno = mniej falszywek z jittera
+    private static final double TIMER_DENY_RATIO = 1.20;  // powyzej tego tempa odrzucamy nadmiarowe ruchy
+    private static final double TIMER_BAN_RATIO = 1.35;   // powyzej tego = timer do alertu/bana
     private static final int TIMER_SEK = 3;
 
     // NOSLOW / WEB (pajeczyna): vanilla ~0.021 kr/tick w cobweb
@@ -43,6 +48,7 @@ public class SpeedTimerMonitor implements Listener {
     private static final long GRACE_MS = 2500L;
 
     private final WeakHashMap<Player, Integer> speedPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Double> prevPoz = new WeakHashMap<Player, Double>();  // pozioma predkosc z poprzedniego ticka
     private final WeakHashMap<Player, Integer> webPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, ArrayDeque<Long>> ruchy = new WeakHashMap<Player, ArrayDeque<Long>>();
     private final WeakHashMap<Player, Integer> timerPod = new WeakHashMap<Player, Integer>();
@@ -88,24 +94,28 @@ public class SpeedTimerMonitor implements Listener {
             ArrayDeque<Long> q = this.ruchy.computeIfAbsent(p, k -> new ArrayDeque<Long>());
             q.addLast(now);
             while (!q.isEmpty() && now - q.peekFirst() > TIMER_OKNO_MS) q.removeFirst();
-            int ruchNaSek = q.size();
-            // DENY: ponad limit = odrzuc ten (nadmiarowy) ruch -> gracz nie zyskuje na timerze
-            if (ruchNaSek > TIMER_DENY && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
+            // ile czasu realnie obejmuje okno (do rozgrzania liczymy od pierwszego ruchu)
+            long oknoMs = Math.max(TIMER_OKNO_MS / 4, now - q.peekFirst() + 50);
+            double oczekTickow = oknoMs / 50.0;        // 20/s = 1 tik / 50 ms
+            double ratio = q.size() / Math.max(1.0, oczekTickow);
+            // DENY: tempo za wysokie -> odrzuc nadmiarowy ruch (gracz nic nie zyskuje na timerze)
+            if (ratio > TIMER_DENY_RATIO && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
                 e.setTo(from);
             }
             // ALERT/BAN: ocena raz na sekunde
             Long ost = this.ostTimerSek.get(p);
-            if (ost == null || now - ost >= TIMER_OKNO_MS) {
+            if (ost == null || now - ost >= 1000L) {
                 this.ostTimerSek.put(p, now);
                 if (this.plugin.debugging(p)) {
-                    this.plugin.debug(p, "[timer] " + ruchNaSek + " ruchow/s (deny>" + TIMER_DENY + ", ban>=" + TIMER_BAN + ")");
+                    this.plugin.debug(p, String.format("[timer] tempo x%.2f (deny>%.2f, ban>=%.2f)",
+                            ratio, TIMER_DENY_RATIO, TIMER_BAN_RATIO));
                 }
-                if (ruchNaSek >= TIMER_BAN && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
+                if (ratio >= TIMER_BAN_RATIO && q.size() >= 20 && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
                     int c = this.timerPod.getOrDefault(p, 0) + 1;
                     this.timerPod.put(p, c);
                     if (c >= TIMER_SEK) {
                         this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.TIMER,
-                                "timer (" + ruchNaSek + " ruchow/s, norma ~20)");
+                                String.format("timer (tempo x%.2f normy)", ratio));
                         this.timerPod.put(p, 0);
                     }
                 } else {
@@ -114,9 +124,9 @@ public class SpeedTimerMonitor implements Listener {
             }
         }
 
-        if (wGrace || pomin) { this.speedPod.put(p, 0); this.webPod.put(p, 0); return; }
+        if (wGrace || pomin) { this.speedPod.put(p, 0); this.webPod.put(p, 0); this.prevPoz.put(p, pozioma); return; }
         // ogromny skok w jednym ruchu = teleport/korekta serwera/setback, NIE speed - pomijamy
-        if (pozioma > 8.0) { this.speedPod.put(p, 0); this.webPod.put(p, 0); return; }
+        if (pozioma > 8.0) { this.speedPod.put(p, 0); this.webPod.put(p, 0); this.prevPoz.put(p, 0.0); return; }
 
         // ---------- NOSLOW / WEB (pajeczyna) ----------
         if (this.wPajeczynie(to) && pozioma > WEB_PROG && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
@@ -138,27 +148,32 @@ public class SpeedTimerMonitor implements Listener {
             this.webPod.put(p, 0);
         }
 
-        // ---------- SPEED ---------- (po ziemi i w powietrzu; fly lapie FlyMonitor)
-        double prog = this.maksPredkosc(p, to);
+        // ---------- SPEED ---------- PREDYKCJA z fizyki: v_max = v_prev*tarcie + przyspieszenie
+        double prevH = this.prevPoz.getOrDefault(p, pozioma);
+        double prog = this.predMaxPozioma(p, to, prevH);
+        double limit = prog * (1.0 + TOL);
         if (this.plugin.debugging(p) && pozioma > 0.15) {
-            this.plugin.debug(p, String.format("[speed] %.3f kr/tick (prog %.3f)", pozioma, prog));
+            this.plugin.debug(p, String.format("[speed] %.3f kr/tick (pred %.3f, prev %.3f)", pozioma, prog, prevH));
         }
-        if (pozioma > prog && this.plugin.panelAktywny(CheckType.SPEED)) {
+        if (pozioma > limit && this.plugin.panelAktywny(CheckType.SPEED)) {
             int c = this.speedPod.getOrDefault(p, 0) + 1;
             this.speedPod.put(p, c);
-            // DENY: przytnij ruch do dozwolonej predkosci
+            // DENY: przytnij ruch do przewidzianej predkosci
             double skala = prog / pozioma;
             Location nowe = to.clone();
             nowe.setX(from.getX() + dx * skala);
             nowe.setZ(from.getZ() + dz * skala);
             e.setTo(nowe);
+            // po przycieciu zapamietaj przewidziana (nie oryginalna) predkosc
+            this.prevPoz.put(p, prog);
             if (c >= SPEED_POD_RZAD) {
                 this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.SPEED,
-                        String.format("speed (%.2f kr/tick, prog %.2f)", pozioma, prog));
+                        String.format("speed (%.2f kr/tick, przewidziano max %.2f)", pozioma, prog));
                 this.speedPod.put(p, 0);
             }
         } else {
             this.speedPod.put(p, 0);
+            this.prevPoz.put(p, pozioma);
         }
     }
 
@@ -173,18 +188,42 @@ public class SpeedTimerMonitor implements Listener {
     }
 
     /**
-     * Przewidywana maks. pozioma predkosc dla stanu gracza (jak Grim: stan -> limit).
-     * Bazowy sufit sprint-jumpa + modyfikatory: efekt Speed (~+20%/poziom) i lod (slizg).
+     * PREDYKCJA maks. poziomej predkosci z fizyki vanilla (rdzen jak Grim):
+     *   v_max = v_prev * tarcie + przyspieszenie
+     * tarcie = slipperiness(blok pod nogami) * 0.91 na ziemi, 0.91 w powietrzu.
+     * Dzieki temu bezwladnosc (sprint-jump, slizg po lodzie) jest legalna, a skokowe
+     * "wskoczenie" na wysoka predkosc (speed-cheat) lamie zaleznosc i jest lapane.
      */
-    private double maksPredkosc(Player p, Location to) {
-        double prog = PROG_BAZA;
+    private double predMaxPozioma(Player p, Location to, double prevH) {
+        boolean ziemia = this.naZiemi(to);
+        double tarcie = (ziemia ? this.slipperiness(to) : 1.0) * 0.91;
+        double accel = ziemia ? ACCEL_ZIEMIA : ACCEL_POWIETRZE;
         if (p.hasPotionEffect(PotionEffectType.SPEED)) {
-            int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1; // poziom 1,2,...
-            prog *= (1.0 + 0.20 * amp);  // Speed zwieksza atrybut ruchu ~20% na poziom
+            int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1;
+            accel *= (1.0 + 0.20 * amp);  // Speed ~+20% ruchu na poziom
         }
-        // Dolphin's Grace dziala tylko w wodzie (tam i tak pomijamy). Lod: sprint-slizg jest duzo szybszy.
-        if (this.naLodzie(to)) prog += 0.25;
-        return prog;
+        return prevH * tarcie + accel;
+    }
+
+    /** Czy pod nogami jest lite podparcie (nie ufamy isOnGround - fly klamie). */
+    private boolean naZiemi(Location loc) {
+        double[] off = {-0.3, 0.0, 0.3};
+        for (double ox : off) for (double oz : off) {
+            int bx = (int) Math.floor(loc.getX() + ox);
+            int by = (int) Math.floor(loc.getY() - 0.1);
+            int bz = (int) Math.floor(loc.getZ() + oz);
+            if (loc.getWorld().getBlockAt(bx, by, bz).getType().isSolid()) return true;
+        }
+        return false;
+    }
+
+    /** Slipperiness bloku pod nogami: lod 0.98, slime 0.8, reszta 0.6 (vanilla). */
+    private double slipperiness(Location loc) {
+        Material m = loc.clone().subtract(0, 0.1, 0).getBlock().getType();
+        String n = m.name();
+        if (n.equals("ICE") || n.contains("PACKED_ICE") || n.contains("BLUE_ICE") || n.contains("FROSTED_ICE")) return 0.98;
+        if (n.contains("SLIME")) return 0.8;
+        return 0.6;
     }
 
     private boolean pomijaj(Player p) {
