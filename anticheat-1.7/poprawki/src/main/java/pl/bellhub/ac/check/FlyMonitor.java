@@ -50,6 +50,10 @@ public class FlyMonitor implements Listener {
     private final WeakHashMap<Player, Double> lastDy = new WeakHashMap<Player, Double>();      // dy z poprzedniego ticka (predykcja)
     private final WeakHashMap<Player, Integer> antiGrav = new WeakHashMap<Player, Integer>();  // ticki lamania grawitacji
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
+    private final WeakHashMap<Player, Location> ostBezpieczna = new WeakHashMap<Player, Location>(); // ostatnia pozycja na ziemi
+    private final WeakHashMap<Player, Long> ostCofniecie = new WeakHashMap<Player, Long>();     // antyzapetlenie cofania
+    private static final long COFNIECIE_COOLDOWN_MS = 200L;  // nie teleportuj czesciej (anty-flicker)
+    private static final double COFNIECIE_MAX_DYST = 32.0;   // dalej niz tyle - nie teleportuj, tylko przypnij
 
     public FlyMonitor(BellHubAC plugin) {
         this.plugin = plugin;
@@ -157,15 +161,40 @@ public class FlyMonitor implements Listener {
             this.antiGrav.put(p, 0);
             this.minDy.put(p, 0.0);
             this.lastDy.put(p, dy);
+            // ZAPAMIETAJ ostatnia BEZPIECZNA pozycje na ziemi (stoi/idzie po podlodze, nie spada mocno).
+            // Do tej pozycji cofniemy gracza przy wykryciu fly (powrot na ziemie, nie w powietrze).
+            if (dy > -0.5) {
+                Location safe = from.clone();
+                safe.setYaw(to.getYaw());
+                safe.setPitch(to.getPitch());
+                this.ostBezpieczna.put(p, safe);
+            }
         }
 
         if (fly && this.plugin.panelAktywny(CheckType.FLY)) {
+            // potwierdzone fly -> alert + wspolny licznik 5/5 + historia (naliczNaruszenie)
             this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FLY, powod);
-            // NIE ZEZWOL NA LOT: cofnij ruch (zostaw na starej pozycji - bezpieczne na kazdej
-            // wysokosci, nie wpycha w ziemie) i wymus opadanie. Gdy dalej probuje sie wznosic,
-            // licznik jest tuz pod progiem -> kolejny tick w gore znowu go cofnie (przypiety).
-            e.setTo(from.clone());
-            p.setVelocity(new Vector(0.0, -0.5, 0.0));
+            // AKTYWNE ZAPOBIEGANIE: cofnij gracza do OSTATNIEJ BEZPIECZNEJ POZYCJI NA ZIEMI.
+            // Anty-zapetlenie: teleport najwyzej raz na COFNIECIE_COOLDOWN_MS; miedzy - tylko
+            // przypnij (zostaw na from), zeby nie migac teleportami. Gdy brak bezpiecznej pozycji
+            // albo za daleko - cofnij na from + opadanie (bezpieczne na kazdej wysokosci).
+            long nowMs = System.currentTimeMillis();
+            Long ost = this.ostCofniecie.get(p);
+            boolean wCooldown = ost != null && nowMs - ost < COFNIECIE_COOLDOWN_MS;
+            Location safe = this.ostBezpieczna.get(p);
+            if (!wCooldown && safe != null && safe.getWorld() == to.getWorld()
+                    && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST) {
+                this.ostCofniecie.put(p, nowMs);
+                Location cel = safe.clone();
+                cel.setYaw(to.getYaw());
+                cel.setPitch(to.getPitch());
+                e.setTo(cel);
+                p.setVelocity(new Vector(0.0, 0.0, 0.0));
+            } else {
+                // brak/zbyt daleka bezpieczna pozycja albo cooldown: przypnij na from + opadanie
+                e.setTo(from.clone());
+                p.setVelocity(new Vector(0.0, -0.5, 0.0));
+            }
             this.wznos.put(p, Math.max(0, PROG_WZNOS - 1));
             this.antiGrav.put(p, Math.max(0, PROG_ANTIGRAV - 2));
             this.hoverT.put(p, Math.max(0, PROG_HOVER - 6));
@@ -174,6 +203,9 @@ public class FlyMonitor implements Listener {
     }
 
     private boolean pomijaj(Player p) {
+        // LEGALNE LATANIE: Creative/Spectator nigdy nie cofamy (maja wbudowany lot)
+        org.bukkit.GameMode gm = p.getGameMode();
+        if (gm == org.bukkit.GameMode.CREATIVE || gm == org.bukkit.GameMode.SPECTATOR) return true;
         if (p.isGliding() || p.isFlying() || p.getAllowFlight()) return true;
         if (p.isInsideVehicle()) return true;
         if (p.isRiptiding()) return true;
