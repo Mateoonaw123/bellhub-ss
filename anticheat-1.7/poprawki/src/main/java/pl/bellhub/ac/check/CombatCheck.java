@@ -164,7 +164,10 @@ public final class CombatCheck implements Listener {
 
                         if (var31.enabled() && var11 > (var26 instanceof Player ? 0.3 : 1.0)) {
                            boolean var33 = var26 instanceof Player;
-                           double var16 = var33 ? var31.d("expand-players", 0.04) : var31.d("expand", 0.2);
+                           pl.bellhub.ac.KonfigAC var_kfh = this.plugin.konfigAC();
+                           double var16 = var33
+                                   ? (var_kfh != null ? var_kfh.hitboxTolGracz : var31.d("expand-players", 0.04))
+                                   : (var_kfh != null ? var_kfh.hitboxTolOgolna : var31.d("expand", 0.2));
                            AttributeInstance var18 = var2.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
                            double var34 = var33 ? 3.4 + (var18 == null ? 0.0 : Math.max(0.0, var18.getValue() - 3.0)) + this.fast(var26) : 7.0;
                            List var35 = var33 ? this.playerHitboxBoxes(var2, (Player)var26) : var10;

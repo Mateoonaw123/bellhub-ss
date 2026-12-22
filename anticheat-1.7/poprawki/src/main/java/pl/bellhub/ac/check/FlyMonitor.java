@@ -138,7 +138,7 @@ public class FlyMonitor implements Listener {
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
                 String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
-                this.plugin.debug(p, "[fly v1.7.95] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
+                this.plugin.debug(p, "[fly v1.7.96] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
                         + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)

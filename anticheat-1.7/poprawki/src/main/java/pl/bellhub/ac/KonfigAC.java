@@ -77,10 +77,22 @@ public final class KonfigAC {
         if (c.isSet("ban.wygasanie-sekund")) this.wygasCheck.put(klucz, Double.valueOf(c.getDouble("ban.wygasanie-sekund", this.wygasanieSek)));
         String km = c.getString("ban.komenda", "");
         if (km != null && !km.trim().isEmpty()) this.komendaCheck.put(klucz, km);
+        // wlasna wiadomosc alertu (opcja usera)
+        String w = c.getString("wiadomosc-alertu", "");
+        if (w != null && !w.trim().isEmpty()) this.wiadomoscCheck.put(klucz, w);
     }
 
-    // --- reach (bloki) ---
-    public volatile double reachMax = 3.1;
+    // --- MOZG OPERACJI: centralny config walki (mozg.yml) ---
+    public volatile double reachMax = 3.1;              // z ilu kratek gracz moze hitnac
+    public volatile double hitboxTolGracz = 0.04;       // o ile powiekszony hitbox GRACZA tolerowany
+    public volatile double hitboxTolOgolna = 0.2;       // tolerancja dla mobow/reszty
+
+    // --- per-check: wlasna wiadomosc alertu (opcja "wiadomosc-alertu" w pliku checka) ---
+    private final Map<String, String> wiadomoscCheck = new ConcurrentHashMap<String, String>();
+    /** Wlasna wiadomosc alertu dla checka (placeholdery {gracz} {check} {x} {prog}); null = domyslny format. */
+    public String wiadomoscFor(pl.bellhub.ac.check.CheckType t) {
+        return this.wiadomoscCheck.get(t.key());
+    }
 
     // --- speed (kr/tick, gra 20/s) ---
     public volatile double speedZiemia = 0.45;
@@ -238,10 +250,12 @@ public final class KonfigAC {
             this.folderWykryw.mkdirs();
             // wyczysc per-check ban (reload ma odzwierciedlic usuniete nadpisania -> wroc do globalnych)
             this.banCheck.clear(); this.progCheck.clear(); this.dniCheck.clear();
-            this.wygasCheck.clear(); this.komendaCheck.clear();
+            this.wygasCheck.clear(); this.komendaCheck.clear(); this.wiadomoscCheck.clear();
 
             YamlConfiguration r = perCheck("reach", REACH_YML);
-            this.reachMax = r.getDouble("max-bloki", this.reachMax);
+            // zasieg (max-bloki) jest w mozg.yml; reach.yml steruje tylko wlaczeniem + banem.
+            // backward-compat: jesli ktos ma max-bloki w reach.yml, uszanuj je (mozg nadpisze gdy ustawione).
+            if (r.isSet("max-bloki")) this.reachMax = r.getDouble("max-bloki", this.reachMax);
             this.wlaczone.put("reach", r.getBoolean("wlaczony", true));
             this.wczytajBan(r, "reach");
 
@@ -329,6 +343,22 @@ public final class KonfigAC {
         } catch (Exception e) {
             this.log.warning("Nie moge wczytac plikow per-check (wykrywanie/): " + e.getMessage());
         }
+
+        // --- MOZG OPERACJI: mozg.yml (centralny config walki: reach, hitboxy) ---
+        // Ladowany OSTATNI, wiec jest ZRODLEM PRAWDY dla reach (nadpisuje reach.yml).
+        try {
+            File mozg = new File(this.plik.getParentFile(), "mozg.yml");
+            if (!mozg.exists()) {
+                mozg.getParentFile().mkdirs();
+                Files.write(mozg.toPath(), MOZG_YML.getBytes(StandardCharsets.UTF_8));
+            }
+            YamlConfiguration mc = YamlConfiguration.loadConfiguration(mozg);
+            this.reachMax = mc.getDouble("reach.max-bloki", this.reachMax);
+            this.hitboxTolGracz = mc.getDouble("hitbox.tolerancja-gracz", this.hitboxTolGracz);
+            this.hitboxTolOgolna = mc.getDouble("hitbox.tolerancja-ogolna", this.hitboxTolOgolna);
+        } catch (Exception e) {
+            this.log.warning("Nie moge wczytac mozg.yml: " + e.getMessage());
+        }
     }
 
     /**
@@ -371,7 +401,10 @@ public final class KonfigAC {
 
     private static final String NAG =
         "# Vexorac - config checka. Zmien wartosci i uzyj /ac reload albo zrestartuj serwer.\n"
-      + "# wlaczony: false = ten check calkowicie wylaczony.\n\n";
+      + "# wlaczony: false = ten check calkowicie wylaczony.\n"
+      + "# Mozesz dopisac WLASNA wiadomosc alertu:  wiadomosc-alertu: \"&cNICK {gracz} - {check} {x}/{prog}\"\n"
+      + "# Placeholdery: {gracz} {check} {x} {prog}. Kolory kodami & (np. &c = czerwony).\n"
+      + "# Mozesz tez dopisac wlasne opcje (np. moje-ustawienie: 5) - plugin ich nie wywali.\n\n";
 
     // sekcja bana dolaczana do KAZDEGO pliku checka - pelna kontrola bana per kategoria.
     // Puste/usuniete = uzyj wartosci globalnej z anticheat.yml.
@@ -384,9 +417,27 @@ public final class KonfigAC {
       + "  wygasanie-sekund: 45    # co tyle sek. bez wykryc spada 1 naruszenie\n"
       + "  komenda: \"\"             # puste = globalna komenda z anticheat.yml; placeholdery {gracz} {dni} {powod} {typ} {uuid}\n";
 
+    private static final String MOZG_YML =
+        "# ===================== MOZG OPERACJI =====================\n"
+      + "# Centralny config WALKI - tu jest wszystko o biciu: zasieg i hitboxy.\n"
+      + "# (Ruch: fly/speed/itd. maja swoje pliki w folderze wykrywanie/.)\n"
+      + "# Zmien i uzyj /ac reload albo zrestartuj serwer.\n\n"
+      + "reach:\n"
+      + "  max-bloki: 3.1            # z ILU kratek gracz moze hitnac gracza (powyzej = cios blokowany)\n\n"
+      + "hitbox:\n"
+      + "  # jak bardzo powiekszony hitbox jest jeszcze tolerowany (wiecej = luzniej, mniej falszywek):\n"
+      + "  tolerancja-gracz: 0.04   # dla trafien w GRACZA (hitbox-cheat bije w powiekszony model)\n"
+      + "  tolerancja-ogolna: 0.2   # dla mobow / reszty\n\n"
+      + "# Mozesz tu dopisac WLASNE opcje (np. moje-ustawienie: 5) - plugin ich nie wywali.\n"
+      + "# Dzialaja tylko opcje, ktore plugin zna; wlasna wiadomosc alertu ustawiasz w pliku checka\n"
+      + "# polem 'wiadomosc-alertu' (np. w wykrywanie/speed.yml).\n";
+
     private static final String REACH_YML = NAG
       + "wlaczony: true\n"
-      + "max-bloki: 3.1            # maks. zasieg ataku; powyzej = cios blokowany, powtarzane = VL do bana\n";
+      + "# UWAGA: zasieg (z ilu mozna hitnac) ustawiasz w pliku mozg.yml -> reach.max-bloki.\n"
+      + "# Tu sterujesz tylko wlaczeniem checka i (nizej) banem.\n"
+      + "# Wlasna wiadomosc alertu: odkomentuj ponizej.\n"
+      + "# wiadomosc-alertu: \"&cReach! {gracz} bije z {x}/{prog}\"\n";
 
     private static final String FLY_YML = NAG
       + "wlaczony: true\n"

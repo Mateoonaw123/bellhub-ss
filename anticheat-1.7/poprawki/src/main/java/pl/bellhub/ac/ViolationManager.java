@@ -388,10 +388,26 @@ public final class ViolationManager {
     private void alertSpec(Player player, CheckType checkType, int x, int prog) {
         String linia = "[" + this.nazwaAC() + "] Gracz: " + player.getName()
                 + " | Check: " + checkType.nazwaAlert() + " | Alert: " + x + "/" + prog;
-        Component c = Kolory.tekst("<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
+        // WLASNA wiadomosc alertu z pliku checka (opcja wiadomosc-alertu), jesli ustawiona.
+        KonfigAC kf = this.plugin.konfigAC();
+        String wlasna = kf != null ? kf.wiadomoscFor(checkType) : null;
+        Component c;
+        if (wlasna != null && !wlasna.trim().isEmpty()) {
+            String tekst = wlasna
+                    .replace("{gracz}", player.getName())
+                    .replace("{player}", player.getName())
+                    .replace("{check}", checkType.nazwaAlert())
+                    .replace("{cheat}", checkType.nazwaAlert())
+                    .replace("{x}", String.valueOf(x))
+                    .replace("{prog}", String.valueOf(prog));
+            c = Kolory.tekst(Kolory.mm(tekst));   // obsluga kodow & (np. &c) na kolory
+            linia = tekst;
+        } else {
+        c = Kolory.tekst("<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
                 + this.mm.escapeTags(player.getName()) + "</white> <dark_gray>|</dark_gray> <gray>Check:</gray> <red>"
                 + this.mm.escapeTags(checkType.nazwaAlert()) + "</red> <dark_gray>|</dark_gray> <gray>Alert:</gray> <yellow>"
                 + x + "/" + prog + "</yellow>");
+        }
         for (Player viewer : Bukkit.getOnlinePlayers()) {
             if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
                 viewer.sendMessage(c);
