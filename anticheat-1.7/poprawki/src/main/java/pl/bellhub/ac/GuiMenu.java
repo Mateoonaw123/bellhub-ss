@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -83,6 +84,17 @@ public class GuiMenu implements Listener {
                 List.of("<gray>Kliknij, aby wlaczyc/wylaczyc", "<gray>pokazywanie alertow Tobie")));
         inv.setItem(SLOT_BOSSBAR, this.item(Material.PAINTING, "<aqua>BossBar (dla Ciebie)",
                 List.of("<gray>Kliknij, aby pokazac/ukryc pasek")));
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        if (this.plugin.aktywowany()) return;
+        if (!(p.hasPermission("bellhubac.admin") || p.isOp())) return;
+        p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(
+                "<red><bold>BellHubAC: BRAK LICENCJI!</bold></red> <white>Plugin jest WYLACZONY - nikt nie jest sprawdzany."));
+        p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(
+                "<gray>Aktywuj: <white>/ac id</white> (pokaz ID serwera) -> wyslij wlascicielowi -> <white>/ac acces <klucz>"));
     }
 
     @EventHandler

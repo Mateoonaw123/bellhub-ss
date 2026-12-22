@@ -91,6 +91,11 @@ public final class AcCommand implements TabExecutor {
             this.send(player, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
             return true;
         }
+        if (!this.plugin.aktywowany()) {
+            this.send(player, "<red><bold>BellHubAC nie jest aktywny - brak licencji!</bold></red> Plugin nikogo nie sprawdza.");
+            this.send(player, "<gray>Pokaz ID: <white>/ac id</white> -> wyslij wlascicielowi -> aktywuj <white>/ac acces <klucz>");
+            return true;
+        }
         if (this.plugin.gui() == null) {
             this.send(player, "<red>Panel jeszcze si\u0119 nie uruchomi\u0142. Spr\u00f3buj za chwil\u0119.");
             return true;

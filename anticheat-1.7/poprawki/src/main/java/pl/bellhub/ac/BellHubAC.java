@@ -321,6 +321,8 @@ implements Listener {
     public void markBan() { this.banyDzis++; }
     private pl.bellhub.ac.GuiMenu gui;
     public pl.bellhub.ac.GuiMenu gui() { return this.gui; }
+    /** Czy plugin jest aktywny (licencja OK / auto-aktywacja). Bez tego checki sa wylaczone. */
+    public boolean aktywowany() { return this.zarejestrowano; }
     public pl.bellhub.ac.check.CheckType[] panelChecki() { return PANEL_CHECKI; }
     public boolean panelAktywny(pl.bellhub.ac.check.CheckType ct) { return this.panelAktywne.contains(ct); }
     public java.util.Set<pl.bellhub.ac.check.CheckType> panelAktywne() { return this.panelAktywne; }
