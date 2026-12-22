@@ -33,6 +33,8 @@ public class SpeedTimerMonitor implements Listener {
     private static final double ACCEL_POWIETRZE = 0.06;  // maks. przyrost/tik w powietrzu
     private static final double TOL = 0.10;              // tolerancja (ping/zaokraglenia)
     private static final int SPEED_POD_RZAD = 6;
+    // skok poziomej predkosci >0.4 kr/tick w 1 ticku = odrzut/knockback (nie input gracza) -> pomin
+    private static final double KNOCKBACK_DELTA = 0.4;
     // Sprint-jump/bunnyhop: w chwili odbicia od ziemi gra dodaje jednorazowy "kop" do przodu
     // (~0.2 kr/tick). Bez tego predykcja by sie lamala przy KAZDYM legalnym sprint-skoku.
     private static final double SPRINT_SKOK_BOOST = 0.22;
@@ -243,6 +245,18 @@ public class SpeedTimerMonitor implements Listener {
         // / jittera pingu / skoku NIE flaguja (czysty sprint ~0.29, sprint-jump ~0.4, lod ~0.4).
         // Flaguje dopiero realnie szybki ruch (speed-hack).
         double absCap = this.absCap(p, to);
+        // ANTY-FALSZYWKA ODRZUTU/KNOCKBACKA: skok poziomej predkosci o >0.4 kr/tick w JEDNYM ticku jest
+        // fizycznie niemozliwy z samego inputu (max przyspieszenie gracza ~0.2/tick) = zewnetrzna sila:
+        // odrzut po trafieniu, custom-knock "lod na patyku", velocity-event. NIE jest to speed-hack
+        // (ten rozpedza sie w granicach fizyki). Pomijamy ten tick (bez DENY, bez licznika) - pamietamy
+        // realna predkosc, by bezwladnosc w kolejnych tickach byla legalnie wygaszona. (Mateusz: falszywy
+        // SPEED 0.66 z 0.04 podczas jedzenia refa gdy dostal knockback.)
+        boolean odrzut = (pozioma - prevH) > KNOCKBACK_DELTA;
+        if (odrzut) {
+            this.speedPod.put(p, 0);
+            this.prevPoz.put(p, pozioma);
+            return;
+        }
         if (pozioma > limit && pozioma > absCap && this.plugin.panelAktywny(CheckType.SPEED)) {
             int c = this.speedPod.getOrDefault(p, 0) + 1;
             this.speedPod.put(p, c);
