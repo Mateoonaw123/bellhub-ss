@@ -46,6 +46,10 @@ public class FlyMonitor implements Listener {
     // TWARDA BLOKADA WZNOSZENIA: max wysokosc nad ostatnia ziemia bez efektu = 1.4 bloku
     // (vanilla skok ~1.25 + maly zapas). Powyzej (w powietrzu, bez odbicia) = lot -> cofniecie.
     private static final double WZNOS_LIMIT = 1.4;
+    // NATYCHMIASTOWE wykrycie lotu po IMPULSIE w gore: vanilla skok startuje z dy ~0.42 kr/tick;
+    // nic naturalnego nie daje wiekszego dy w gore (slime/odbicie/knockback/levitation pomijane).
+    // Cheat Flight ma dy ~0.78 -> lapany w PIERWSZYM ticku wznoszenia (zero wzniesienia). +0.1/poziom JumpBoost.
+    private static final double MAX_SKOK_DV = 0.54;
     private static final double GRAW = 0.08;      // vanilla: przyspieszenie grawitacyjne (kr/tick^2)
     private static final double DRAG = 0.98;      // vanilla: opor pionowy
     private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
@@ -132,7 +136,7 @@ public class FlyMonitor implements Listener {
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
                 String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
-                this.plugin.debug(p, "[fly v1.7.87] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
+                this.plugin.debug(p, "[fly v1.7.88] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
                         + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)
@@ -197,6 +201,16 @@ public class FlyMonitor implements Listener {
             if (nadZiemia > limitWys) {
                 wykryty = CheckType.FLY;
                 powod = String.format("fly (wznioslo sie %.1f bloku nad ziemie, limit %.1f)", nadZiemia, limitWys);
+            }
+        }
+        // NATYCHMIAST (tick 1): impuls w gore wiekszy niz max skok vanilla = lot. Cheat Flight (dy~0.78)
+        // lapany od razu, zanim zdazy sie wzniesc -> "wgl nie moze odleciec w gore".
+        if (wykryty == null && !p.isOnGround() && !odbil0) {
+            double dyTick = to.getY() - from.getY();
+            double maxDv = MAX_SKOK_DV + 0.1 * poziomSkoku(p);
+            if (dyTick > maxDv) {
+                wykryty = CheckType.FLY;
+                powod = String.format("fly (impuls w gore %.2f > max skok %.2f)", dyTick, maxDv);
             }
         }
 
@@ -327,14 +341,12 @@ public class FlyMonitor implements Listener {
             // przypnij (zostaw na from), zeby nie migac teleportami. Gdy brak bezpiecznej pozycji
             // albo za daleko - cofnij na from + opadanie (bezpieczne na kazdej wysokosci).
             long nowMs = System.currentTimeMillis();
-            Long ost = this.ostCofniecie.get(p);
-            boolean wCooldown = ost != null && nowMs - ost < COFNIECIE_COOLDOWN_MS;
             Location safe = this.ostBezpieczna.get(p);
-            // BEZPIECZNY SETBACK: cel cofniecia nie moze byc w srodku bloku (inaczej gracz
-            // laduje zabugowany w scianie). Sprawdzamy, czy nogi i glowa w celu sa przepuszczalne;
-            // gdy nie - nie teleportujemy tam. Wolimy przypiac na from (poprzednia, wazna pozycja,
-            // ktora gracz legalnie zajmowal) niz wepchnac go w blok.
-            boolean safeOk = !wCooldown && safe != null && safe.getWorld() == to.getWorld()
+            // TWARDE PRZYKLEJENIE DO ZIEMI: teleport na ostatnia ziemie KAZDY tick (bez cooldownu) -
+            // gracz jest ciagle sciagany w dol, wiec FIZYCZNIE nie odleci w gore. Cel musi byc wolny
+            // (nogi+glowa przepuszczalne), inaczej przypinamy nizej. Flicker teleportow nie przeszkadza
+            // cheaterowi; priorytet Mateusza = zero wzniesienia.
+            boolean safeOk = safe != null && safe.getWorld() == to.getWorld()
                     && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST
                     && this.wolne(safe);
             if (safeOk) {
