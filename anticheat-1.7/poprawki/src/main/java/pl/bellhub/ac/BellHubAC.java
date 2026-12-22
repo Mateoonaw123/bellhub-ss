@@ -162,6 +162,12 @@ implements Listener {
         this.konfigAC = new KonfigAC(this.getDataFolder(), this.getLogger());
         this.konfigAC.wczytaj();
         this.settings = new Settings(this.getConfig());
+        // nazwa antycheata z anticheat.yml (nazwaAC) jest JEDNYM zrodlem prawdy: nadpisuje
+        // settings.name, ktore zasila %name% na bossbarze i w prefixie. Dzieki temu /ac nazwa
+        // zmienia i alerty, i bossbar, i przezywa restart.
+        if (this.konfigAC.nazwaAC != null && !this.konfigAC.nazwaAC.trim().isEmpty()) {
+            this.settings.name = this.konfigAC.nazwaAC;
+        }
         this.violations = new ViolationManager(this);
         this.violations.wczytajNauke();
         this.violations.wczytajNaruszenia();
@@ -287,6 +293,11 @@ implements Listener {
     public void reloadConfig() {
         this.konfig.wczytaj();
         if (this.konfigAC != null) this.konfigAC.wczytaj();
+        // utrzymaj nazwe antycheata (nazwaAC) jako zrodlo prawdy dla bossbara/prefixu
+        if (this.konfigAC != null && this.settings != null
+                && this.konfigAC.nazwaAC != null && !this.konfigAC.nazwaAC.trim().isEmpty()) {
+            this.settings.name = this.konfigAC.nazwaAC;
+        }
     }
 
     public void saveConfig() {
@@ -327,6 +338,10 @@ implements Listener {
     public void reload() {
         this.reloadConfig();
         this.settings = new Settings(this.getConfig());
+        // po przebudowie Settings znow nadpisz nazwe wartoscia z anticheat.yml (nazwaAC)
+        if (this.konfigAC != null && this.konfigAC.nazwaAC != null && !this.konfigAC.nazwaAC.trim().isEmpty()) {
+            this.settings.name = this.konfigAC.nazwaAC;
+        }
         this.scheduleDecay();
         this.bossBar.start();
     }

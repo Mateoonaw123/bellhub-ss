@@ -116,8 +116,10 @@ public final class AcCommand implements TabExecutor {
                 return true;
             }
             this.plugin.konfigAC().ustawNazwa(nowa);
+            // ustaw tez na zywo nazwe na bossbarze (%name% = settings.name) i w prefixie
+            if (this.plugin.settings() != null) this.plugin.settings().name = nowa;
             this.send(commandSender, "<green>Nazwa antycheata ustawiona na <white>" + nowa
-                    + "</white><green>. Widac ja w alertach i powodzie bana.");
+                    + "</white><green>. Widac ja w alertach, powodzie bana i na bossbarze.");
             return true;
         }
 
