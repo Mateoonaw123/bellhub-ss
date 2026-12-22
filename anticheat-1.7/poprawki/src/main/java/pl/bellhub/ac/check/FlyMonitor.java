@@ -43,11 +43,11 @@ public class FlyMonitor implements Listener {
     // OD POZYCJI STARTU skoku (ostatnia ziemia), nie od poziomu swiata. +0.75/poziom Jump Boost.
     private static final double JUMP_LIMIT = 1.5;
     private static final double JUMP_NA_BOOST = 0.75;
-    // TWARDA BLOKADA WZNOSZENIA: max wysokosc nad ostatnia ziemia = 2.0 bloku (vanilla skok 1.25 +
-    // zapas na nierowny teren / blad referencji ziemi). Glowne lapanie lotu i tak robi impuls-dy
-    // (0.54) i anty-grawitacja; nadZiemia to backstop na powolne wznoszenie. Wyzej podniesione, by
-    // skok na nierownym terenie przy jedzeniu/ruchu NIE dawal falszywki (Mateusz: FLY przy jedzeniu refa).
-    private static final double WZNOS_LIMIT = 2.0;
+    // TWARDA BLOKADA WZNOSZENIA (Mateusz: "jak gracz skoczy POWYZEJ 1.5 kratki = uzywa fly, cofnij
+    // do poprzedniego miejsca odrazu + pokaz na AC"). Max wysokosc nad ostatnia REALNA ziemia = 1.5
+    // bloku (vanilla skok ~1.25 < 1.5; Jump Boost dodaje JUMP_NA_BOOST*poziom). Powyzej = FLY w tym
+    // samym ticku. To jest GLOWNY i prosty detektor, dokladnie wg jego reguly.
+    private static final double WZNOS_LIMIT = 1.5;
     // NATYCHMIASTOWE wykrycie lotu po IMPULSIE w gore: vanilla skok startuje z dy ~0.42 kr/tick;
     // nic naturalnego nie daje wiekszego dy w gore (slime/odbicie/knockback/levitation pomijane).
     // Cheat Flight ma dy ~0.78 -> lapany w PIERWSZYM ticku wznoszenia (zero wzniesienia). +0.1/poziom JumpBoost.
@@ -138,7 +138,7 @@ public class FlyMonitor implements Listener {
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
                 String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
-                this.plugin.debug(p, "[fly v1.7.92] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
+                this.plugin.debug(p, "[fly v1.7.93] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
                         + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)
@@ -197,11 +197,9 @@ public class FlyMonitor implements Listener {
         Location bezp0 = this.ostBezpieczna.get(p);
         boolean odbil0 = Boolean.TRUE.equals(this.skokOdbicie.get(p));
         // airborne = luka>0.4 LUB realnie nie na ziemi (lot nisko nad blokiem ma luka=0 ale onGround=false)
-        double dyNad = to.getY() - from.getY();
-        if (bezp0 != null && bezp0.getWorld() == to.getWorld() && (luka > 0.4 || !p.isOnGround()) && !odbil0
-                && dyNad > -0.05) {  // tylko gdy trzyma/wznosi sie; OPADANIE ze skoku (dy<0) NIE jest lotem
+        if (bezp0 != null && bezp0.getWorld() == to.getWorld() && (luka > 0.4 || !p.isOnGround()) && !odbil0) {
             double nadZiemia = to.getY() - bezp0.getY();
-            double limitWys = WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);  // 2.0 + 0.75/poziom Jump Boost
+            double limitWys = WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);  // 1.5 + 0.75/poziom Jump Boost
             if (nadZiemia > limitWys) {
                 wykryty = CheckType.FLY;
                 powod = String.format("fly (wznioslo sie %.1f bloku nad ziemie, limit %.1f)", nadZiemia, limitWys);
