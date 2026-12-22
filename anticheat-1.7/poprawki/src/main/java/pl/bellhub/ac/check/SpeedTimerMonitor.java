@@ -213,10 +213,10 @@ public class SpeedTimerMonitor implements Listener {
         }
     }
 
-    // Alert przy KAZDYM cofnieciu (DENY), zeby admin widzial ze AC dziala. Sam nie banuje
-    // (ban leci osobno po 5 wykryciach z alertRuchBan). alert() i tak ma throttle 400ms/check.
+    // Alert przy KAZDYM cofnieciu (DENY) - I liczy do bana po 5 (Mateusz: kazde wykrycie x5 = ban).
+    // alertRuchBan liczy tylko WIDOCZNE wykrycia (throttle 400ms), wiec sustained cheat = ~2s -> ban.
     private void powiadom(Player p, CheckType typ, String powod) {
-        this.plugin.violations().alertRuch(p, this.plugin.data(p), typ, powod);
+        this.plugin.violations().alertRuchBan(p, this.plugin.data(p), typ, powod);
     }
 
     /** Hojny sufit absolutny predkosci poziomej. Czysty ruch jest DUZO nizszy

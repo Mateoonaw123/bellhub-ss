@@ -80,6 +80,13 @@ public final class ViolationManager {
     private static final int PROG_BAN_WYKRYC = 5;
     private static final long OKNO_BAN_WYKRYC_MS = 600000L;
     private static final Map<PlayerData, ArrayDeque<Long>> WYKRYCIA = new WeakHashMap<PlayerData, ArrayDeque<Long>>();
+    // ===== WSPOLNY, TRWALY licznik naruszen (per UUID). Wszystkie checki (walka + ruch) dokladaja
+    // do TEGO SAMEGO licznika; 5 = auto-ban. Zapis do pliku naruszenia.yml (przezywa restart).
+    // Ochrona przed podwojnym naliczaniem: cooldown per gracz+check (NALICZ_COOLDOWN_MS).
+    private final java.util.concurrent.ConcurrentHashMap<UUID, Integer> naruszenia = new java.util.concurrent.ConcurrentHashMap<UUID, Integer>();
+    private final java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Long>> ostNalicz = new java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Long>>();
+    private volatile boolean naruszeniaDirty = false;
+    private static final long NALICZ_COOLDOWN_MS = 400L;
     // 18.12 Eventowki (BellCore/MinestarEventowki, np. lod na patyku): gdy gracz uzyje eventowki,
     // on i gracze obok sa pod wplywem nienaturalnej fizyki - przez chwile NIC nie zglaszamy (to poprawne zachowanie).
     private static final Map<PlayerData, Long> EVENTOWKA = new WeakHashMap<PlayerData, Long>();
@@ -178,6 +185,126 @@ public final class ViolationManager {
         catch (Exception exception) {
             this.plugin.getLogger().warning("Nie moge zapisac nauka.yml: " + exception.getMessage());
         }
+    }
+
+    // ================= WSPOLNY, TRWALY SYSTEM NARUSZEN (ban po 5, widoczny) =================
+
+    /** Ile naruszen ma teraz gracz (0..5). */
+    public int naruszenia(UUID id) {
+        return this.naruszenia.getOrDefault(id, 0);
+    }
+
+    /** Wczytaj trwaly licznik naruszen z pliku (wolane w onEnable). */
+    public void wczytajNaruszenia() {
+        try {
+            Path p = this.plugin.getDataFolder().toPath().resolve("naruszenia.yml");
+            if (!Files.exists(p, new LinkOption[0])) return;
+            this.naruszenia.clear();
+            for (String line : Files.readAllLines(p, StandardCharsets.UTF_8)) {
+                String t = line.trim();
+                int idx;
+                if (t.isEmpty() || t.startsWith("#") || (idx = t.indexOf(58)) <= 0) continue;
+                try {
+                    UUID id = UUID.fromString(t.substring(0, idx).trim());
+                    int c = Integer.parseInt(t.substring(idx + 1).trim());
+                    if (c > 0) this.naruszenia.put(id, Math.min(c, PROG_BAN_WYKRYC));
+                } catch (Exception ignore) {}
+            }
+        } catch (Exception e) {
+            this.plugin.getLogger().warning("Nie moge wczytac naruszenia.yml: " + e.getMessage());
+        }
+    }
+
+    /** Zapisz trwaly licznik naruszen na dysk (wolane okresowo i w onDisable). */
+    public synchronized void zapiszNaruszenia() {
+        if (!this.naruszeniaDirty) return;
+        try {
+            Path dir = this.plugin.getDataFolder().toPath();
+            Files.createDirectories(dir, new FileAttribute[0]);
+            StringBuilder sb = new StringBuilder("# Trwaly licznik naruszen (UUID: liczba). 5 = ban.\n");
+            for (Map.Entry<UUID, Integer> e : this.naruszenia.entrySet()) {
+                if (e.getValue() != null && e.getValue() > 0) {
+                    sb.append(e.getKey()).append(": ").append(e.getValue()).append("\n");
+                }
+            }
+            Files.write(dir.resolve("naruszenia.yml"), sb.toString().getBytes(StandardCharsets.UTF_8),
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            this.naruszeniaDirty = false;
+        } catch (Exception e) {
+            this.plugin.getLogger().warning("Nie moge zapisac naruszenia.yml: " + e.getMessage());
+        }
+    }
+
+    /** Dopisz zdarzenie do historii (plik historia.log) - nick, UUID, cheat, godzina, powod, licznik. */
+    private void historia(Player p, CheckType typ, String powod, int c, boolean ban) {
+        try {
+            Path dir = this.plugin.getDataFolder().toPath();
+            Files.createDirectories(dir, new FileAttribute[0]);
+            String linia = "[" + LocalDateTime.now().format(TIME) + "] " + p.getName() + " (" + p.getUniqueId() + ") | "
+                    + typ.display() + " | " + (ban ? "AUTOMATIC BAN" : "blokada ruchu") + " | " + (powod == null ? "" : powod)
+                    + " | Violations: " + c + "/" + PROG_BAN_WYKRYC + "\n";
+            Files.write(dir.resolve("historia.log"), linia.getBytes(StandardCharsets.UTF_8),
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception ignore) {}
+    }
+
+    /** Rozeslij linie [ANTICHEAT] do adminow (widzacych alerty) i konsoli. */
+    private void naglosnij(String tekst) {
+        Component c = Kolory.tekst("<gold>[ANTICHEAT]</gold> " + this.mm.escapeTags(tekst));
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
+                viewer.sendMessage(c);
+            }
+        }
+        Bukkit.getConsoleSender().sendMessage(c);
+    }
+
+    /**
+     * JEDNO wspolne miejsce naliczania naruszen dla WSZYSTKICH checkow (walka i ruch).
+     * - ochrona przed podwojnym liczeniem tego samego zdarzenia (cooldown per gracz+check),
+     * - +1 do wspolnego, trwalego licznika (per UUID),
+     * - widoczny komunikat ZA KAZDYM naliczeniem: "nick | Cheat | blokada ruchu | Violations: X/5",
+     * - przy 5 -> auto-ban RAZ (guard banned), zapis historii, reset licznika.
+     * Zwraca true gdy gracz zostal wlasnie zbanowany.
+     */
+    public boolean naliczNaruszenie(Player player, PlayerData playerData, CheckType checkType, String powod, boolean ruch) {
+        if (playerData.banned || BellHubAC.bypass((Permissible)player) || this.plugin.lagging()) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        UUID id = player.getUniqueId();
+        // ochrona przed wielokrotnym naliczaniem tego samego zdarzenia (to samo wykrycie co tick)
+        EnumMap<CheckType, Long> m = this.ostNalicz.computeIfAbsent(id, k -> new EnumMap<CheckType, Long>(CheckType.class));
+        Long last = m.get(checkType);
+        if (last != null && now - last < NALICZ_COOLDOWN_MS) {
+            return false;
+        }
+        m.put(checkType, now);
+        int c = Math.min(PROG_BAN_WYKRYC, this.naruszenia.merge(id, 1, Integer::sum));
+        this.naruszeniaDirty = true;
+        this.naglosnij(player.getName() + " | " + checkType.display() + " | " + (ruch ? "blokada ruchu" : "wykrycie")
+                + " | " + (powod == null ? "" : powod) + " | Violations: " + c + "/" + PROG_BAN_WYKRYC);
+        this.historia(player, checkType, powod, c, false);
+        if (c >= PROG_BAN_WYKRYC) {
+            if (player.hasPermission("bellhubac.noban")) {
+                this.naglosnij(player.getName() + " | dostalby bana (5/5), ale ma uprawnienie bellhubac.noban");
+                this.naruszenia.put(id, 0);
+                this.naruszeniaDirty = true;
+                return false;
+            }
+            playerData.banned = true;
+            this.plugin.markBan();
+            this.plugin.bossBar().ban();
+            this.naglosnij(player.getName() + " | AUTOMATIC BAN | 5/5 violations");
+            this.historia(player, checkType, "5/5 naruszen", PROG_BAN_WYKRYC, true);
+            this.naruszenia.put(id, 0);
+            this.naruszeniaDirty = true;
+            String nick = player.getName();
+            Bukkit.getScheduler().runTask((Plugin) this.plugin,
+                    () -> Bukkit.dispatchCommand((CommandSender) Bukkit.getConsoleSender(), "tempban " + nick + " 7d cheaty"));
+            return true;
+        }
+        return false;
     }
 
     private static boolean lewituje(LivingEntity e) {
@@ -325,31 +452,11 @@ public final class ViolationManager {
         playerData.vl.put(checkType, d);
         this.plugin.markFlaga();
         this.blockHits(player, playerData, checkSettings, d);
-        // 18.12 Mateusz: 5 wyswietlen LACZNIE za COKOLWIEK (reach + hitbox + multiaura + komar + fly,
-        // dowolny mix) w 10 min = tempban 7d. Dziala NIEZALEZNIE od banEnabled (wymuszamy tempban przez konsole).
-        // Pomijamy liczenie tylko przy lagu serwera (ochrona przed falszywka) i gracza z bellhubac.noban/bypass.
-        if (!this.plugin.lagging() && !BellHubAC.bypass((Permissible)player)) {
-            ArrayDeque wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new ArrayDeque());
-            wyk.addLast(l);
-            while (!wyk.isEmpty() && l - (Long)wyk.peekFirst() > 600000L) {
-                wyk.removeFirst();
-            }
-            if (wyk.size() >= 5) {
-                wyk.clear();
-                if (player.hasPermission("bellhubac.noban")) {
-                    this.notifyStaff("<white>" + player.getName() + "</white> <gray>dostalby bana za 5 wykryc, ale ma</gray> <yellow>bellhubac.noban</yellow>");
-                } else {
-                    playerData.banned = true;
-                    this.plugin.markBan();
-                    this.plugin.bossBar().ban();
-                    this.alert(player, playerData, checkType, d, (String)object + " [5 wykryc = ban]", l);
-                    this.log(player, checkType, d, (String)object + " BAN (tempban 7d) za 5 wykryc lacznie");
-                    String nick = player.getName();
-                    Bukkit.getScheduler().runTask((Plugin)this.plugin, () -> Bukkit.dispatchCommand((CommandSender)Bukkit.getConsoleSender(), (String)("tempban " + nick + " 7d cheaty")));
-                    this.notifyStaff("<red>" + nick + "</red> <gray>zbanowany (tempban 7d) za</gray> <white>5 wykryc lacznie</white>");
-                    return;
-                }
-            }
+        // WSPOLNY, TRWALY licznik naruszen: kazde wykrycie (walka tez) +1 do tego samego licznika;
+        // 5 = auto-ban. Komunikat "[ANTICHEAT] nick | Cheat | ... | Violations: X/5" i historia leca
+        // wewnatrz naliczNaruszenie. Zwraca true gdy wlasnie zbanowano -> konczymy.
+        if (this.naliczNaruszenie(player, playerData, checkType, (String) object, false)) {
+            return;
         }
         if (!bl && !LAGODNE.contains((Object)checkType) && playerData.repeat(checkType, 180000L) >= 4) {
             bl = true;
@@ -425,44 +532,29 @@ public final class ViolationManager {
 
     // Alert z nowych, ostroznych wykrywaczy ruchu (FlyMonitor/SpeedTimerMonitor).
     // Pomija panel/enabled i twardy blok FLY w flag(). ALERT-ONLY: admin widzi, brak bana/VL.
-    public void alertRuch(Player player, PlayerData playerData, CheckType checkType, String string) {
+    public boolean alertRuch(Player player, PlayerData playerData, CheckType checkType, String string) {
         if (BellHubAC.bypass((Permissible)player)) {
-            return;
+            return false;
         }
         long now = System.currentTimeMillis();
-        if (this.alert(player, playerData, checkType, playerData.vl(checkType), string, now)) {
+        boolean pokazane = this.alert(player, playerData, checkType, playerData.vl(checkType), string, now);
+        if (pokazane) {
             this.log(player, checkType, playerData.vl(checkType), string);
             this.plugin.bossBar().warning(player, checkType, string);
         }
+        return pokazane;
     }
 
-    // Jak alertRuch, ale wykrycie LICZY SIE do bana po 5 lacznie (ten sam licznik co flag()).
-    // Uzywane przez FlyMonitor/SpeedTimerMonitor gdy Mateusz chce bana za ruch.
+    // Alert z monitorow ruchu (Fly/Speed/Timer/Web/...). Pokazuje szczegolowy alert (throttle 400ms)
+    // i - gdy alert faktycznie poszedl - dolicza do WSPOLNEGO, TRWALEGO licznika naruszen (5 = ban),
+    // z komunikatem "[ANTICHEAT] nick | Cheat | blokada ruchu | Violations: X/5". Liczymy tylko
+    // widoczne wykrycia, wiec jeden ciagly ruch nie nalicza co tick (ochrona przed falszywym banem).
     public void alertRuchBan(Player player, PlayerData playerData, CheckType checkType, String string) {
-        this.alertRuch(player, playerData, checkType, string);
-        long l = System.currentTimeMillis();
-        if (this.plugin.lagging() || BellHubAC.bypass((Permissible)player)) {
+        boolean pokazane = this.alertRuch(player, playerData, checkType, string);
+        if (!pokazane) {
             return;
         }
-        ArrayDeque<Long> wyk = WYKRYCIA.computeIfAbsent(playerData, k -> new ArrayDeque<Long>());
-        wyk.addLast(l);
-        while (!wyk.isEmpty() && l - wyk.peekFirst() > OKNO_BAN_WYKRYC_MS) {
-            wyk.removeFirst();
-        }
-        if (wyk.size() >= PROG_BAN_WYKRYC) {
-            wyk.clear();
-            if (player.hasPermission("bellhubac.noban")) {
-                this.notifyStaff("<white>" + player.getName() + "</white> <gray>dostalby bana za 5 wykryc, ale ma</gray> <yellow>bellhubac.noban</yellow>");
-            } else {
-                playerData.banned = true;
-                this.plugin.markBan();
-                this.plugin.bossBar().ban();
-                this.log(player, checkType, 0.0, string + " BAN (tempban 7d) za 5 wykryc lacznie");
-                String nick = player.getName();
-                Bukkit.getScheduler().runTask((Plugin)this.plugin, () -> Bukkit.dispatchCommand((CommandSender)Bukkit.getConsoleSender(), (String)("tempban " + nick + " 7d cheaty")));
-                this.notifyStaff("<red>" + nick + "</red> <gray>zbanowany (tempban 7d) za</gray> <white>5 wykryc lacznie</white>");
-            }
-        }
+        this.naliczNaruszenie(player, playerData, checkType, string, true);
     }
 
     private boolean countBlatant(PlayerData playerData, CheckType checkType, Settings settings, long l) {

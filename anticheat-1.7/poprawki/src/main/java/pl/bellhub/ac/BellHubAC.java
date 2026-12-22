@@ -156,6 +156,7 @@ implements Listener {
         this.settings = new Settings(this.getConfig());
         this.violations = new ViolationManager(this);
         this.violations.wczytajNauke();
+        this.violations.wczytajNaruszenia();
         this.bossBar = new BossBarManager(this);
         this.movement = new MovementCheck(this);
         this.combat = new CombatCheck(this);
@@ -227,6 +228,8 @@ implements Listener {
         Bukkit.getScheduler().runTaskTimer((Plugin)this, this::tick, 1L, 1L);
         this.scheduleDecay();
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::flushLog, 40L, 40L);
+        // trwaly licznik naruszen zapisywany co 10 s (jesli cos sie zmienilo) - przezywa restart
+        Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::zapiszNaruszenia, 200L, 200L);
         this.bossBar.start();
         this.getLogger().info("BellHubAC aktywny (licencja OK).");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
@@ -298,6 +301,7 @@ implements Listener {
         }
         if (this.violations != null) {
             this.violations.flushLog();
+            this.violations.zapiszNaruszenia();
         }
         this.data.clear();
         this.mobHistory.clear();
