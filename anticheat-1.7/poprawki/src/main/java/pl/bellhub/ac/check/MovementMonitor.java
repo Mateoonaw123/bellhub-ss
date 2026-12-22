@@ -45,6 +45,15 @@ public class MovementMonitor implements Listener {
     private static final double CLIMB_MAX = 0.24;
     private static final int CLIMB_POD = 4;
 
+    // NOFALL: zmierzony spadek (bloki), przy ktorym serwer MUSI juz widziec upadek
+    private static final double NOFALL_MIN = 4.0;
+    private static final double NOFALL_FALLDIST_MAX = 2.0;   // serwer widzi mniej = ukrywanie upadku
+    // AIR MOVEMENT (air-strafe): przyrost poziomej predkosci w powietrzu ponad vanilla (~0.02/tick)
+    private static final double AIR_ACCEL_MAX = 0.20;        // 10x vanilla = wyraznie dodane
+    private static final int AIR_POD = 3;
+    // INVALID MOVEMENT: niemozliwa pozioma predkosc w 1 ticku bez teleportu/knockbacku (blink)
+    private static final double INVALID_H = 1.0;             // sprint ~0.3; >1.0 = niemozliwe
+
     private static final long GRACE_MS = 2500L;
 
     private final WeakHashMap<Player, Double> lastDy = new WeakHashMap<Player, Double>();
@@ -52,6 +61,9 @@ public class MovementMonitor implements Listener {
     private final WeakHashMap<Player, Integer> phasePod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Integer> spiderPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Integer> climbPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Double> spadek = new WeakHashMap<Player, Double>();        // nasz zmierzony spadek
+    private final WeakHashMap<Player, Double> prevPozioma = new WeakHashMap<Player, Double>();
+    private final WeakHashMap<Player, Integer> strafePod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
 
     public MovementMonitor(BellHubAC plugin) {
@@ -76,6 +88,9 @@ public class MovementMonitor implements Listener {
         this.phasePod.put(p, 0);
         this.spiderPod.put(p, 0);
         this.climbPod.put(p, 0);
+        this.spadek.put(p, 0.0);
+        this.strafePod.put(p, 0);
+        this.prevPozioma.remove(p);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -98,6 +113,11 @@ public class MovementMonitor implements Listener {
 
         double prevDy = this.lastDy.containsKey(p) ? this.lastDy.get(p) : 0.0;
         this.lastDy.put(p, dy);
+
+        // NOFALL / AIR MOVEMENT / INVALID MOVEMENT liczymy ZAWSZE (niezaleznie od dalszych
+        // returnow przy drabinie/wodzie) - kazdy feeduje wspolny licznik przez flag()->alertRuchBan.
+        this.sprawdzNoFall(p, to, dy);
+        this.sprawdzAirInvalid(p, from, to, dx, dz, dy, pozioma);
 
         boolean wCieczy = this.wCieczy(to);
         boolean naDrabinie = this.naDrabinie(to);
@@ -213,6 +233,79 @@ public class MovementMonitor implements Listener {
 
     private void flag(Player p, CheckType typ, String powod) {
         this.plugin.violations().alertRuchBan(p, this.plugin.data(p), typ, powod);
+    }
+
+    /**
+     * NOFALL: mierzymy wlasny spadek (sumę opadania). Gdy gracz spadl juz sporo (>= NOFALL_MIN
+     * bloku) a serwer wciaz nie widzi upadku (getFallDistance ~0 = klient oklamuje onGround, by
+     * uniknac obrazen) i dalej leci w dol -> nofall. Pomijamy wode/lawe/drabine/pajeczyne/
+     * slow_falling/levitation/elytre/pojazd (tam brak obrazen jest legalny).
+     */
+    private void sprawdzNoFall(Player p, Location to, double dy) {
+        if (!this.plugin.panelAktywny(CheckType.NOFALL)) { this.spadek.put(p, 0.0); return; }
+        if (this.wCieczy(to) || this.naDrabinie(to) || p.isGliding() || p.isInsideVehicle()
+                || p.hasPotionEffect(PotionEffectType.SLOW_FALLING)
+                || p.hasPotionEffect(PotionEffectType.LEVITATION)
+                || this.spowalniaFall(to)) { this.spadek.put(p, 0.0); return; }
+        double luka = this.lukaPodNogami(to);
+        if (luka <= 0.30) { this.spadek.put(p, 0.0); return; }   // na/przy ziemi - zeruj
+        if (dy < -0.1) {
+            this.spadek.put(p, this.spadek.getOrDefault(p, 0.0) + (-dy));
+        }
+        double s = this.spadek.getOrDefault(p, 0.0);
+        if (s >= NOFALL_MIN && p.getFallDistance() < NOFALL_FALLDIST_MAX && dy < -0.3) {
+            this.flag(p, CheckType.NOFALL,
+                    String.format("nofall (spadek %.1f bloku, serwer widzi tylko %.1f)", s, p.getFallDistance()));
+            this.spadek.put(p, 0.0);
+        }
+    }
+
+    /**
+     * INVALID MOVEMENT: pozioma predkosc w JEDNYM ticku niemozliwa bez teleportu/knockbacku
+     * (blink/teleport-hack) -> INVMOVE. AIR MOVEMENT: przyrost poziomej predkosci W POWIETRZU
+     * ponad vanilla (air-strafe/air-accel) przez kilka ticikow -> STRAFE. Oba pomijaja knockback
+     * (noDamageTicks), riptide, elytre, pojazd, wode.
+     */
+    private void sprawdzAirInvalid(Player p, Location from, Location to, double dx, double dz, double dy, double pozioma) {
+        double prevH = this.prevPozioma.getOrDefault(p, pozioma);
+        this.prevPozioma.put(p, pozioma);
+        boolean knock = p.getNoDamageTicks() > 0 || p.isRiptiding() || p.isInsideVehicle() || p.isGliding();
+
+        // INVALID MOVEMENT (blink/teleport bez eventu teleportu)
+        if (this.plugin.panelAktywny(CheckType.INVMOVE) && !knock && pozioma > INVALID_H) {
+            this.flag(p, CheckType.INVMOVE,
+                    String.format("invalid-move (%.2f kratki poziomo w 1 tick bez powodu)", pozioma));
+            this.strafePod.put(p, 0);
+            return;
+        }
+
+        // AIR MOVEMENT (air-strafe): przyspieszenie poziome w powietrzu
+        double luka = this.lukaPodNogami(to);
+        boolean wPowietrzu = luka > 0.40;
+        if (this.plugin.panelAktywny(CheckType.STRAFE) && wPowietrzu && !knock && !p.isInWater()
+                && pozioma > 0.20 && (pozioma - prevH) > AIR_ACCEL_MAX) {
+            int c = this.strafePod.getOrDefault(p, 0) + 1;
+            this.strafePod.put(p, c);
+            if (c >= AIR_POD) {
+                this.flag(p, CheckType.STRAFE,
+                        String.format("air-move (przyspieszenie w powietrzu +%.2f kr/tick)", pozioma - prevH));
+                this.strafePod.put(p, 0);
+            }
+        } else {
+            this.strafePod.put(p, 0);
+        }
+    }
+
+    /** Bloki ktore legalnie spowalniaja/anuluja spadek (nie nofall). */
+    private boolean spowalniaFall(Location loc) {
+        for (int dyy = 0; dyy <= 1; dyy++) {
+            String n = loc.clone().add(0, dyy, 0).getBlock().getType().name();
+            if (n.contains("COBWEB") || n.contains("POWDER_SNOW") || n.contains("SWEET_BERRY")
+                    || n.contains("SCAFFOLDING") || n.contains("HONEY") || n.contains("SLIME")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Vanilla start skoku: 0.42 + 0.1/poziom Jump Boost, z zapasem. */

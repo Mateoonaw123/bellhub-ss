@@ -371,7 +371,12 @@ public final class ViolationManager {
                 || checkType == CheckType.WEBBYPASS || checkType == CheckType.NOSLOW
                 || checkType == CheckType.STEP || checkType == CheckType.WATERWALK
                 || checkType == CheckType.FASTCLIMB || checkType == CheckType.SPIDER
-                || checkType == CheckType.PHASE || checkType == CheckType.HIGHJUMP) {
+                || checkType == CheckType.PHASE || checkType == CheckType.HIGHJUMP
+                || checkType == CheckType.NOFALL || checkType == CheckType.STRAFE
+                || checkType == CheckType.INVMOVE) {
+            // Ruch obsluguja WYLACZNIE nowe monitory (FlyMonitor/SpeedTimerMonitor/MovementMonitor)
+            // przez alertRuchBan -> naliczNaruszenie. Stare checki (FlyCheck/MovementCheck/Zegar)
+            // sa tu twardo blokowane, zeby nie dublowac ani nie falszowac na cross-version.
             return;
         }
         Long evUntil = EVENTOWKA.get(playerData);

@@ -128,7 +128,10 @@ implements Listener {
         // pelna kategoria ruchu (1.7.53) - jak GrimAC
         pl.bellhub.ac.check.CheckType.STEP, pl.bellhub.ac.check.CheckType.HIGHJUMP,
         pl.bellhub.ac.check.CheckType.WATERWALK, pl.bellhub.ac.check.CheckType.PHASE,
-        pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB
+        pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB,
+        // 1.7.64: NoFall / Air Movement (strafe) / Invalid Movement
+        pl.bellhub.ac.check.CheckType.NOFALL, pl.bellhub.ac.check.CheckType.STRAFE,
+        pl.bellhub.ac.check.CheckType.INVMOVE
     };
     private static final pl.bellhub.ac.check.CheckType[] PANEL_DOMYSLNE = {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
@@ -137,7 +140,9 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.TIMER, pl.bellhub.ac.check.CheckType.WEBBYPASS,
         pl.bellhub.ac.check.CheckType.STEP, pl.bellhub.ac.check.CheckType.HIGHJUMP,
         pl.bellhub.ac.check.CheckType.WATERWALK, pl.bellhub.ac.check.CheckType.PHASE,
-        pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB
+        pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB,
+        pl.bellhub.ac.check.CheckType.NOFALL, pl.bellhub.ac.check.CheckType.STRAFE,
+        pl.bellhub.ac.check.CheckType.INVMOVE
     };
 
     public void onEnable() {
