@@ -24,8 +24,10 @@ import pl.bellhub.ac.check.CheckType;
 public class SpeedTimerMonitor implements Listener {
     private final BellHubAC plugin;
 
-    // SPEED (po ziemi i w powietrzu; bursty sprint-jump sa ponizej progu)
-    private static final double PROG_BPT = 0.70;   // kr/tick (sprint ~0.28, Speed II sprint ~0.37)
+    // SPEED - model przewidywanej maks. predkosci (jak Grim: stan gracza -> limit).
+    // Vanilla: chod ~0.216, sprint ~0.281, szczyt sprint-jumpa ~0.33 kr/tick. PROG_BAZA to
+    // twardy sufit z zapasem (0.40), ponizej tego nigdy nie flagujemy. Efekt Speed i lod podnosza prog.
+    private static final double PROG_BAZA = 0.40;  // kr/tick - sufit legalnego sprint-jumpa + zapas na ping
     private static final int SPEED_POD_RZAD = 6;
 
     // TIMER (ruchy/sek; norma ~20). DENY od TIMER_DENY, BAN od TIMER_BAN przez TIMER_SEK sekund.
@@ -137,10 +139,9 @@ public class SpeedTimerMonitor implements Listener {
         }
 
         // ---------- SPEED ---------- (po ziemi i w powietrzu; fly lapie FlyMonitor)
-        double prog = PROG_BPT + this.bonusSpeed(p);
-        if (this.naLodzie(to)) prog += 0.35;   // sprint po lodzie jest znacznie szybszy
+        double prog = this.maksPredkosc(p, to);
         if (this.plugin.debugging(p) && pozioma > 0.15) {
-            this.plugin.debug(p, String.format("[speed] %.2f kr/tick (prog %.2f)", pozioma, prog));
+            this.plugin.debug(p, String.format("[speed] %.3f kr/tick (prog %.3f)", pozioma, prog));
         }
         if (pozioma > prog && this.plugin.panelAktywny(CheckType.SPEED)) {
             int c = this.speedPod.getOrDefault(p, 0) + 1;
@@ -171,12 +172,19 @@ public class SpeedTimerMonitor implements Listener {
         return m == Material.COBWEB || m == Material.SWEET_BERRY_BUSH || m == Material.POWDER_SNOW;
     }
 
-    private double bonusSpeed(Player p) {
+    /**
+     * Przewidywana maks. pozioma predkosc dla stanu gracza (jak Grim: stan -> limit).
+     * Bazowy sufit sprint-jumpa + modyfikatory: efekt Speed (~+20%/poziom) i lod (slizg).
+     */
+    private double maksPredkosc(Player p, Location to) {
+        double prog = PROG_BAZA;
         if (p.hasPotionEffect(PotionEffectType.SPEED)) {
-            int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1;
-            return 0.06 * amp;
+            int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1; // poziom 1,2,...
+            prog *= (1.0 + 0.20 * amp);  // Speed zwieksza atrybut ruchu ~20% na poziom
         }
-        return 0.0;
+        // Dolphin's Grace dziala tylko w wodzie (tam i tak pomijamy). Lod: sprint-slizg jest duzo szybszy.
+        if (this.naLodzie(to)) prog += 0.25;
+        return prog;
     }
 
     private boolean pomijaj(Player p) {

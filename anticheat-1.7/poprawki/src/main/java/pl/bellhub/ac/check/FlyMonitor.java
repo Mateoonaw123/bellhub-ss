@@ -36,6 +36,9 @@ public class FlyMonitor implements Listener {
     private static final int PROG_WZNOS = 10;     // ticikow ciaglego wznoszenia = fly
     private static final int PROG_HOVER = 24;     // ticikow hoveru w powietrzu = fly
     private static final int PROG_NOGRAV = 30;    // ticikow w powietrzu bez realnego spadku
+    private static final int PROG_ANTIGRAV = 8;   // ticikow bez grawitacji (predykcja) = fly - najszybszy sygnal
+    private static final double GRAW = 0.08;      // vanilla: przyspieszenie grawitacyjne (kr/tick^2)
+    private static final double DRAG = 0.98;      // vanilla: opor pionowy
     private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
     private static final double SKAN_DOL = 4.0;   // jak gleboko szukamy podlogi
     private static final long GRACE_MS = 2500L;
@@ -44,6 +47,8 @@ public class FlyMonitor implements Listener {
     private final WeakHashMap<Player, Integer> airT = new WeakHashMap<Player, Integer>();     // ticki w powietrzu
     private final WeakHashMap<Player, Integer> hoverT = new WeakHashMap<Player, Integer>();   // ticki hoveru
     private final WeakHashMap<Player, Double> minDy = new WeakHashMap<Player, Double>();       // najnizsze dy w serii lotu
+    private final WeakHashMap<Player, Double> lastDy = new WeakHashMap<Player, Double>();      // dy z poprzedniego ticka (predykcja)
+    private final WeakHashMap<Player, Integer> antiGrav = new WeakHashMap<Player, Integer>();  // ticki lamania grawitacji
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
 
     public FlyMonitor(BellHubAC plugin) {
@@ -67,6 +72,8 @@ public class FlyMonitor implements Listener {
         this.airT.put(p, 0);
         this.hoverT.put(p, 0);
         this.minDy.put(p, 0.0);
+        this.antiGrav.put(p, 0);
+        this.lastDy.remove(p);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -105,16 +112,33 @@ public class FlyMonitor implements Listener {
         } else {
             this.hoverT.put(p, 0);
         }
+        // D) PREDYKCJA GRAWITACJI (jak Grim): w powietrzu bez skoku dy MUSI maleć wg wzoru vanilla
+        //    dy_next = dy_prev*0.98 - 0.08. Jesli gracz NIE przyspiesza w dol tak jak wymaga grawitacja
+        //    (dy zostaje wyzej niz oczekiwane) przez >= PROG_ANTIGRAV ticikow = anty-grawitacja = fly.
+        //    To najszybszy i najpewniejszy sygnal: lapie hover, powolne opadanie i trzymanie wysokosci.
+        if (this.lastDy.containsKey(p)) {
+            double prevDy = this.lastDy.get(p);
+            double oczekiwane = prevDy * DRAG - GRAW;   // na ile dy powinno spasc w tym ticku
+            // dy wyraznie wyzsze od oczekiwanego = grawitacja nie dziala; -0.5 chroni przed realnym szybkim spadkiem
+            if (dy > oczekiwane + 0.06 && dy > -0.5) {
+                this.antiGrav.put(p, this.antiGrav.getOrDefault(p, 0) + 1);
+            } else {
+                this.antiGrav.put(p, 0);
+            }
+        }
+        this.lastDy.put(p, dy);
 
         if (this.plugin.debugging(p) && air % 5 == 0) {
-            this.plugin.debug(p, String.format("[fly] luka=%.2f dy=%.3f powietrze=%ds wznos=%d hover=%d minDy=%.2f",
+            this.plugin.debug(p, String.format("[fly] luka=%.2f dy=%.3f powietrze=%ds wznos=%d hover=%d antigrav=%d minDy=%.2f",
                     luka, dy, air / 20, this.wznos.getOrDefault(p, 0), this.hoverT.getOrDefault(p, 0),
-                    this.minDy.getOrDefault(p, 0.0)));
+                    this.antiGrav.getOrDefault(p, 0), this.minDy.getOrDefault(p, 0.0)));
         }
 
         boolean fly = false;
         String powod = null;
-        if (this.wznos.getOrDefault(p, 0) >= PROG_WZNOS) {
+        if (this.antiGrav.getOrDefault(p, 0) >= PROG_ANTIGRAV) {
+            fly = true; powod = "fly (lamie grawitacje " + this.antiGrav.get(p) + " ticikow - predykcja)";
+        } else if (this.wznos.getOrDefault(p, 0) >= PROG_WZNOS) {
             fly = true; powod = "fly (wznosi sie " + this.wznos.get(p) + " ticikow z rzedu)";
         } else if (this.hoverT.getOrDefault(p, 0) >= PROG_HOVER) {
             fly = true; powod = "fly (wisi w powietrzu " + (this.hoverT.get(p) / 20) + "s)";
@@ -131,6 +155,7 @@ public class FlyMonitor implements Listener {
             p.setVelocity(new Vector(0.0, -0.4, 0.0));
             // zbij liczniki, zeby alert nie szedl co tick (ale zostaw lekki zapas na kolejne cofanie)
             this.wznos.put(p, 0);
+            this.antiGrav.put(p, Math.max(0, PROG_ANTIGRAV - 4));
             this.hoverT.put(p, Math.max(0, PROG_HOVER - 10));
             this.airT.put(p, Math.max(0, PROG_NOGRAV - 10));
         }
