@@ -68,6 +68,8 @@ public class SpeedTimerMonitor implements Listener {
     private final WeakHashMap<Player, Long> ostTimerSek = new WeakHashMap<Player, Long>();
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
     private final WeakHashMap<Player, Boolean> bylNaZiemi = new WeakHashMap<Player, Boolean>();  // czy w poprzednim ruchu gracz byl na ziemi
+    private final WeakHashMap<Player, Integer> ziemiaCiag = new WeakHashMap<Player, Integer>();  // ticki z rzedu na ziemi (ped skoku opada)
+    private static final int USE_ZIEMIA_CIAG = 3;  // noslow-jedzenie liczony dopiero po 3 tickach ciaglego stania (po skoku ped opadl)
     private final WeakHashMap<Player, Long> ostGlide = new WeakHashMap<Player, Long>();  // ostatni tick lotu elytra (grace po zmianie elytry)
     private static final long GLIDE_GRACE_MS = 2000L;  // po elytrze ped opada ~2s - nie karz za speed
     // Jedzenie/picie: dopiero po kilku tickach uzywania predkosc spada do skradania. Start jedzenia
@@ -192,8 +194,16 @@ public class SpeedTimerMonitor implements Listener {
         // WAZNE (naprawa): gdy gracz ZACZYNA jesc/pic w biegu, przez pierwsze ~10 ticikow nadal
         // niesie ped sprintu (fizyka opoznienia) - to NIE jest noslow i nie wolno go wtedy cofac.
         // Liczymy dopiero gdy przedmiot jest uzywany >= USE_START_TICKI (ped juz opadl do skradania).
+        // WAZNE (naprawa 1.7.85): gdy gracz je/pije i SKACZE, skok niesie legalny ped poziomy
+        // przez cale lukiem (bezwladnosc powietrzna) - to NIE jest noslow. Noslow w vanilla da sie
+        // wykryc tylko NA ZIEMI (sprint trzymany mimo jedzenia). W powietrzu nie oceniamy.
         int uzywaneTicki = p.getActiveItemUsedTime();
+        // licznik ciaglego stania na ziemi (zeruje sie gdy w powietrzu = po skoku ped jeszcze niesie)
+        boolean naZiemiTeraz = this.naZiemi(to);
+        int zc = naZiemiTeraz ? this.ziemiaCiag.getOrDefault(p, 0) + 1 : 0;
+        this.ziemiaCiag.put(p, zc);
         if ((p.isHandRaised() || p.isBlocking()) && uzywaneTicki >= USE_START_TICKI && pozioma > USE_PROG
+                && zc >= USE_ZIEMIA_CIAG
                 && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
             int c = this.usePod.getOrDefault(p, 0) + 1;
             this.usePod.put(p, c);
