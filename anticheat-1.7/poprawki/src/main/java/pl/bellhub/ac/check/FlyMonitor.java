@@ -203,10 +203,13 @@ public class FlyMonitor implements Listener {
     }
 
     private boolean pomijaj(Player p) {
-        // LEGALNE LATANIE: Creative/Spectator nigdy nie cofamy (maja wbudowany lot)
+        // Mateusz: Creative i Spectator maja byc TEZ sprawdzane (nie pomijane) - lot ma byc blokowany
+        // dla WSZYSTKICH. Dlatego NIE pomijamy po trybie gry ani po isFlying/allowFlight gdy to
+        // Creative/Spectator. Elytra (gliding) nadal legalna dla kazdego.
         org.bukkit.GameMode gm = p.getGameMode();
-        if (gm == org.bukkit.GameMode.CREATIVE || gm == org.bukkit.GameMode.SPECTATOR) return true;
-        if (p.isGliding() || p.isFlying() || p.getAllowFlight()) return true;
+        boolean kreatywny = gm == org.bukkit.GameMode.CREATIVE || gm == org.bukkit.GameMode.SPECTATOR;
+        if (p.isGliding()) return true;
+        if (!kreatywny && (p.isFlying() || p.getAllowFlight())) return true;
         if (p.isInsideVehicle()) return true;
         if (p.isRiptiding()) return true;
         if (p.getNoDamageTicks() > 0) return true;
