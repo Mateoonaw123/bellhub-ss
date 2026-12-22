@@ -354,7 +354,7 @@ public final class ViolationManager {
     /** Rozeslij linie [ANTICHEAT] do adminow (widzacych alerty) i konsoli. */
     private void naglosnij(String tekst) {
         KonfigAC k = this.plugin.konfigAC();
-        String nazwa = (k != null && k.nazwaAC != null && !k.nazwaAC.trim().isEmpty()) ? k.nazwaAC : "BellHubAC";
+        String nazwa = (k != null && k.nazwaAC != null && !k.nazwaAC.trim().isEmpty()) ? k.nazwaAC : "Vexorac";
         Component c = Kolory.tekst("<gold>[" + this.mm.escapeTags(nazwa) + "]</gold> " + this.mm.escapeTags(tekst));
         for (Player viewer : Bukkit.getOnlinePlayers()) {
             if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
@@ -367,7 +367,7 @@ public final class ViolationManager {
     /** Nazwa antycheata z configu (do prefixu alertow). */
     private String nazwaAC() {
         KonfigAC k = this.plugin.konfigAC();
-        return (k != null && k.nazwaAC != null && !k.nazwaAC.trim().isEmpty()) ? k.nazwaAC : "BellHubAC";
+        return (k != null && k.nazwaAC != null && !k.nazwaAC.trim().isEmpty()) ? k.nazwaAC : "Vexorac";
     }
 
     /** DOKLADNY format alertu wg specyfikacji:
@@ -393,7 +393,7 @@ public final class ViolationManager {
     private String komendaBana(Player p, CheckType typ, String powod) {
         KonfigAC k = this.plugin.konfigAC();
         String wzor = (k != null && k.banKomenda != null && !k.banKomenda.trim().isEmpty())
-                ? k.banKomenda : "tempban {gracz} {dni}d Cheaty - BellHubAC";
+                ? k.banKomenda : "tempban {gracz} {dni}d Cheaty - Vexorac";
         int dni = k != null ? k.dniBana : 7;
         String cmd = wzor
                 .replace("{gracz}", p.getName())

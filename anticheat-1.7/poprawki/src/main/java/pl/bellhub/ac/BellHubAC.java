@@ -178,6 +178,8 @@ implements Listener {
         AcCommand acCommand = new AcCommand(this);
         this.gui = new pl.bellhub.ac.GuiMenu(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.gui, (Plugin)this);
+        this.banLista = new pl.bellhub.ac.BanListaGui(this);
+        Bukkit.getPluginManager().registerEvents((Listener)this.banLista, (Plugin)this);
         for (String string : List.of("ac", "alerts")) {
             PluginCommand pluginCommand = this.getCommand(string);
             if (pluginCommand == null) continue;
@@ -338,6 +340,8 @@ implements Listener {
     public void markBan() { this.banyDzis++; }
     private pl.bellhub.ac.GuiMenu gui;
     public pl.bellhub.ac.GuiMenu gui() { return this.gui; }
+    private pl.bellhub.ac.BanListaGui banLista;
+    public pl.bellhub.ac.BanListaGui banLista() { return this.banLista; }
     /** Czy plugin jest aktywny (licencja OK / auto-aktywacja). Bez tego checki sa wylaczone. */
     public boolean aktywowany() { return this.zarejestrowano; }
     public pl.bellhub.ac.check.CheckType[] panelChecki() { return PANEL_CHECKI; }

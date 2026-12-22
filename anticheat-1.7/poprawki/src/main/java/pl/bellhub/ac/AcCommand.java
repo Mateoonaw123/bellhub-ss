@@ -74,26 +74,61 @@ public final class AcCommand implements TabExecutor {
                 return true;
             }
             this.plugin.aktywuj();
-            this.send(commandSender, "<green>Licencja OK! BellHubAC w\u0142\u0105czony na tym serwerze. Checki dzialaja.");
+            this.send(commandSender, "<green>Licencja OK! Vexorac w\u0142\u0105czony na tym serwerze. Checki dzialaja.");
             return true;
         }
 
-        // ===== Panel administratora: /anticheat info|violations|reset|reload|alerts =====
-        if (sub.equals("reload")) {
-            if (!this.can(commandSender, "reload") && !commandSender.hasPermission("bellhubac.admin")) {
+        // ===== Komendy (Mateusz): id, gui, list, nazwa, alerts, bossbar (+ ukryte acces/reload) =====
+
+        // /ac list - GUI zbanowanych graczy (za co i kiedy); klik = odbanuj
+        if (sub.equals("list") || sub.equals("lista") || sub.equals("bany")) {
+            if (!(commandSender instanceof Player)) {
+                this.send(commandSender, "<gray>Liste otworzysz w grze: <white>/ac list");
+                return true;
+            }
+            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "list")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
-            this.plugin.reloadConfig();
-            this.send(commandSender, "<green>Przeladowano konfiguracje (config + anticheat.yml).");
+            if (this.plugin.banLista() == null) {
+                this.send(commandSender, "<red>Lista jeszcze niegotowa, sprobuj za chwile.");
+                return true;
+            }
+            this.plugin.banLista().otworz((Player) commandSender);
             return true;
         }
+
+        // /ac nazwa <nazwa> - ustaw nazwe antycheata (alerty, ban) i zapisz do configu
+        if (sub.equals("nazwa") || sub.equals("name")) {
+            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "nazwa")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            if (args.length < 2) {
+                String teraz = this.plugin.konfigAC() != null ? this.plugin.konfigAC().nazwaAC : "Vexorac";
+                this.send(commandSender, "<gray>Obecna nazwa: <white>" + teraz
+                        + "</white> <gray>| Uzycie: <white>/ac nazwa <nowa nazwa>");
+                return true;
+            }
+            String nowa = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).trim();
+            if (this.plugin.konfigAC() == null) {
+                this.send(commandSender, "<red>Konfiguracja niegotowa.");
+                return true;
+            }
+            this.plugin.konfigAC().ustawNazwa(nowa);
+            this.send(commandSender, "<green>Nazwa antycheata ustawiona na <white>" + nowa
+                    + "</white><green>. Widac ja w alertach i powodzie bana.");
+            return true;
+        }
+
+        // /ac alerts [on|off] - pokazuj alerty na chacie
         if (sub.equals("alerts") || sub.equals("alerty")) {
             if (!(commandSender instanceof Player)) {
                 this.send(commandSender, "<gray>Alerty on/off dziala tylko w grze.");
                 return true;
             }
-            if (!commandSender.hasPermission("bellhubac.admin") && !commandSender.hasPermission("bellhubac.alerts")) {
+            if (!commandSender.hasPermission("bellhubac.admin") && !commandSender.hasPermission("bellhubac.alerts")
+                    && !this.can(commandSender, "alerts")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
@@ -109,88 +144,32 @@ public final class AcCommand implements TabExecutor {
             }
             return true;
         }
-        if (sub.equals("violations") || sub.equals("vl") || sub.equals("info")) {
-            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "violations")) {
+
+        // /ac bossbar [on|off] - wlacz/wylacz bossbar dla siebie
+        if (sub.equals("bossbar") || sub.equals("boss")) {
+            if (!(commandSender instanceof Player)) {
+                this.send(commandSender, "<gray>Bossbar dziala tylko w grze.");
+                return true;
+            }
+            if (!commandSender.hasPermission("bellhubac.admin") && !commandSender.hasPermission("bellhubac.bossbar")
+                    && !this.can(commandSender, "bossbar")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
-            if (args.length < 2) {
-                this.send(commandSender, "<gray>Uzycie: <white>/anticheat " + sub + " <gracz>");
-                return true;
-            }
-            Player cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
-            java.util.UUID uid = cel != null ? cel.getUniqueId()
-                    : org.bukkit.Bukkit.getOfflinePlayer(args[1]).getUniqueId();
-            String nick = cel != null ? cel.getName() : args[1];
-            if (sub.equals("info")) {
-                this.send(commandSender, "<gray>Gracz <white>" + nick + "</white> | aktywny antycheat: "
-                        + (this.plugin.aktywowany() ? "<green>TAK" : "<red>NIE")
-                        + " <gray>| online: " + (cel != null ? "<green>tak" : "<gray>nie"));
-            }
-            java.util.Map<pl.bellhub.ac.check.CheckType, Integer> vl = this.plugin.violations().naruszeniaMapa(uid);
-            if (vl.isEmpty()) {
-                this.send(commandSender, "<gray>Naruszenia <white>" + nick + "</white>: <green>brak (0).");
-            } else {
-                StringBuilder sb = new StringBuilder();
-                for (java.util.Map.Entry<pl.bellhub.ac.check.CheckType, Integer> en : vl.entrySet()) {
-                    if (sb.length() > 0) sb.append("<gray>, ");
-                    sb.append("<white>").append(en.getKey().display()).append(" <yellow>").append(en.getValue());
-                }
-                this.send(commandSender, "<gray>Naruszenia <white>" + nick + "</white>: " + sb);
-            }
+            boolean widoczny = this.plugin.bossBar().toggle((Player) commandSender,
+                    args.length >= 2 ? args[1] : null);
+            this.send(commandSender, widoczny ? "<green>Bossbar: WLACZONY." : "<yellow>Bossbar: WYLACZONY.");
             return true;
         }
-        if (sub.equals("reset")) {
-            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "reset")) {
+
+        // /ac reload - UKRYTE (nie w liscie), przeladowuje config/anticheat.yml
+        if (sub.equals("reload")) {
+            if (!this.can(commandSender, "reload") && !commandSender.hasPermission("bellhubac.admin")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
-            if (args.length < 2) {
-                this.send(commandSender, "<gray>Uzycie: <white>/anticheat reset <gracz>");
-                return true;
-            }
-            Player cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
-            java.util.UUID uid = cel != null ? cel.getUniqueId()
-                    : org.bukkit.Bukkit.getOfflinePlayer(args[1]).getUniqueId();
-            String nick = cel != null ? cel.getName() : args[1];
-            this.plugin.violations().resetNaruszenia(uid);
-            this.send(commandSender, "<green>Zresetowano naruszenia (VL) gracza <white>" + nick + "</white>.");
-            return true;
-        }
-        if (sub.equals("history") || sub.equals("historia")) {
-            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "history")
-                    && !this.can(commandSender, "violations")) {
-                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
-                return true;
-            }
-            if (args.length < 2) {
-                this.send(commandSender, "<gray>Uzycie: <white>/anticheat history <gracz>");
-                return true;
-            }
-            java.util.List<String> h = this.plugin.violations().historiaGracza(args[1], 10);
-            if (h.isEmpty()) {
-                this.send(commandSender, "<gray>Historia <white>" + args[1] + "</white>: <green>brak wpisow.");
-            } else {
-                this.send(commandSender, "<gray>Ostatnie alerty <white>" + args[1] + "</white> (" + h.size() + "):");
-                for (String l : h) this.send(commandSender, "<dark_gray>- <gray>" + l);
-            }
-            return true;
-        }
-        if (sub.equals("unban") || sub.equals("odban")) {
-            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "unban")) {
-                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
-                return true;
-            }
-            if (args.length < 2) {
-                this.send(commandSender, "<gray>Uzycie: <white>/anticheat unban <gracz>");
-                return true;
-            }
-            Player cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
-            java.util.UUID uid = cel != null ? cel.getUniqueId()
-                    : org.bukkit.Bukkit.getOfflinePlayer(args[1]).getUniqueId();
-            String nick = cel != null ? cel.getName() : args[1];
-            this.plugin.violations().odbanuj(nick, uid);
-            this.send(commandSender, "<green>Odbanowano <white>" + nick + "</white> i wyczyszczono liczniki.");
+            this.plugin.reloadConfig();
+            this.send(commandSender, "<green>Przeladowano konfiguracje (config + anticheat.yml).");
             return true;
         }
 
@@ -208,7 +187,7 @@ public final class AcCommand implements TabExecutor {
             return true;
         }
         if (!this.plugin.aktywowany()) {
-            this.send(player, "<red><bold>BellHubAC nie jest aktywny - brak licencji!</bold></red> Plugin nikogo nie sprawdza.");
+            this.send(player, "<red><bold>Vexorac nie jest aktywny - brak licencji!</bold></red> Plugin nikogo nie sprawdza.");
             this.send(player, "<gray>Pokaz ID: <white>/ac id</white> -> wyslij wlascicielowi -> aktywuj <white>/ac acces <klucz>");
             return true;
         }
@@ -223,18 +202,13 @@ public final class AcCommand implements TabExecutor {
     public List<String> onTabComplete(CommandSender commandSender, Command command, String label, String[] args) {
         ArrayList<String> lista = new ArrayList<String>();
         if (args.length == 1) {
-            for (String s : List.of("gui", "info", "violations", "reset", "history", "unban", "reload", "alerts", "id", "acces")) {
+            for (String s : List.of("id", "gui", "list", "nazwa", "alerts", "bossbar")) {
                 if (s.startsWith(args[0].toLowerCase())) lista.add(s);
             }
         } else if (args.length == 2) {
             String s0 = args[0].toLowerCase();
-            if (s0.equals("alerts") || s0.equals("alerty")) {
+            if (s0.equals("alerts") || s0.equals("alerty") || s0.equals("bossbar") || s0.equals("boss")) {
                 for (String s : List.of("on", "off")) if (s.startsWith(args[1].toLowerCase())) lista.add(s);
-            } else if (s0.equals("info") || s0.equals("violations") || s0.equals("vl") || s0.equals("reset")
-                    || s0.equals("history") || s0.equals("historia") || s0.equals("unban") || s0.equals("odban")) {
-                for (Player pl : org.bukkit.Bukkit.getOnlinePlayers()) {
-                    if (pl.getName().toLowerCase().startsWith(args[1].toLowerCase())) lista.add(pl.getName());
-                }
             }
         }
         return lista;

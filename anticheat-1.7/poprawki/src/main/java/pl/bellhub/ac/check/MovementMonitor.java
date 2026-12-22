@@ -32,7 +32,7 @@ public class MovementMonitor implements Listener {
     private final BellHubAC plugin;
 
     // STEP: vanilla auto-step <= 0.6. Natychmiastowe wejscie wyzej bez skoku = step-cheat.
-    private static final double STEP_MIN = 0.63;
+    private static final double STEP_MIN = 0.70;   // zapas na slab+dywan/lag (vanilla auto-step <=0.6, step-cheat wchodzi na 1.0)
 
     // HIGHJUMP: vanilla start skoku dy = 0.42 (+0.1/poziom Jump Boost). Zapas 0.12.
     private static final double JUMP_BAZA = 0.42;
@@ -43,23 +43,23 @@ public class MovementMonitor implements Listener {
     private static final double HJ_MARGINES = 0.5;
 
     // WATERWALK / JESUS: chodzenie po powierzchni wody bez toniecia
-    private static final int WATER_POD = 5;
+    private static final int WATER_POD = 7;
     // PHASE / NOCLIP: gracz w srodku litych blokow
-    private static final int PHASE_POD = 3;
+    private static final int PHASE_POD = 5;
     // SPIDER: wspinanie po plaskiej scianie (nie drabinie)
-    private static final int SPIDER_POD = 4;
+    private static final int SPIDER_POD = 6;
     // FASTCLIMB: na drabinie/pnaczu pionowo szybciej niz vanilla (~0.12/tick)
     private static final double CLIMB_MAX = 0.24;
     private static final int CLIMB_POD = 4;
 
     // NOFALL: zmierzony spadek (bloki), przy ktorym serwer MUSI juz widziec upadek
     private static final double NOFALL_MIN = 4.0;
-    private static final double NOFALL_FALLDIST_MAX = 2.0;   // serwer widzi mniej = ukrywanie upadku
+    private static final double NOFALL_FALLDIST_MAX = 3.0;   // zapas na cross-version/ViaVersion (serwer widzi mniej = ukrywanie upadku)
     // AIR MOVEMENT (air-strafe): przyrost poziomej predkosci w powietrzu ponad vanilla (~0.02/tick)
     private static final double AIR_ACCEL_MAX = 0.20;        // 10x vanilla = wyraznie dodane
     private static final int AIR_POD = 3;
     // INVALID MOVEMENT: niemozliwa pozioma predkosc w 1 ticku bez teleportu/knockbacku (blink)
-    private static final double INVALID_H = 1.0;             // sprint ~0.3; >1.0 = niemozliwe
+    private static final double INVALID_H = 1.25;            // sprint ~0.3; >1.25 = niemozliwe (blink), zapas na knockback/lag
 
     private static final long GRACE_MS = 2500L;
 

@@ -52,7 +52,7 @@ public class GuiMenu implements Listener {
     public void otworz(Player p) {
         Holder h = new Holder();
         h.strona = "main";
-        Inventory inv = Bukkit.createInventory((InventoryHolder)h, 54, Component.text("BellHubAC - panel"));
+        Inventory inv = Bukkit.createInventory((InventoryHolder)h, 54, Component.text("Vexorac - panel"));
         h.inv = inv;
         this.wypelnijMain(inv);
         p.openInventory(inv);
@@ -92,7 +92,7 @@ public class GuiMenu implements Listener {
         if (this.plugin.aktywowany()) return;
         if (!(p.hasPermission("bellhubac.admin") || p.isOp())) return;
         p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(
-                "<red><bold>BellHubAC: BRAK LICENCJI!</bold></red> <white>Plugin jest WYLACZONY - nikt nie jest sprawdzany."));
+                "<red><bold>Vexorac: BRAK LICENCJI!</bold></red> <white>Plugin jest WYLACZONY - nikt nie jest sprawdzany."));
         p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(
                 "<gray>Aktywuj: <white>/ac id</white> (pokaz ID serwera) -> wyslij wlascicielowi -> <white>/ac acces <klucz>"));
     }
@@ -127,7 +127,7 @@ public class GuiMenu implements Listener {
             case SLOT_ALL_ON: this.plugin.setWszystkieAktywne(true); this.wypelnijMain(inv); break;
             case SLOT_ALL_OFF: this.plugin.setWszystkieAktywne(false); this.wypelnijMain(inv); break;
             case SLOT_NAUKA: ViolationManager.trybNauki = !ViolationManager.trybNauki; this.wypelnijMain(inv); break;
-            case SLOT_RELOAD: this.plugin.reload(); p.sendMessage(Component.text("BellHubAC: config przeladowany.", NamedTextColor.GREEN)); break;
+            case SLOT_RELOAD: this.plugin.reload(); p.sendMessage(Component.text("Vexorac: config przeladowany.", NamedTextColor.GREEN)); break;
             case SLOT_ALERTY: {
                 UUID u = p.getUniqueId();
                 if (this.plugin.violations().alertsDisabled.remove(u)) {

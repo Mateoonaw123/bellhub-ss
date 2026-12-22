@@ -21,13 +21,13 @@ public final class KonfigAC {
     public volatile int dniBana = 7;
     // komenda bana - kazdy serwer ma inny plugin do banow. Placeholdery:
     // {gracz}/{player}=nick, {dni}=dni-bana, {powod}=powod wykrycia, {typ}=nazwa cheata, {uuid}
-    public volatile String banKomenda = "tempban {gracz} {dni}d Cheaty - BellHubAC";
+    public volatile String banKomenda = "tempban {gracz} {dni}d Cheaty - Vexorac";
     // komenda odbanowania (do /anticheat unban) - placeholdery {gracz}/{player}/{uuid}
     public volatile String unbanKomenda = "pardon {gracz}";
     // czy KAZDA blokada ruchu (setback/deny) ma sie pokazac na alertach (Mateusz: tak)
     public volatile boolean alertKazdaBlokada = true;
     // nazwa antycheata w alertach: [NAZWA] Gracz: X | Check: Y | Alert: Z/5
-    public volatile String nazwaAC = "BellHubAC";
+    public volatile String nazwaAC = "Vexorac";
 
     // --- speed (kr/tick, gra 20/s) ---
     public volatile double speedZiemia = 0.45;
@@ -57,6 +57,23 @@ public final class KonfigAC {
 
     public long wygasanieMs() {
         return (long) Math.max(1000.0, this.wygasanieSek * 1000.0);
+    }
+
+    /** Ustaw nazwe antycheata (alerty/ban) w locie i zapisz do anticheat.yml (przezyje restart). */
+    public void ustawNazwa(String nowa) {
+        if (nowa == null || nowa.trim().isEmpty()) return;
+        this.nazwaAC = nowa.trim();
+        try {
+            if (!this.plik.exists()) {
+                this.plik.getParentFile().mkdirs();
+                Files.write(this.plik.toPath(), DOMYSLNY.getBytes(StandardCharsets.UTF_8));
+            }
+            YamlConfiguration c = YamlConfiguration.loadConfiguration(this.plik);
+            c.set("nazwa", this.nazwaAC);
+            c.save(this.plik);
+        } catch (Exception e) {
+            this.log.warning("Nie moge zapisac nazwy do anticheat.yml: " + e.getMessage());
+        }
     }
 
     public void wczytaj() {
@@ -91,17 +108,17 @@ public final class KonfigAC {
     }
 
     private static final String DOMYSLNY =
-        "# BellHubAC - konfiguracja antycheata.\n"
+        "# Vexorac - konfiguracja antycheata.\n"
       + "# Limity w kr/tick (gra dziala 20 tickow/s, wiec bloki/s / 20).\n"
       + "# Wartosci vanilla: chod 4.317 b/s, sprint 5.612 b/s, sprint+skok ~7.127 b/s.\n\n"
-      + "nazwa: BellHubAC          # nazwa w alertach: [NAZWA] Gracz: X | Check: Y | Alert: Z/5 (np. NIGHTAC)\n\n"
+      + "nazwa: Vexorac            # nazwa w alertach: [NAZWA] Gracz: X | Check: Y | Alert: Z/5 (np. NIGHTAC)\n\n"
       + "ban:\n"
       + "  prog-naruszen: 5        # tyle wykryc TEGO SAMEGO cheata = automatyczny ban\n"
       + "  wygasanie-sekund: 45    # co tyle sekund bez nowych wykryc spada 1 naruszenie (VL)\n"
       + "  dni-bana: 7\n"
       + "  # komenda bana - kazdy serwer ma inny plugin. Placeholdery:\n"
       + "  # {gracz} nick, {dni} dni-bana, {powod} powod, {typ} nazwa cheata, {uuid}\n"
-      + "  komenda: \"tempban {gracz} {dni}d Cheaty - BellHubAC\"\n"
+      + "  komenda: \"tempban {gracz} {dni}d Cheaty - Vexorac\"\n"
       + "  unban-komenda: \"pardon {gracz}\"   # /anticheat unban - placeholdery {gracz}/{player}/{uuid}\n\n"
       + "alerty:\n"
       + "  kazda-blokada: true     # pokazuj na alertach KAZDE cofniecie/zablokowanie ruchu\n\n"
