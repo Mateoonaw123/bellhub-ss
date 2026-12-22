@@ -276,22 +276,12 @@ public final class AimCheck implements Listener {
                   if (this.plugin.debugging(player)) {
                      this.nagraj(player, playerData, (double)klatka.yaw(), d2, d3, d4, d);
                   }
-                  // --- wykrywacz zamrozonego aima (aimlock/triggerbot) ---
-                  // W aktywnej walce (cel 0.5-6 kratek, swiezy cios) yaw NIE MOZE byc identyczny co do bitu
-                  // przez wiele klatek - czlowiek zawsze mikro-drga. Tylko ALERT (bez bana), bo alt-tab bywa podobny.
-                  double yawTeraz = (double)klatka.yaw();
-                  double[] st = this.aimlockStan.computeIfAbsent(playerData, k -> new double[]{Double.NaN, 0.0});
-                  if (st[0] == yawTeraz) {
-                     st[1] += 1.0;
-                     if (st[1] >= (double)AIMLOCK_PROG) {
-                        this.plugin.violations().alertOnly(player, playerData, CheckType.AIMLOCK,
-                           "celownik zamrozony co do tysiecznej " + (int)st[1] + " klatek w walce (mozliwy aimlock/trigger - sprawdz)");
-                        st[1] = 0.0;
-                     }
-                  } else {
-                     st[0] = yawTeraz;
-                     st[1] = 1.0;
-                  }
+                  // USUNIETY wykrywacz "zamrozonego yaw": flagowal gdy yaw byl identyczny co do bitu
+                  // przez wiele klatek - ale to NIE jest cheat. Gracz ktory NIE RUSZA myszka (trzyma ja
+                  // w miejscu) i bije stojacego przeciwnika ma yaw dokladnie staly -> falszywka (Mateusz).
+                  // Prawdziwy aimlock/aim-assist SLEDZI RUCHOMY cel (yaw sie zmienia zeby trzymac celownik
+                  // na ruszajacym sie wrogu) - to lapie osobny wykrywacz "lock" nizej (wymaga ruchu celu
+                  // lock-min-target-move>=5 i male bledu), ktory na stojacego/nieruchomego nie reaguje.
                } else {
                   playerData.reakcja.przerwa();
                   double[] st = this.aimlockStan.get(playerData);
