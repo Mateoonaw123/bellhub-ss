@@ -159,16 +159,19 @@ public class MovementMonitor implements Listener {
         Long ruch = this.ostRuchPoziomy.get(p);
         if (ruch == null || System.currentTimeMillis() - ruch > SCAFFOLD_RUCH_MS) return;
 
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        long oknoMs = kf != null ? kf.scaffoldOknoMs : SCAFFOLD_OKNO_MS;
+        int minBl = kf != null ? kf.scaffoldMin : SCAFFOLD_MIN;
         long teraz = System.currentTimeMillis();
         java.util.ArrayDeque<Long> q = this.scaffoldCzasy.get(p);
         if (q == null) { q = new java.util.ArrayDeque<Long>(); this.scaffoldCzasy.put(p, q); }
         q.addLast(teraz);
-        while (!q.isEmpty() && teraz - q.peekFirst() > SCAFFOLD_OKNO_MS) q.pollFirst();
-        if (q.size() >= SCAFFOLD_MIN) {
+        while (!q.isEmpty() && teraz - q.peekFirst() > oknoMs) q.pollFirst();
+        if (q.size() >= minBl) {
             // SCAFFOLD potwierdzony -> ANULUJ postawienie (realna blokada) + wykrycie do licznika/bana
             e.setCancelled(true);
             this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.SCAFFOLD,
-                    String.format("scaffold (auto-most: %d blokow/%.1fs pod nogami w ruchu)", q.size(), SCAFFOLD_OKNO_MS / 1000.0));
+                    String.format("scaffold (auto-most: %d blokow/%.1fs pod nogami w ruchu)", q.size(), oknoMs / 1000.0));
         }
     }
 
@@ -194,6 +197,7 @@ public class MovementMonitor implements Listener {
         Long g = this.graceDo.get(p);
         if (g != null && System.currentTimeMillis() < g) { this.reset(p); return; }
 
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
         double dx = to.getX() - from.getX();
         double dz = to.getZ() - from.getZ();
         double dy = to.getY() - from.getY();
@@ -216,16 +220,18 @@ public class MovementMonitor implements Listener {
 
         // ---------- FASTCLIMB (drabina/pnacze) ----------
         if (naDrabinie) {
-            if (Math.abs(dy) > CLIMB_MAX && this.plugin.panelAktywny(CheckType.FASTCLIMB)) {
+            double climbMax = kf != null ? kf.climbMax : CLIMB_MAX;
+            int climbPodProg = kf != null ? kf.climbPod : CLIMB_POD;
+            if (Math.abs(dy) > climbMax && this.plugin.panelAktywny(CheckType.FASTCLIMB)) {
                 int c = this.climbPod.getOrDefault(p, 0) + 1;
                 this.climbPod.put(p, c);
                 // DENY: przytnij pionowy ruch do vanilla
                 Location nowe = to.clone();
-                nowe.setY(from.getY() + Math.signum(dy) * CLIMB_MAX);
+                nowe.setY(from.getY() + Math.signum(dy) * climbMax);
                 e.setTo(nowe);
                 this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FASTCLIMB,
                         String.format("fastclimb (%.2f kr/tick na drabinie)", Math.abs(dy)));
-                if (c >= CLIMB_POD) {
+                if (c >= climbPodProg) {
                     this.flag(p, CheckType.FASTCLIMB, String.format("fastclimb (%.2f kr/tick na drabinie)", Math.abs(dy)));
                     this.climbPod.put(p, 0);
                 }
@@ -246,7 +252,7 @@ public class MovementMonitor implements Listener {
             if (naPowierzchni && this.plugin.panelAktywny(CheckType.WATERWALK)) {
                 int c = this.waterPod.getOrDefault(p, 0) + 1;
                 this.waterPod.put(p, c);
-                if (c >= WATER_POD) {
+                if (c >= (kf != null ? kf.waterPod : WATER_POD)) {
                     // DENY: wepchnij w dol (zatop)
                     p.setVelocity(new Vector(0.0, -0.25, 0.0));
                     this.flag(p, CheckType.WATERWALK, "waterwalk/jesus (chodzi po wodzie)");
@@ -291,7 +297,7 @@ public class MovementMonitor implements Listener {
         if (pozioma > 0.05 && this.wLitymBloku(to) && this.plugin.panelAktywny(CheckType.PHASE)) {
             int c = this.phasePod.getOrDefault(p, 0) + 1;
             this.phasePod.put(p, c);
-            if (c >= PHASE_POD) {
+            if (c >= (kf != null ? kf.phasePod : PHASE_POD)) {
                 // DENY: cofnij na poprzednia pozycje (byl poza blokiem)
                 e.setTo(from);
                 this.flag(p, CheckType.PHASE, "phase/noclip (w srodku litego bloku)");
@@ -303,7 +309,7 @@ public class MovementMonitor implements Listener {
         }
 
         // ---------- STEP ---------- (natychmiastowe wejscie wyzej niz 0.6 bez skoku)
-        if (!wPowietrzu && dy >= STEP_MIN && dy <= 1.3 && prevDy <= 0.05 && pozioma > 0.06
+        if (!wPowietrzu && dy >= (kf != null ? kf.stepMax : STEP_MIN) && dy <= 1.3 && prevDy <= 0.05 && pozioma > 0.06
                 && !this.odbijajacy(from) && this.plugin.panelAktywny(CheckType.STEP)) {
             // DENY: cofnij podniesienie (zostaw na wysokosci from)
             Location nowe = to.clone();
@@ -333,7 +339,6 @@ public class MovementMonitor implements Listener {
         Location bezp = this.ostBezpieczna.get(p);
         if (false && bezp != null && bezp.getWorld() == to.getWorld() && wPowietrzu && dy > -0.1
                 && !this.odbijajacy(from) && this.plugin.panelAktywny(CheckType.HIGHJUMP)) {
-            pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
             double hjBaza = kf != null ? kf.skokBaza : HJ_BAZA;
             double hjNaPoziom = kf != null ? kf.skokNaPoziom : HJ_NA_POZIOM;
             double hjMargines = kf != null ? kf.skokMargines : HJ_MARGINES;
@@ -354,7 +359,7 @@ public class MovementMonitor implements Listener {
         if (wPowietrzu && dy > 0.0 && this.przyScianie(to) && this.plugin.panelAktywny(CheckType.SPIDER)) {
             int c = this.spiderPod.getOrDefault(p, 0) + 1;
             this.spiderPod.put(p, c);
-            if (c >= SPIDER_POD) {
+            if (c >= (kf != null ? kf.spiderPod : SPIDER_POD)) {
                 // DENY: sciagnij w dol
                 p.setVelocity(new Vector(0.0, -0.3, 0.0));
                 this.flag(p, CheckType.SPIDER, "spider (wspina sie po scianie)");
@@ -387,7 +392,10 @@ public class MovementMonitor implements Listener {
             this.spadek.put(p, this.spadek.getOrDefault(p, 0.0) + (-dy));
         }
         double s = this.spadek.getOrDefault(p, 0.0);
-        if (s >= NOFALL_MIN && p.getFallDistance() < NOFALL_FALLDIST_MAX && dy < -0.3) {
+        pl.bellhub.ac.KonfigAC kfn = this.plugin.konfigAC();
+        double nfMin = kfn != null ? kfn.nofallMin : NOFALL_MIN;
+        double nfFall = kfn != null ? kfn.nofallFalldistMax : NOFALL_FALLDIST_MAX;
+        if (s >= nfMin && p.getFallDistance() < nfFall && dy < -0.3) {
             this.flag(p, CheckType.NOFALL,
                     String.format("nofall (spadek %.1f bloku, serwer widzi tylko %.1f)", s, p.getFallDistance()));
             this.spadek.put(p, 0.0);
@@ -404,9 +412,10 @@ public class MovementMonitor implements Listener {
         double prevH = this.prevPozioma.getOrDefault(p, pozioma);
         this.prevPozioma.put(p, pozioma);
         boolean knock = p.getNoDamageTicks() > 0 || p.isRiptiding() || p.isInsideVehicle() || p.isGliding();
+        pl.bellhub.ac.KonfigAC kfa = this.plugin.konfigAC();
 
         // INVALID MOVEMENT (blink/teleport bez eventu teleportu) - Mateusz: przyciagnij do ziemi
-        if (this.plugin.panelAktywny(CheckType.INVMOVE) && !knock && pozioma > INVALID_H) {
+        if (this.plugin.panelAktywny(CheckType.INVMOVE) && !knock && pozioma > (kfa != null ? kfa.invalidH : INVALID_H)) {
             this.flag(p, CheckType.INVMOVE,
                     String.format("invalid-move (%.2f kratki poziomo w 1 tick bez powodu)", pozioma));
             this.strafePod.put(p, 0);
@@ -418,10 +427,10 @@ public class MovementMonitor implements Listener {
         double luka = this.lukaPodNogami(to);
         boolean wPowietrzu = luka > 0.40;
         if (this.plugin.panelAktywny(CheckType.STRAFE) && wPowietrzu && !knock && !p.isInWater()
-                && pozioma > 0.20 && (pozioma - prevH) > AIR_ACCEL_MAX) {
+                && pozioma > 0.20 && (pozioma - prevH) > (kfa != null ? kfa.airAccelMax : AIR_ACCEL_MAX)) {
             int c = this.strafePod.getOrDefault(p, 0) + 1;
             this.strafePod.put(p, c);
-            if (c >= AIR_POD) {
+            if (c >= (kfa != null ? kfa.airPod : AIR_POD)) {
                 this.flag(p, CheckType.STRAFE,
                         String.format("air-move (przyspieszenie w powietrzu +%.2f kr/tick)", pozioma - prevH));
                 this.strafePod.put(p, 0);

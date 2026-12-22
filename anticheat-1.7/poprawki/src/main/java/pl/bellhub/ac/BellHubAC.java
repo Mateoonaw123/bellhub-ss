@@ -132,7 +132,7 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB,
         // 1.7.64: NoFall / Air Movement (strafe) / Invalid Movement
         pl.bellhub.ac.check.CheckType.NOFALL, pl.bellhub.ac.check.CheckType.STRAFE,
-        pl.bellhub.ac.check.CheckType.INVMOVE
+        pl.bellhub.ac.check.CheckType.INVMOVE, pl.bellhub.ac.check.CheckType.AIRWALK
     };
     private static final pl.bellhub.ac.check.CheckType[] PANEL_DOMYSLNE = {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
@@ -143,7 +143,7 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.WATERWALK, pl.bellhub.ac.check.CheckType.PHASE,
         pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB,
         pl.bellhub.ac.check.CheckType.NOFALL, pl.bellhub.ac.check.CheckType.STRAFE,
-        pl.bellhub.ac.check.CheckType.INVMOVE
+        pl.bellhub.ac.check.CheckType.INVMOVE, pl.bellhub.ac.check.CheckType.AIRWALK
     };
 
     public void onEnable() {
@@ -248,6 +248,8 @@ implements Listener {
         this.getLogger().info("Vexorac aktywny (licencja OK).");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
         this.loadPanel();
+        // nakladamy "wlaczony" z plikow per-check (wykrywanie/<check>.yml) na panel
+        if (this.konfigAC != null) this.konfigAC.zastosujPanel(this);
         this.api = new ApiServer(this, this.panelPort, this.panelToken);
         this.api.start();
         this.getLogger().info("==================================================");
@@ -290,7 +292,7 @@ implements Listener {
 
     public void reloadConfig() {
         this.konfig.wczytaj();
-        if (this.konfigAC != null) this.konfigAC.wczytaj();
+        if (this.konfigAC != null) { this.konfigAC.wczytaj(); this.konfigAC.zastosujPanel(this); }
         this.zastosujNazwe();
     }
 
