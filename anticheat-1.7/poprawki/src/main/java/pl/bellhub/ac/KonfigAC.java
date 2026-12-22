@@ -32,7 +32,7 @@ public final class KonfigAC {
     public volatile double speedLod = 0.70;
 
     // --- reach (bloki) ---
-    public volatile double reachMax = 3.0;
+    public volatile double reachMax = 3.1;
 
     // --- timer (krotnosc normy 20/s) ---
     public volatile double timerDeny = 1.22;
@@ -103,7 +103,7 @@ public final class KonfigAC {
       + "  slime: 0.55\n"
       + "  lod: 0.70\n\n"
       + "reach:\n"
-      + "  max-bloki: 3.0          # maks. zasieg ataku\n\n"
+      + "  max-bloki: 3.1          # maks. zasieg ataku (powyzej = cios blokowany; powtarzane = VL do bana)\n\n"
       + "timer:                    # krotnosc normy 20 ruchow/s\n"
       + "  deny-ratio: 1.22        # powyzej = blokuj nadmiarowe ruchy\n"
       + "  ban-ratio: 1.45         # powyzej, utrzymane = do bana\n\n"

@@ -114,7 +114,9 @@ public final class CombatCheck implements Listener {
                         if (var29.enabled()) {
                            AttributeInstance var30 = var2.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
                            double var15 = var30 == null ? 0.0 : Math.max(0.0, var30.getValue() - 3.0);
-                           double var17 = var29.d("max-distance", 3.1) + var15 + this.fast(var26);
+                           pl.bellhub.ac.KonfigAC var_kf = this.plugin.konfigAC();
+                           double var_reachMax = var_kf != null ? var_kf.reachMax : var29.d("max-distance", 3.1);
+                           double var17 = var_reachMax + var15 + this.fast(var26);
                            double var19 = var17 + var29.d("leniency", 0.3);
                            String var21 = String.format("%.2f kratki (ping %d)", var11, var2.getPing());
                            if (var11 > var19) {
