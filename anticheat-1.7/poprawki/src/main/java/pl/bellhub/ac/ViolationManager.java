@@ -324,6 +324,44 @@ public final class ViolationManager {
         } catch (Exception ignore) {}
     }
 
+    /**
+     * SZCZEGOLOWA historia KAZDEGO niepoprawnego zagrania (do folderu historia/zdarzenia.csv).
+     * Zbiera pelny kontekst: czas, gracz, check, akcja, powod+zmierzona wartosc, VL, pozycja,
+     * onGround, velocity, ping - zeby mozna bylo pozniej analizowac i POLEPSZAC wykrywanie.
+     * Wolane dla kazdego wykrycia/blokady (liczone=true) ORAZ cichej blokady/setbacku (liczone=false).
+     */
+    public void historiaDetal(Player p, CheckType typ, String powod, double vl, boolean ban, boolean liczone) {
+        try {
+            Path dir = this.plugin.getDataFolder().toPath().resolve("historia");
+            Files.createDirectories(dir, new FileAttribute[0]);
+            Path f = dir.resolve("zdarzenia.csv");
+            if (!Files.exists(f, new LinkOption[0])) {
+                Files.write(f, ("czas;gracz;uuid;check;akcja;powod;vl;prog;swiat;x;y;z;onGround;velX;velY;velZ;ping\n")
+                        .getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            }
+            // rotacja: gdy plik urosnie >10MB, przenies do zdarzenia-stare.csv
+            if (Files.size(f) > 0xA00000L) {
+                Files.move(f, dir.resolve("zdarzenia-stare.csv"), StandardCopyOption.REPLACE_EXISTING);
+                Files.write(f, ("czas;gracz;uuid;check;akcja;powod;vl;prog;swiat;x;y;z;onGround;velX;velY;velZ;ping\n")
+                        .getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            }
+            org.bukkit.Location loc = p.getLocation();
+            org.bukkit.util.Vector v = p.getVelocity();
+            String akcja = ban ? "BAN" : (liczone ? "wykrycie" : "blokada");
+            String pw = powod == null ? "" : powod.replace(';', ',').replace('\n', ' ');
+            String linia = LocalDateTime.now().format(TIME) + ";" + p.getName() + ";" + p.getUniqueId() + ";"
+                    + typ.display() + ";" + akcja + ";" + pw + ";" + String.format(java.util.Locale.US, "%.2f", vl)
+                    + ";" + this.progBan(typ) + ";" + (loc.getWorld() == null ? "?" : loc.getWorld().getName()) + ";"
+                    + String.format(java.util.Locale.US, "%.2f", loc.getX()) + ";"
+                    + String.format(java.util.Locale.US, "%.2f", loc.getY()) + ";"
+                    + String.format(java.util.Locale.US, "%.2f", loc.getZ()) + ";" + p.isOnGround() + ";"
+                    + String.format(java.util.Locale.US, "%.3f", v.getX()) + ";"
+                    + String.format(java.util.Locale.US, "%.3f", v.getY()) + ";"
+                    + String.format(java.util.Locale.US, "%.3f", v.getZ()) + ";" + p.getPing() + "\n";
+            Files.write(f, linia.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception ignore) {}
+    }
+
     /** Ostatnie wpisy historii dla gracza (po nicku), najnowsze na koncu. Do /anticheat history. */
     public java.util.List<String> historiaGracza(String nick, int max) {
         java.util.ArrayList<String> wynik = new java.util.ArrayList<String>();
@@ -472,6 +510,7 @@ public final class ViolationManager {
         // DOKLADNY format: [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5 (kazde wykrycie/blokada/setback)
         this.alertSpec(player, checkType, c, prog);
         this.historia(player, checkType, powod, c, false);
+        this.historiaDetal(player, checkType, powod, nowy, false, true);
         // PUNISHMENTS per-VL: komenda przypisana DOKLADNIE temu poziomowi VL (mozg.yml checki.<check>.punishments)
         if (kcfg != null) {
             String pun = kcfg.punishmentFor(checkType, c);
@@ -500,6 +539,7 @@ public final class ViolationManager {
             this.plugin.bossBar().ban();
             this.naglosnij(player.getName() + " | AUTOMATIC BAN | " + prog + "/" + prog + " za " + checkType.display());
             this.historia(player, checkType, prog + "/" + prog + " naruszen (" + checkType.display() + ")", prog, true);
+            this.historiaDetal(player, checkType, powod, prog, true, true);
             vm.remove(checkType);
             this.naruszeniaDirty = true;
             final String cmd = this.komendaBana(player, checkType, powod);
@@ -821,6 +861,7 @@ public final class ViolationManager {
                 bm.put(checkType, now);
                 // kazda blokada ruchu na alertach, w formacie spec (biezacy licznik X/5)
                 this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan(checkType));
+                this.historiaDetal(player, checkType, string, this.vlTeraz(id, checkType, now), false, false);
             }
         }
         return pokazane;
@@ -857,6 +898,7 @@ public final class ViolationManager {
             if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
                 bm.put(checkType, now);
                 this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan(checkType));
+                this.historiaDetal(player, checkType, string, this.vlTeraz(id, checkType, now), false, false);
             }
         }
     }

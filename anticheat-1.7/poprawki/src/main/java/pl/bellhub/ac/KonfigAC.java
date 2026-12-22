@@ -288,42 +288,62 @@ public final class KonfigAC {
         }
     }
 
-    /** Wczytaj/utworz plik per-check w wykrywanie/<klucz>.yml. */
-    private YamlConfiguration perCheck(String klucz, String domyslny) {
-        File f = new File(this.folderWykryw, klucz + ".yml");
+    // Wszystkie checki ktore maja config w scalonym pliku wykrywanie/checki.yml.
+    private static final String[] CHECKI_KLUCZE = {
+        "reach", "fly", "speed", "timer", "highjump", "step", "spider", "phase",
+        "waterwalk", "fastclimb", "nofall", "strafe", "inventorymove", "scaffold", "webbypass"
+    };
+
+    /**
+     * MIGRACJA: gdy tworzymy nowy scalony wykrywanie/checki.yml, przenosimy do niego wartosci
+     * ze starych pojedynczych plikow wykrywanie/<check>.yml (zeby user nie stracil swoich configow),
+     * po czym USUWAMY stare pliki - folder ma miec jeden plik (Mateusz: wszystko w jednym miejscu).
+     */
+    // checki ktorych wartosci przeniesiono ze starych plikow (maja realny wybor usera -> plik > panel).
+    private final java.util.Set<String> zmigrowane = ConcurrentHashMap.newKeySet();
+
+    private void migrujStarePliki(File fchecki) {
+        this.zmigrowane.clear();
         try {
-            if (!f.exists()) {
-                this.folderWykryw.mkdirs();
-                // kazdy plik dostaje tez pelna sekcje bana (Mateusz: WSZYSTKO o checku w jego pliku)
-                Files.write(f.toPath(), (domyslny + BAN_SEKCJA).getBytes(StandardCharsets.UTF_8));
-                this.nowoutworzone.add(klucz);   // nowy plik -> przy migracji zachowaj stan panelu
-            } else {
-                // MIGRACJA starszych plikow (1.7.94 bez sekcji ban): dopisz sekcje bana, by gracz
-                // mial pelna kontrole w kazdym pliku bez usuwania plikow.
-                YamlConfiguration ist = YamlConfiguration.loadConfiguration(f);
-                if (!ist.isSet("ban.banowac")) {
-                    Files.write(f.toPath(), BAN_SEKCJA.getBytes(StandardCharsets.UTF_8),
-                            java.nio.file.StandardOpenOption.APPEND);
+            YamlConfiguration cc = YamlConfiguration.loadConfiguration(fchecki);
+            boolean cokolwiek = false;
+            for (String klucz : CHECKI_KLUCZE) {
+                File stary = new File(this.folderWykryw, klucz + ".yml");
+                if (!stary.exists()) continue;
+                YamlConfiguration os = YamlConfiguration.loadConfiguration(stary);
+                for (String k : os.getKeys(true)) {
+                    Object v = os.get(k);
+                    if (v instanceof org.bukkit.configuration.ConfigurationSection) continue;
+                    cc.set("checki." + klucz + "." + k, v);
                 }
+                this.zmigrowane.add(klucz);   // user mial swoj config -> NIE nadpisuj go panelem
+                cokolwiek = true;
+                try { stary.delete(); } catch (Exception ignore) {}
+            }
+            if (cokolwiek) {
+                cc.save(fchecki);
+                this.log.info("Vexorac: scalono stare pliki wykrywanie/*.yml w jeden checki.yml");
             }
         } catch (Exception e) {
-            this.log.warning("Nie moge utworzyc/zmigrowac wykrywanie/" + klucz + ".yml: " + e.getMessage());
+            this.log.warning("Nie moge zmigrowac starych plikow per-check: " + e.getMessage());
         }
-        return YamlConfiguration.loadConfiguration(f);
     }
 
-    /** Zapisz wlaczony: do pliku wykrywanie/<klucz>.yml (uzywane przez GUI, by toggle byl trwaly). */
+    /** Zapisz wlaczony: do scalonego wykrywanie/checki.yml (uzywane przez GUI, by toggle byl trwaly). */
     public void ustawWlaczony(pl.bellhub.ac.check.CheckType t, boolean on) {
         if (t == null) return;
         this.wlaczone.put(t.key(), Boolean.valueOf(on));
-        File f = new File(this.folderWykryw, t.key() + ".yml");
-        if (!f.exists()) return;   // plik tylko dla checkow ktore maja swoj config
+        File f = new File(this.folderWykryw, "checki.yml");
         try {
+            if (!f.exists()) {
+                this.folderWykryw.mkdirs();
+                Files.write(f.toPath(), CHECKI_YML.getBytes(StandardCharsets.UTF_8));
+            }
             YamlConfiguration c = YamlConfiguration.loadConfiguration(f);
-            c.set("wlaczony", Boolean.valueOf(on));
+            c.set("checki." + t.key() + ".wlaczony", Boolean.valueOf(on));
             c.save(f);
         } catch (Exception e) {
-            this.log.warning("Nie moge zapisac wlaczony do wykrywanie/" + t.key() + ".yml: " + e.getMessage());
+            this.log.warning("Nie moge zapisac wlaczony do wykrywanie/checki.yml: " + e.getMessage());
         }
     }
 
@@ -355,104 +375,33 @@ public final class KonfigAC {
             this.log.warning("Nie moge wczytac anticheat.yml: " + e.getMessage());
         }
 
-        // --- per-check pliki w wykrywanie/ ---
+        // --- SCALONY plik wykrywanie/checki.yml: WSZYSTKIE checki w JEDNYM miejscu ---
         try {
             this.folderWykryw.mkdirs();
-            // wyczysc per-check ban (reload ma odzwierciedlic usuniete nadpisania -> wroc do globalnych)
+            // wyczysc per-check (reload ma odzwierciedlic usuniete nadpisania -> wroc do globalnych)
             this.banCheck.clear(); this.progCheck.clear(); this.dniCheck.clear();
             this.wygasCheck.clear(); this.komendaCheck.clear(); this.wiadomoscCheck.clear();
             this.nazwyFallback.clear(); this.punishmenty.clear();
 
-            YamlConfiguration r = perCheck("reach", REACH_YML);
-            // zasieg (max-bloki) jest w mozg.yml; reach.yml steruje tylko wlaczeniem + banem.
-            // backward-compat: jesli ktos ma max-bloki w reach.yml, uszanuj je (mozg nadpisze gdy ustawione).
-            if (r.isSet("max-bloki")) this.reachMax = r.getDouble("max-bloki", this.reachMax);
-            this.wlaczone.put("reach", r.getBoolean("wlaczony", true));
-            this.wczytajBan(r, "reach");
-
-            YamlConfiguration fl = perCheck("fly", FLY_YML);
-            this.flyMaxWzniesienie = fl.getDouble("max-wzniesienie-krat", this.flyMaxWzniesienie);
-            this.flyNaPoziomJump = fl.getDouble("na-poziom-jumpboost", this.flyNaPoziomJump);
-            this.flyProgWznos = fl.getInt("prog-wznoszenia-tickow", this.flyProgWznos);
-            this.flyCzasSek = fl.getDouble("czas-lotu-sekund", this.flyCzasSek);
-            this.wlaczone.put("fly", fl.getBoolean("wlaczony", true));
-            this.wczytajBan(fl, "fly");
-
-            YamlConfiguration sp = perCheck("speed", SPEED_YML);
-            this.speedZiemia = sp.getDouble("ziemia", this.speedZiemia);
-            this.speedPowietrze = sp.getDouble("powietrze", this.speedPowietrze);
-            this.speedSlime = sp.getDouble("slime", this.speedSlime);
-            this.speedLod = sp.getDouble("lod", this.speedLod);
-            this.wlaczone.put("speed", sp.getBoolean("wlaczony", true));
-            this.wczytajBan(sp, "speed");
-
-            YamlConfiguration tm = perCheck("timer", TIMER_YML);
-            this.timerDeny = tm.getDouble("deny-ratio", this.timerDeny);
-            this.timerBan = tm.getDouble("ban-ratio", this.timerBan);
-            this.wlaczone.put("timer", tm.getBoolean("wlaczony", true));
-            this.wczytajBan(tm, "timer");
-
-            YamlConfiguration hj = perCheck("highjump", HIGHJUMP_YML);
-            this.skokBaza = hj.getDouble("bazowa-wysokosc", this.skokBaza);
-            this.skokNaPoziom = hj.getDouble("na-poziom-jumpboost", this.skokNaPoziom);
-            this.skokMargines = hj.getDouble("margines", this.skokMargines);
-            this.wlaczone.put("highjump", hj.getBoolean("wlaczony", true));
-            this.wczytajBan(hj, "highjump");
-
-            YamlConfiguration st = perCheck("step", STEP_YML);
-            this.stepMax = st.getDouble("max-wysokosc", this.stepMax);
-            this.wlaczone.put("step", st.getBoolean("wlaczony", true));
-            this.wczytajBan(st, "step");
-
-            YamlConfiguration spi = perCheck("spider", SPIDER_YML);
-            this.spiderPod = spi.getInt("ticki-przy-scianie", this.spiderPod);
-            this.wlaczone.put("spider", spi.getBoolean("wlaczony", true));
-            this.wczytajBan(spi, "spider");
-
-            YamlConfiguration ph = perCheck("phase", PHASE_YML);
-            this.phasePod = ph.getInt("ticki-w-bloku", this.phasePod);
-            this.wlaczone.put("phase", ph.getBoolean("wlaczony", true));
-            this.wczytajBan(ph, "phase");
-
-            YamlConfiguration ww = perCheck("waterwalk", WATERWALK_YML);
-            this.waterPod = ww.getInt("ticki-na-wodzie", this.waterPod);
-            this.wlaczone.put("waterwalk", ww.getBoolean("wlaczony", true));
-            this.wczytajBan(ww, "waterwalk");
-
-            YamlConfiguration fc = perCheck("fastclimb", FASTCLIMB_YML);
-            this.climbMax = fc.getDouble("max-predkosc", this.climbMax);
-            this.climbPod = fc.getInt("ticki", this.climbPod);
-            this.wlaczone.put("fastclimb", fc.getBoolean("wlaczony", true));
-            this.wczytajBan(fc, "fastclimb");
-
-            YamlConfiguration nf = perCheck("nofall", NOFALL_YML);
-            this.nofallMin = nf.getDouble("min-upadek", this.nofallMin);
-            this.nofallFalldistMax = nf.getDouble("max-falldistance", this.nofallFalldistMax);
-            this.wlaczone.put("nofall", nf.getBoolean("wlaczony", true));
-            this.wczytajBan(nf, "nofall");
-
-            YamlConfiguration am = perCheck("strafe", STRAFE_YML);
-            this.airAccelMax = am.getDouble("max-przyspieszenie", this.airAccelMax);
-            this.airPod = am.getInt("ticki", this.airPod);
-            this.wlaczone.put("strafe", am.getBoolean("wlaczony", true));
-            this.wczytajBan(am, "strafe");
-
-            YamlConfiguration im = perCheck("inventorymove", INVMOVE_YML);
-            this.invalidH = im.getDouble("max-ruch-blink", this.invalidH);
-            this.wlaczone.put("inventorymove", im.getBoolean("wlaczony", true));
-            this.wczytajBan(im, "inventorymove");
-
-            YamlConfiguration sc = perCheck("scaffold", SCAFFOLD_YML);
-            this.scaffoldMin = sc.getInt("min-blokow", this.scaffoldMin);
-            this.scaffoldOknoMs = sc.getLong("okno-ms", this.scaffoldOknoMs);
-            this.wlaczone.put("scaffold", sc.getBoolean("wlaczony", true));
-            this.wczytajBan(sc, "scaffold");
-
-            YamlConfiguration wb = perCheck("webbypass", WEBBYPASS_YML);
-            this.wlaczone.put("webbypass", wb.getBoolean("wlaczony", true));
-            this.wczytajBan(wb, "webbypass");
+            File fchecki = new File(this.folderWykryw, "checki.yml");
+            boolean nowyScalony = !fchecki.exists();
+            if (nowyScalony) {
+                Files.write(fchecki.toPath(), CHECKI_YML.getBytes(StandardCharsets.UTF_8));
+                this.migrujStarePliki(fchecki);  // przenies wartosci ze starych pojedynczych plikow + usun je
+            }
+            YamlConfiguration cc = YamlConfiguration.loadConfiguration(fchecki);
+            org.bukkit.configuration.ConfigurationSection root = cc.getConfigurationSection("checki");
+            for (String klucz : CHECKI_KLUCZE) {
+                org.bukkit.configuration.ConfigurationSection sec = root == null ? null : root.getConfigurationSection(klucz);
+                if (sec == null) { this.wlaczone.put(klucz, Boolean.TRUE); continue; }
+                this.wlaczone.put(klucz, Boolean.valueOf(sec.getBoolean("wlaczony", true)));
+                this.nadpiszZMozgu(sec, klucz);   // progi + ban + wiadomosc-alertu + punishments
+                // nowy plik: zachowaj stan panelu TYLKO dla checkow bez zmigrowanego wyboru usera
+                // (zmigrowany plik niesie realny wybor -> plik ma wygrac nad panelem, np. spider off)
+                if (nowyScalony && !this.zmigrowane.contains(klucz)) this.nowoutworzone.add(klucz);
+            }
         } catch (Exception e) {
-            this.log.warning("Nie moge wczytac plikow per-check (wykrywanie/): " + e.getMessage());
+            this.log.warning("Nie moge wczytac wykrywanie/checki.yml: " + e.getMessage());
         }
 
         // --- MOZG OPERACJI: mozg.yml (centralny config walki: reach, hitboxy) ---
@@ -564,6 +513,91 @@ public final class KonfigAC {
       + "  dni-bana: 7             # 0 = na zawsze (zalezy od komendy)\n"
       + "  wygasanie-sekund: 45    # co tyle sek. bez wykryc spada 1 naruszenie\n"
       + "  komenda: \"\"             # puste = globalna komenda z anticheat.yml; placeholdery {gracz} {dni} {powod} {typ} {uuid}\n";
+
+    // Jeden scalony plik ze WSZYSTKIMI checkami (zamiast folderu wielu plikow).
+    private static final String CHECKI_YML =
+        "# ######################################################################\n"
+      + "# #              WYKRYWANIE - wszystkie checki w JEDNYM pliku          #\n"
+      + "# ######################################################################\n"
+      + "# Kazdy check: wlaczony + progi + wlasna sekcja ban + opcjonalnie\n"
+      + "# wiadomosc-alertu i punishments: {VL: komenda}.\n"
+      + "# UWAGA: mozg.yml jest NADRZEDNY - jesli cos ustawisz tam, wygrywa z tym plikiem.\n"
+      + "# Zmien i uzyj /ac reload albo zrestartuj serwer.\n"
+      + "# Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).\n"
+      + "# Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.\n\n"
+      + "checki:\n"
+      + "  reach:\n"
+      + "    wlaczony: true\n"
+      + "    # zasieg (max-bloki) ustawiasz w mozg.yml -> reach.max-bloki\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  fly:\n"
+      + "    wlaczony: true\n"
+      + "    max-wzniesienie-krat: 1.5\n"
+      + "    na-poziom-jumpboost: 0.75\n"
+      + "    prog-wznoszenia-tickow: 9\n"
+      + "    czas-lotu-sekund: 2.0\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  speed:\n"
+      + "    wlaczony: true\n"
+      + "    ziemia: 0.45\n"
+      + "    powietrze: 0.62\n"
+      + "    slime: 0.55\n"
+      + "    lod: 0.70\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  timer:\n"
+      + "    wlaczony: true\n"
+      + "    deny-ratio: 1.22\n"
+      + "    ban-ratio: 1.45\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  highjump:\n"
+      + "    wlaczony: true\n"
+      + "    bazowa-wysokosc: 1.25\n"
+      + "    na-poziom-jumpboost: 0.63\n"
+      + "    margines: 0.5\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  step:\n"
+      + "    wlaczony: true\n"
+      + "    max-wysokosc: 0.70\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  spider:\n"
+      + "    wlaczony: true\n"
+      + "    ticki-przy-scianie: 6\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  phase:\n"
+      + "    wlaczony: true\n"
+      + "    ticki-w-bloku: 5\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  waterwalk:\n"
+      + "    wlaczony: true\n"
+      + "    ticki-na-wodzie: 7\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  fastclimb:\n"
+      + "    wlaczony: true\n"
+      + "    max-predkosc: 0.24\n"
+      + "    ticki: 4\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  nofall:\n"
+      + "    wlaczony: true\n"
+      + "    min-upadek: 4.0\n"
+      + "    max-falldistance: 3.0\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  strafe:\n"
+      + "    wlaczony: true\n"
+      + "    max-przyspieszenie: 0.20\n"
+      + "    ticki: 3\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  inventorymove:\n"
+      + "    wlaczony: true\n"
+      + "    max-ruch-blink: 1.25\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  scaffold:\n"
+      + "    wlaczony: true\n"
+      + "    min-blokow: 4\n"
+      + "    okno-ms: 1600\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "  webbypass:\n"
+      + "    wlaczony: true\n"
+      + "    ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n";
 
     private static final String MOZG_YML =
         "# ######################################################################\n"
