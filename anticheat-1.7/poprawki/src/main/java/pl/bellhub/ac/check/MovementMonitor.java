@@ -13,6 +13,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import pl.bellhub.ac.BellHubAC;
@@ -70,6 +73,9 @@ public class MovementMonitor implements Listener {
     private final WeakHashMap<Player, Long> ostCofniecie = new WeakHashMap<Player, Long>();
     private static final long COFNIECIE_COOLDOWN_MS = 200L;
     private static final double COFNIECIE_MAX_DYST = 32.0;
+    // INVENTORY MOVE: gracz ma otwarte okno kontenera (skrzynia/piec/itp.) i sie rusza
+    private final WeakHashMap<Player, Boolean> ekwipunekOtwarty = new WeakHashMap<Player, Boolean>();
+    private static final double INV_RUCH_MIN = 0.10;
 
     public MovementMonitor(BellHubAC plugin) {
         this.plugin = plugin;
@@ -85,6 +91,25 @@ public class MovementMonitor implements Listener {
     public void onTeleport(PlayerTeleportEvent e) {
         this.graceDo.put(e.getPlayer(), System.currentTimeMillis() + GRACE_MS);
         this.reset(e.getPlayer());
+    }
+
+    // Serwer widzi tylko otwarte KONTENERY (skrzynia/piec/itp.), nie wlasny ekwipunek gracza
+    // (klawisz E) - to jest client-side i vanilla go nie zglasza. Dlatego InventoryMove lapiemy
+    // tylko dla okien kontenerow, gdzie ruch z otwartym GUI jest niemozliwy w vanilla.
+    @EventHandler
+    public void onInvOpen(InventoryOpenEvent e) {
+        if (!(e.getPlayer() instanceof Player)) return;
+        InventoryType t = e.getInventory().getType();
+        if (t != InventoryType.CRAFTING && t != InventoryType.CREATIVE) {
+            this.ekwipunekOtwarty.put((Player) e.getPlayer(), Boolean.TRUE);
+        }
+    }
+
+    @EventHandler
+    public void onInvClose(InventoryCloseEvent e) {
+        if (e.getPlayer() instanceof Player) {
+            this.ekwipunekOtwarty.put((Player) e.getPlayer(), Boolean.FALSE);
+        }
     }
 
     private void reset(Player p) {
@@ -189,6 +214,15 @@ public class MovementMonitor implements Listener {
             s.setYaw(to.getYaw());
             s.setPitch(to.getPitch());
             this.ostBezpieczna.put(p, s);
+        }
+
+        // ---------- INVENTORY MOVE ---------- (ruch z otwartym oknem kontenera = niemozliwe w vanilla)
+        if (Boolean.TRUE.equals(this.ekwipunekOtwarty.get(p)) && pozioma > INV_RUCH_MIN
+                && !p.isInsideVehicle() && this.plugin.panelAktywny(CheckType.INVMOVE)) {
+            this.flag(p, CheckType.INVMOVE,
+                    String.format("inventory-move (ruch %.2f z otwartym ekwipunkiem)", pozioma));
+            this.przyciagnijDoZiemi(p, e, from, to);
+            return;
         }
 
         // ---------- PHASE / NOCLIP ---------- (gracz wewnatrz litych blokow i aktywnie sie porusza)
