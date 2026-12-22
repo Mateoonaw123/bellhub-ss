@@ -43,6 +43,9 @@ public class FlyMonitor implements Listener {
     // OD POZYCJI STARTU skoku (ostatnia ziemia), nie od poziomu swiata. +0.75/poziom Jump Boost.
     private static final double JUMP_LIMIT = 1.5;
     private static final double JUMP_NA_BOOST = 0.75;
+    // TWARDA BLOKADA WZNOSZENIA: max wysokosc nad ostatnia ziemia bez efektu = 1.4 bloku
+    // (vanilla skok ~1.25 + maly zapas). Powyzej (w powietrzu, bez odbicia) = lot -> cofniecie.
+    private static final double WZNOS_LIMIT = 1.4;
     private static final double GRAW = 0.08;      // vanilla: przyspieszenie grawitacyjne (kr/tick^2)
     private static final double DRAG = 0.98;      // vanilla: opor pionowy
     private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
@@ -163,6 +166,22 @@ public class FlyMonitor implements Listener {
         // wykryty = typ naruszenia (FLY / AIRWALK / HIGHJUMP) albo null; osobne etykiety w alertach
         CheckType wykryty = wznosFly ? CheckType.FLY : null;
         String powod = wznosFly ? ("fly (wznosi sie " + this.wznos.get(p) + " ticikow z rzedu)") : null;
+
+        // ===== RDZEN: TWARDA BLOKADA WZNOSZENIA (Mateusz: "nie chce sie w ogole wzniesc w powietrze") =====
+        // Robust na migotanie licznikow: liczymy WYSOKOSC NAD OSTATNIA ZIEMIA (nie per-tick dy).
+        // Vanilla skok siega ~1.25 bloku. Gdy gracz jest w powietrzu i jest WYZEJ niz limit nad
+        // miejscem, z ktorego sie wybil (bez odbicia slime/bed/honey, bez Jump Boost ponad limit)
+        // = leci. Ustawiamy FLY (alert + licznik + ban po flyCzasSek) a reakcja nizej cofa go na ziemie.
+        Location bezp0 = this.ostBezpieczna.get(p);
+        boolean odbil0 = Boolean.TRUE.equals(this.skokOdbicie.get(p));
+        if (bezp0 != null && bezp0.getWorld() == to.getWorld() && luka > 0.4 && !odbil0) {
+            double nadZiemia = to.getY() - bezp0.getY();
+            double limitWys = WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);  // 1.4 + 0.75/poziom Jump Boost
+            if (nadZiemia > limitWys) {
+                wykryty = CheckType.FLY;
+                powod = String.format("fly (wznioslo sie %.1f bloku nad ziemie, limit %.1f)", nadZiemia, limitWys);
+            }
+        }
 
         // ===== Sygnaly zalezne od bycia w powietrzu (hover / anty-grawitacja / brak opadania) =====
         if (wPowietrzu) {
@@ -304,10 +323,18 @@ public class FlyMonitor implements Listener {
                 cel.setPitch(to.getPitch());
                 e.setTo(cel);
                 p.setVelocity(new Vector(0.0, 0.0, 0.0));
-            } else if (this.wolne(from)) {
-                // brak/zbyt daleka/zablokowana bezpieczna pozycja: przypnij na from (legalna
-                // poprzednia pozycja) + lekkie opadanie. From jest bezpieczne - gracz tam byl.
-                e.setTo(from.clone());
+            } else {
+                // Teleport na cooldownie / brak bezpiecznej pozycji: TWARDY LIMIT WYSOKOSCI co tick -
+                // nie pozwalamy wzniesc sie wyzej niz ziemia+WZNOS_LIMIT. Gracz FIZYCZNIE nie moze
+                // sie wzniesc (kazdy tick przycina Y w dol) + ciagnie w dol. Z blokada w X/Z na from.
+                Location cel = (this.wolne(from) ? from : to).clone();
+                if (safe != null && safe.getWorld() == to.getWorld()) {
+                    double maxY = safe.getY() + WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);
+                    if (cel.getY() > maxY) cel.setY(maxY);
+                }
+                cel.setYaw(to.getYaw());
+                cel.setPitch(to.getPitch());
+                e.setTo(cel);
                 p.setVelocity(new Vector(0.0, -0.5, 0.0));
             }
             // gdy ani safe ani from nie sa wolne (desync bloku) - NIE cofamy wcale, tylko alert,
