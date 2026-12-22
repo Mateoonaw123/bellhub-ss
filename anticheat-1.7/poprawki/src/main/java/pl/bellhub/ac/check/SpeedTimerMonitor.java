@@ -42,8 +42,9 @@ public class SpeedTimerMonitor implements Listener {
     private static final int TIMER_SEK = 3;
 
     // NOSLOW / WEB (pajeczyna): vanilla ~0.021 kr/tick w cobweb
-    private static final double WEB_PROG = 0.10;
-    private static final int WEB_POD_RZAD = 3;
+    private static final double WEB_PROG = 0.13;
+    private static final int WEB_POD_RZAD = 4;
+    private static final int WEB_WEJSCIE = 3;   // ignoruj pierwsze ticki w pajeczynie (wejscie z pedem skoku)
     // NOSLOW podczas uzywania przedmiotu (jedzenie/picie/tarcza/luk): vanilla zwalnia do skradania
     // (~0.052 kr/tick) i NIE da sie sprintowac. Szybki ruch w trakcie uzywania = noslow.
     private static final double USE_PROG = 0.13;
@@ -54,6 +55,7 @@ public class SpeedTimerMonitor implements Listener {
     private final WeakHashMap<Player, Integer> speedPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Double> prevPoz = new WeakHashMap<Player, Double>();  // pozioma predkosc z poprzedniego ticka
     private final WeakHashMap<Player, Integer> webPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Integer> webObecny = new WeakHashMap<Player, Integer>();   // ticki z rzedu w pajeczynie
     private final WeakHashMap<Player, Integer> usePod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, ArrayDeque<Long>> ruchy = new WeakHashMap<Player, ArrayDeque<Long>>();
     private final WeakHashMap<Player, Integer> timerPod = new WeakHashMap<Player, Integer>();
@@ -130,28 +132,42 @@ public class SpeedTimerMonitor implements Listener {
             }
         }
 
-        if (wGrace || pomin) { this.speedPod.put(p, 0); this.webPod.put(p, 0); this.prevPoz.put(p, pozioma); return; }
+        if (wGrace || pomin) { this.speedPod.put(p, 0); this.webPod.put(p, 0); this.webObecny.put(p, 0); this.prevPoz.put(p, pozioma); return; }
         // ogromny skok w jednym ruchu = teleport/korekta serwera/setback, NIE speed - pomijamy
-        if (pozioma > 8.0) { this.speedPod.put(p, 0); this.webPod.put(p, 0); this.prevPoz.put(p, 0.0); return; }
+        if (pozioma > 8.0) { this.speedPod.put(p, 0); this.webPod.put(p, 0); this.webObecny.put(p, 0); this.prevPoz.put(p, 0.0); return; }
 
         // ---------- NOSLOW / WEB (pajeczyna) ----------
-        if (this.wPajeczynie(to) && pozioma > WEB_PROG && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
-            int c = this.webPod.getOrDefault(p, 0) + 1;
-            this.webPod.put(p, c);
-            // DENY: przytnij do predkosci pajeczyny
-            double skala = 0.04 / Math.max(pozioma, 1.0E-4);
-            Location nowe = to.clone();
-            nowe.setX(from.getX() + dx * skala);
-            nowe.setZ(from.getZ() + dz * skala);
-            e.setTo(nowe);
-            this.powiadom(p, CheckType.WEBBYPASS, String.format("noslow/web (%.2f kr/tick w pajeczynie)", pozioma));
-            if (c >= WEB_POD_RZAD) {
-                this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.WEBBYPASS,
-                        String.format("noslow/web (%.2f kr/tick w pajeczynie)", pozioma));
+        if (this.wPajeczynie(to) && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
+            int wt = this.webObecny.getOrDefault(p, 0) + 1;
+            this.webObecny.put(p, wt);
+            // Wskok/opadanie w pajeczyne niesie ped skoku przez chwile - to NIE jest noslow.
+            // Liczymy tylko gdy: juz kilka ticikow w pajeczynie (minal ped wejscia) ORAZ
+            // ruch jest w zasadzie poziomy (|dy| male - gracz utrzymuje sie i sunie bokiem).
+            boolean wchodzi = Math.abs(dyMove) > 0.08;      // skok/spadanie = wejscie z pedem
+            boolean poWejsciu = wt > WEB_WEJSCIE;
+            if (!wchodzi && poWejsciu && pozioma > WEB_PROG) {
+                // DENY: przytnij do predkosci pajeczyny
+                double skala = 0.04 / Math.max(pozioma, 1.0E-4);
+                Location nowe = to.clone();
+                nowe.setX(from.getX() + dx * skala);
+                nowe.setZ(from.getZ() + dz * skala);
+                e.setTo(nowe);
+                this.powiadom(p, CheckType.WEBBYPASS, String.format("noslow/web (%.2f kr/tick w pajeczynie)", pozioma));
+                int c = this.webPod.getOrDefault(p, 0) + 1;
+                this.webPod.put(p, c);
+                if (c >= WEB_POD_RZAD) {
+                    this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.WEBBYPASS,
+                            String.format("noslow/web (%.2f kr/tick w pajeczynie)", pozioma));
+                    this.webPod.put(p, 0);
+                }
+            } else {
                 this.webPod.put(p, 0);
             }
+            // w pajeczynie nie oceniamy zwyklego speeda (inna fizyka)
+            this.prevPoz.put(p, pozioma);
             return;
         } else {
+            this.webObecny.put(p, 0);
             this.webPod.put(p, 0);
         }
 
