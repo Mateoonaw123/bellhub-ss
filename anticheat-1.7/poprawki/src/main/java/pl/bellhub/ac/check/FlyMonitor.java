@@ -68,6 +68,7 @@ public class FlyMonitor implements Listener {
     private final WeakHashMap<Player, Long> flyOd = new WeakHashMap<Player, Long>();           // poczatek CIAGLEGO potwierdzonego lotu (Fly Time Detection)
     private final WeakHashMap<Player, java.util.ArrayDeque<String>> histPoz = new WeakHashMap<Player, java.util.ArrayDeque<String>>(); // historia pozycji/fizyki do diagnostyki
     private final WeakHashMap<Player, Long> debugOst = new WeakHashMap<Player, Long>();           // throttle diagnostyki
+    private final WeakHashMap<Player, java.io.BufferedWriter> testLog = new WeakHashMap<Player, java.io.BufferedWriter>();  // zapis testu do pliku
     private static final long GLIDE_GRACE_MS = 2000L;   // po zakonczeniu lotu elytra momentum opada ~2s - nie karz
     private static final long COFNIECIE_COOLDOWN_MS = 200L;  // nie teleportuj czesciej (anty-flicker)
     private static final double COFNIECIE_MAX_DYST = 32.0;   // dalej niz tyle - nie teleportuj, tylko przypnij
@@ -112,15 +113,30 @@ public class FlyMonitor implements Listener {
         // ===== DIAGNOSTYKA (/ac flydebug): drukuje co 0.5s NIEZALEZNIE od pominiecia, zeby
         // bylo widac DLACZEGO nic nie leci (pomijaj? lag? fly off? luka za mala?). =====
         if (this.plugin.debugging(p)) {
+            double lk = this.lukaPodNogami(p.getLocation());
+            Location bezpD = this.ostBezpieczna.get(p);
+            double dyD = to.getY() - from.getY();
+            double dxD = to.getX() - from.getX(), dzD = to.getZ() - from.getZ();
+            double pozD = Math.sqrt(dxD * dxD + dzD * dzD);
+            double nadZd = bezpD != null ? to.getY() - bezpD.getY() : -999.0;
+            double limD = WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);
+            String powod = this.powodPomin(p);
+            // ZAPIS DO PLIKU plugins/BellHubAC/flytest-<nick>.csv - KAZDY tick (do analizy cheatow)
+            this.logTest(p, String.format(java.util.Locale.US,
+                    "%d;%b;%.2f;%b;%.3f;%.3f;%.2f;%.2f;%b;%s;%.3f",
+                    System.currentTimeMillis(), p.isOnGround(), lk, lk > LUKA, dyD, pozD, nadZd, limD,
+                    this.pomijaj(p), powod, p.getVelocity().getY()));
+            // CZAT - co 0.5s (zeby nie floodowac)
             long nowD = System.currentTimeMillis();
             Long lastD = this.debugOst.get(p);
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
-                double lk = this.lukaPodNogami(p.getLocation());
-                this.plugin.debug(p, "[fly v1.7.83] pomijaj=" + this.pomijaj(p) + " lag=" + this.plugin.lagging()
+                String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
+                this.plugin.debug(p, "[fly v1.7.86] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
-                        + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", to.getY() - from.getY()));
+                        + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)
+                        + " nadZiemia=" + nadZ + " limit=" + String.format("%.2f", limD));
             }
         }
 
@@ -345,6 +361,48 @@ public class FlyMonitor implements Listener {
             this.airT.put(p, Math.max(0, PROG_NOGRAV - 6));
             this.airWalk.put(p, Math.max(0, PROG_AIRWALK - 3));
         }
+    }
+
+    /** Zapis jednej linii CSV do plugins/BellHubAC/flytest-<nick>.csv (tryb testowy cheatow). */
+    private void logTest(Player p, String linia) {
+        try {
+            java.io.BufferedWriter w = this.testLog.get(p);
+            if (w == null) {
+                java.io.File f = new java.io.File(this.plugin.getDataFolder(), "flytest-" + p.getName() + ".csv");
+                boolean nowy = !f.exists() || f.length() == 0;
+                w = new java.io.BufferedWriter(new java.io.FileWriter(f, true));
+                if (nowy) { w.write("czasMs;onGround;luka;wPow;dy;pozioma;nadZiemia;limitWznos;pomijaj;powodPomin;velY"); w.newLine(); }
+                this.testLog.put(p, w);
+            }
+            w.write(linia);
+            w.newLine();
+            w.flush();
+        } catch (Exception ex) {
+            // nie przerywaj detekcji z powodu bledu zapisu
+        }
+    }
+
+    /** Diagnostyka: ktory warunek pomijaj() zadzialal (do /ac flydebug). "nie" = nie pomijamy. */
+    private String powodPomin(Player p) {
+        org.bukkit.GameMode gm = p.getGameMode();
+        if (gm == org.bukkit.GameMode.CREATIVE || gm == org.bukkit.GameMode.SPECTATOR) return "gamemode";
+        if (BellHubAC.bypass(p)) return "bypass";
+        if (p.isGliding()) return "elytra";
+        Long gl = this.ostGlide.get(p);
+        if (gl != null && System.currentTimeMillis() - gl < GLIDE_GRACE_MS) return "elytra-grace";
+        if (p.isInsideVehicle()) return "pojazd";
+        if (p.isRiptiding()) return "riptide";
+        if (p.getNoDamageTicks() > 0) return "knockback(noDmgTicks)";
+        if (p.hasPotionEffect(PotionEffectType.LEVITATION)) return "LEVITATION";
+        if (p.hasPotionEffect(PotionEffectType.SLOW_FALLING)) return "slow_falling";
+        if (p.isInWater() || p.isInLava()) return "woda/lawa";
+        if (this.plugin.lagging()) return "lag";
+        if (this.plugin.violations().podEventowka(this.plugin.data(p))) return "eventowka";
+        for (org.bukkit.entity.Entity ent : p.getNearbyEntities(6.0, 6.0, 6.0)) {
+            if (ent instanceof org.bukkit.entity.LivingEntity
+                    && ((org.bukkit.entity.LivingEntity) ent).hasPotionEffect(PotionEffectType.LEVITATION)) return "sasiad-LEVITATION";
+        }
+        return "nie";
     }
 
     private boolean pomijaj(Player p) {
