@@ -31,6 +31,53 @@ public final class KonfigAC {
 
     // --- per-check: czy wlaczony (klucz CheckType -> bool). Nakladane na panel przy wczytaniu. ---
     public final Map<String, Boolean> wlaczone = new ConcurrentHashMap<String, Boolean>();
+    // pliki per-check utworzone W TYM wczytaniu (nie istnialy wczesniej) - przy migracji
+    // zachowujemy ich stan z panelu, zeby nie resetowac wyborow gracza (Mateusz: spider byl off).
+    public final java.util.Set<String> nowoutworzone = ConcurrentHashMap.newKeySet();
+
+    // --- per-check USTAWIENIA BANA (kazdy check ma WSZYSTKO w swoim pliku; brak = wartosc globalna) ---
+    private final Map<String, Boolean> banCheck = new ConcurrentHashMap<String, Boolean>();   // czy banowac
+    private final Map<String, Integer> progCheck = new ConcurrentHashMap<String, Integer>();  // po ilu wykryc
+    private final Map<String, Integer> dniCheck = new ConcurrentHashMap<String, Integer>();   // dni bana
+    private final Map<String, Double> wygasCheck = new ConcurrentHashMap<String, Double>();   // wygasanie sek
+    private final Map<String, String> komendaCheck = new ConcurrentHashMap<String, String>();// komenda bana
+
+    /** Czy banowac za dany check (per-check, fallback: true). */
+    public boolean banujeFor(pl.bellhub.ac.check.CheckType t) {
+        Boolean b = this.banCheck.get(t.key());
+        return b == null || b.booleanValue();
+    }
+    /** Po ilu wykryciach tego checka ban (per-check, fallback: globalny progBan). */
+    public int progFor(pl.bellhub.ac.check.CheckType t) {
+        Integer i = this.progCheck.get(t.key());
+        return Math.max(1, i != null ? i.intValue() : this.progBan);
+    }
+    /** Wygasanie VL tego checka w ms (per-check, fallback: globalne). */
+    public long wygasMsFor(pl.bellhub.ac.check.CheckType t) {
+        Double d = this.wygasCheck.get(t.key());
+        double s = d != null ? d.doubleValue() : this.wygasanieSek;
+        return (long) Math.max(1000.0, s * 1000.0);
+    }
+    /** Dni bana za dany check (per-check, fallback: globalne). */
+    public int dniFor(pl.bellhub.ac.check.CheckType t) {
+        Integer i = this.dniCheck.get(t.key());
+        return i != null ? i.intValue() : this.dniBana;
+    }
+    /** Komenda bana za dany check (per-check niepuste, fallback: globalna). */
+    public String komendaFor(pl.bellhub.ac.check.CheckType t) {
+        String s = this.komendaCheck.get(t.key());
+        return (s != null && !s.trim().isEmpty()) ? s : this.banKomenda;
+    }
+
+    /** Wczytaj sekcje ban: z pliku per-check do map (puste/brak = globalne). */
+    private void wczytajBan(YamlConfiguration c, String klucz) {
+        if (c.isSet("ban.banowac")) this.banCheck.put(klucz, Boolean.valueOf(c.getBoolean("ban.banowac", true)));
+        if (c.isSet("ban.po-ilu-wykryciach")) this.progCheck.put(klucz, Integer.valueOf(c.getInt("ban.po-ilu-wykryciach", this.progBan)));
+        if (c.isSet("ban.dni-bana")) this.dniCheck.put(klucz, Integer.valueOf(c.getInt("ban.dni-bana", this.dniBana)));
+        if (c.isSet("ban.wygasanie-sekund")) this.wygasCheck.put(klucz, Double.valueOf(c.getDouble("ban.wygasanie-sekund", this.wygasanieSek)));
+        String km = c.getString("ban.komenda", "");
+        if (km != null && !km.trim().isEmpty()) this.komendaCheck.put(klucz, km);
+    }
 
     // --- reach (bloki) ---
     public volatile double reachMax = 3.1;
@@ -125,12 +172,37 @@ public final class KonfigAC {
         try {
             if (!f.exists()) {
                 this.folderWykryw.mkdirs();
-                Files.write(f.toPath(), domyslny.getBytes(StandardCharsets.UTF_8));
+                // kazdy plik dostaje tez pelna sekcje bana (Mateusz: WSZYSTKO o checku w jego pliku)
+                Files.write(f.toPath(), (domyslny + BAN_SEKCJA).getBytes(StandardCharsets.UTF_8));
+                this.nowoutworzone.add(klucz);   // nowy plik -> przy migracji zachowaj stan panelu
+            } else {
+                // MIGRACJA starszych plikow (1.7.94 bez sekcji ban): dopisz sekcje bana, by gracz
+                // mial pelna kontrole w kazdym pliku bez usuwania plikow.
+                YamlConfiguration ist = YamlConfiguration.loadConfiguration(f);
+                if (!ist.isSet("ban.banowac")) {
+                    Files.write(f.toPath(), BAN_SEKCJA.getBytes(StandardCharsets.UTF_8),
+                            java.nio.file.StandardOpenOption.APPEND);
+                }
             }
         } catch (Exception e) {
-            this.log.warning("Nie moge utworzyc wykrywanie/" + klucz + ".yml: " + e.getMessage());
+            this.log.warning("Nie moge utworzyc/zmigrowac wykrywanie/" + klucz + ".yml: " + e.getMessage());
         }
         return YamlConfiguration.loadConfiguration(f);
+    }
+
+    /** Zapisz wlaczony: do pliku wykrywanie/<klucz>.yml (uzywane przez GUI, by toggle byl trwaly). */
+    public void ustawWlaczony(pl.bellhub.ac.check.CheckType t, boolean on) {
+        if (t == null) return;
+        this.wlaczone.put(t.key(), Boolean.valueOf(on));
+        File f = new File(this.folderWykryw, t.key() + ".yml");
+        if (!f.exists()) return;   // plik tylko dla checkow ktore maja swoj config
+        try {
+            YamlConfiguration c = YamlConfiguration.loadConfiguration(f);
+            c.set("wlaczony", Boolean.valueOf(on));
+            c.save(f);
+        } catch (Exception e) {
+            this.log.warning("Nie moge zapisac wlaczony do wykrywanie/" + t.key() + ".yml: " + e.getMessage());
+        }
     }
 
     public void wczytaj() {
@@ -164,10 +236,14 @@ public final class KonfigAC {
         // --- per-check pliki w wykrywanie/ ---
         try {
             this.folderWykryw.mkdirs();
+            // wyczysc per-check ban (reload ma odzwierciedlic usuniete nadpisania -> wroc do globalnych)
+            this.banCheck.clear(); this.progCheck.clear(); this.dniCheck.clear();
+            this.wygasCheck.clear(); this.komendaCheck.clear();
 
             YamlConfiguration r = perCheck("reach", REACH_YML);
             this.reachMax = r.getDouble("max-bloki", this.reachMax);
             this.wlaczone.put("reach", r.getBoolean("wlaczony", true));
+            this.wczytajBan(r, "reach");
 
             YamlConfiguration fl = perCheck("fly", FLY_YML);
             this.flyMaxWzniesienie = fl.getDouble("max-wzniesienie-krat", this.flyMaxWzniesienie);
@@ -175,6 +251,7 @@ public final class KonfigAC {
             this.flyProgWznos = fl.getInt("prog-wznoszenia-tickow", this.flyProgWznos);
             this.flyCzasSek = fl.getDouble("czas-lotu-sekund", this.flyCzasSek);
             this.wlaczone.put("fly", fl.getBoolean("wlaczony", true));
+            this.wczytajBan(fl, "fly");
 
             YamlConfiguration sp = perCheck("speed", SPEED_YML);
             this.speedZiemia = sp.getDouble("ziemia", this.speedZiemia);
@@ -182,74 +259,99 @@ public final class KonfigAC {
             this.speedSlime = sp.getDouble("slime", this.speedSlime);
             this.speedLod = sp.getDouble("lod", this.speedLod);
             this.wlaczone.put("speed", sp.getBoolean("wlaczony", true));
+            this.wczytajBan(sp, "speed");
 
             YamlConfiguration tm = perCheck("timer", TIMER_YML);
             this.timerDeny = tm.getDouble("deny-ratio", this.timerDeny);
             this.timerBan = tm.getDouble("ban-ratio", this.timerBan);
             this.wlaczone.put("timer", tm.getBoolean("wlaczony", true));
+            this.wczytajBan(tm, "timer");
 
             YamlConfiguration hj = perCheck("highjump", HIGHJUMP_YML);
             this.skokBaza = hj.getDouble("bazowa-wysokosc", this.skokBaza);
             this.skokNaPoziom = hj.getDouble("na-poziom-jumpboost", this.skokNaPoziom);
             this.skokMargines = hj.getDouble("margines", this.skokMargines);
             this.wlaczone.put("highjump", hj.getBoolean("wlaczony", true));
+            this.wczytajBan(hj, "highjump");
 
             YamlConfiguration st = perCheck("step", STEP_YML);
             this.stepMax = st.getDouble("max-wysokosc", this.stepMax);
             this.wlaczone.put("step", st.getBoolean("wlaczony", true));
+            this.wczytajBan(st, "step");
 
             YamlConfiguration spi = perCheck("spider", SPIDER_YML);
             this.spiderPod = spi.getInt("ticki-przy-scianie", this.spiderPod);
             this.wlaczone.put("spider", spi.getBoolean("wlaczony", true));
+            this.wczytajBan(spi, "spider");
 
             YamlConfiguration ph = perCheck("phase", PHASE_YML);
             this.phasePod = ph.getInt("ticki-w-bloku", this.phasePod);
             this.wlaczone.put("phase", ph.getBoolean("wlaczony", true));
+            this.wczytajBan(ph, "phase");
 
             YamlConfiguration ww = perCheck("waterwalk", WATERWALK_YML);
             this.waterPod = ww.getInt("ticki-na-wodzie", this.waterPod);
             this.wlaczone.put("waterwalk", ww.getBoolean("wlaczony", true));
+            this.wczytajBan(ww, "waterwalk");
 
             YamlConfiguration fc = perCheck("fastclimb", FASTCLIMB_YML);
             this.climbMax = fc.getDouble("max-predkosc", this.climbMax);
             this.climbPod = fc.getInt("ticki", this.climbPod);
             this.wlaczone.put("fastclimb", fc.getBoolean("wlaczony", true));
+            this.wczytajBan(fc, "fastclimb");
 
             YamlConfiguration nf = perCheck("nofall", NOFALL_YML);
             this.nofallMin = nf.getDouble("min-upadek", this.nofallMin);
             this.nofallFalldistMax = nf.getDouble("max-falldistance", this.nofallFalldistMax);
             this.wlaczone.put("nofall", nf.getBoolean("wlaczony", true));
+            this.wczytajBan(nf, "nofall");
 
             YamlConfiguration am = perCheck("strafe", STRAFE_YML);
             this.airAccelMax = am.getDouble("max-przyspieszenie", this.airAccelMax);
             this.airPod = am.getInt("ticki", this.airPod);
             this.wlaczone.put("strafe", am.getBoolean("wlaczony", true));
+            this.wczytajBan(am, "strafe");
 
             YamlConfiguration im = perCheck("inventorymove", INVMOVE_YML);
             this.invalidH = im.getDouble("max-ruch-blink", this.invalidH);
             this.wlaczone.put("inventorymove", im.getBoolean("wlaczony", true));
+            this.wczytajBan(im, "inventorymove");
 
             YamlConfiguration sc = perCheck("scaffold", SCAFFOLD_YML);
             this.scaffoldMin = sc.getInt("min-blokow", this.scaffoldMin);
             this.scaffoldOknoMs = sc.getLong("okno-ms", this.scaffoldOknoMs);
             this.wlaczone.put("scaffold", sc.getBoolean("wlaczony", true));
+            this.wczytajBan(sc, "scaffold");
 
             YamlConfiguration wb = perCheck("webbypass", WEBBYPASS_YML);
             this.wlaczone.put("webbypass", wb.getBoolean("wlaczony", true));
+            this.wczytajBan(wb, "webbypass");
         } catch (Exception e) {
             this.log.warning("Nie moge wczytac plikow per-check (wykrywanie/): " + e.getMessage());
         }
     }
 
-    /** Nakladamy "wlaczony" z plikow na panel checkow (plik = zrodlo prawdy przy starcie/reload). */
+    /**
+     * Synchronizacja per-check pliku z panelem:
+     * - plik NOWO UTWORZONY (migracja): NIE nadpisujemy panelu; zamiast tego zapisujemy do pliku
+     *   AKTUALNY stan panelu, zeby zachowac wczesniejsze wybory gracza (np. spider wylaczony w GUI).
+     * - plik ISTNIAL (gracz go edytowal): plik jest zrodlem prawdy -> nakladamy na panel.
+     */
     public void zastosujPanel(BellHubAC plugin) {
         if (plugin == null) return;
         for (Map.Entry<String, Boolean> e : this.wlaczone.entrySet()) {
             pl.bellhub.ac.check.CheckType t = pl.bellhub.ac.check.CheckType.odKlucza(e.getKey());
-            if (t != null) {
-                try { plugin.setCheckAktywny(t, e.getValue().booleanValue()); } catch (Exception ignore) {}
-            }
+            if (t == null) continue;
+            try {
+                if (this.nowoutworzone.contains(e.getKey())) {
+                    boolean stanPanelu = plugin.panelAktywny(t);
+                    this.ustawWlaczony(t, stanPanelu);   // zapisz realny stan do nowego pliku
+                } else {
+                    plugin.setCheckAktywny(t, e.getValue().booleanValue());
+                }
+            } catch (Exception ignore) {}
         }
+        this.nowoutworzone.clear();
     }
 
     // ===================== DOMYSLNE TRESCI PLIKOW =====================
@@ -270,6 +372,17 @@ public final class KonfigAC {
     private static final String NAG =
         "# Vexorac - config checka. Zmien wartosci i uzyj /ac reload albo zrestartuj serwer.\n"
       + "# wlaczony: false = ten check calkowicie wylaczony.\n\n";
+
+    // sekcja bana dolaczana do KAZDEGO pliku checka - pelna kontrola bana per kategoria.
+    // Puste/usuniete = uzyj wartosci globalnej z anticheat.yml.
+    private static final String BAN_SEKCJA =
+        "\n# ----- ban za ten konkretny check (nadpisuje globalne z anticheat.yml) -----\n"
+      + "ban:\n"
+      + "  banowac: true           # false = wykrywa i blokuje, ale NIGDY nie banuje za ten check\n"
+      + "  po-ilu-wykryciach: 5    # tyle wykryc TEGO checka = ban\n"
+      + "  dni-bana: 7             # 0 = na zawsze (zalezy od komendy)\n"
+      + "  wygasanie-sekund: 45    # co tyle sek. bez wykryc spada 1 naruszenie\n"
+      + "  komenda: \"\"             # puste = globalna komenda z anticheat.yml; placeholdery {gracz} {dni} {powod} {typ} {uuid}\n";
 
     private static final String REACH_YML = NAG
       + "wlaczony: true\n"

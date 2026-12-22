@@ -372,6 +372,8 @@ implements Listener {
     public void setCheckAktywny(pl.bellhub.ac.check.CheckType ct, boolean on) {
         if (on) this.panelAktywne.add(ct); else this.panelAktywne.remove(ct);
         this.savePanel();
+        // trwale zapisz tez do pliku per-check (wykrywanie/<check>.yml), by toggle GUI przetrwal restart
+        if (this.konfigAC != null) this.konfigAC.ustawWlaczony(ct, on);
     }
 
     public void setWszystkieAktywne(boolean on) {

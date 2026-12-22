@@ -200,9 +200,21 @@ public final class ViolationManager {
         return k != null ? Math.max(1, k.progBan) : PROG_BAN_WYKRYC;
     }
 
+    /** Prog bana dla KONKRETNEGO checka (per-check z pliku, fallback globalny). */
+    private int progBan(CheckType typ) {
+        KonfigAC k = this.plugin.konfigAC();
+        return k != null ? k.progFor(typ) : PROG_BAN_WYKRYC;
+    }
+
     private long wygasMs() {
         KonfigAC k = this.plugin.konfigAC();
         return k != null ? k.wygasanieMs() : 45000L;
+    }
+
+    /** Wygasanie VL dla KONKRETNEGO checka (per-check z pliku, fallback globalny). */
+    private long wygasMs(CheckType typ) {
+        KonfigAC k = this.plugin.konfigAC();
+        return k != null ? k.wygasMsFor(typ) : 45000L;
     }
 
     /** Aktualne VL danego typu PO WYGASNIECIU: spada o 1 za KAZDY pelny okres wygasMs bez
@@ -213,7 +225,7 @@ public final class ViolationManager {
         if (m == null) return 0.0;
         double[] v = m.get(typ);
         if (v == null) return 0.0;
-        double ubytek = Math.floor((double) (now - v[1]) / (double) this.wygasMs());
+        double ubytek = Math.floor((double) (now - v[1]) / (double) this.wygasMs(typ));
         return Math.max(0.0, v[0] - ubytek);
     }
 
@@ -266,7 +278,7 @@ public final class ViolationManager {
                     CheckType typ = CheckType.odKlucza(klucz.substring(sep + 1).trim());
                     if (typ == null) continue;
                     EnumMap<CheckType, double[]> m = this.vlBan.computeIfAbsent(id, k -> new EnumMap<CheckType, double[]>(CheckType.class));
-                    m.put(typ, new double[]{Math.min(val, this.progBan()), now});
+                    m.put(typ, new double[]{Math.min(val, this.progBan(typ)), now});
                 } catch (Exception ignore) {}
             }
         } catch (Exception e) {
@@ -306,7 +318,7 @@ public final class ViolationManager {
             Files.createDirectories(dir, new FileAttribute[0]);
             String linia = "[" + LocalDateTime.now().format(TIME) + "] " + p.getName() + " (" + p.getUniqueId() + ") | "
                     + typ.display() + " | " + (ban ? "AUTOMATIC BAN" : "blokada ruchu") + " | " + (powod == null ? "" : powod)
-                    + " | Violations: " + c + "/" + this.progBan() + "\n";
+                    + " | Violations: " + c + "/" + this.progBan(typ) + "\n";
             Files.write(dir.resolve("historia.log"), linia.getBytes(StandardCharsets.UTF_8),
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (Exception ignore) {}
@@ -392,9 +404,9 @@ public final class ViolationManager {
      *  {gracz}/{player}, {dni}, {powod}, {typ}, {uuid}. */
     private String komendaBana(Player p, CheckType typ, String powod) {
         KonfigAC k = this.plugin.konfigAC();
-        String wzor = (k != null && k.banKomenda != null && !k.banKomenda.trim().isEmpty())
-                ? k.banKomenda : "tempban {gracz} {dni}d Cheaty - Vexorac";
-        int dni = k != null ? k.dniBana : 7;
+        String wzor = (k != null) ? k.komendaFor(typ) : "tempban {gracz} {dni}d Cheaty - Vexorac";
+        if (wzor == null || wzor.trim().isEmpty()) wzor = "tempban {gracz} {dni}d Cheaty - Vexorac";
+        int dni = k != null ? k.dniFor(typ) : 7;
         String cmd = wzor
                 .replace("{gracz}", p.getName())
                 .replace("{player}", p.getName())
@@ -427,7 +439,9 @@ public final class ViolationManager {
             return false;
         }
         m.put(checkType, now);
-        int prog = this.progBan();
+        int prog = this.progBan(checkType);
+        KonfigAC kcfg = this.plugin.konfigAC();
+        boolean banuje = kcfg == null || kcfg.banujeFor(checkType);  // per-check: czy w ogole banowac
         // OSOBNY licznik per cheat + wygasanie: dolicz 1 do VL TEGO typu (po uwzglednieniu wygasniecia)
         double cur = this.vlTeraz(id, checkType, now);
         double nowy = Math.min(prog, cur + 1.0);
@@ -438,7 +452,7 @@ public final class ViolationManager {
         // DOKLADNY format: [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5 (kazde wykrycie/blokada/setback)
         this.alertSpec(player, checkType, c, prog);
         this.historia(player, checkType, powod, c, false);
-        if (nowy >= (double) prog) {
+        if (nowy >= (double) prog && banuje) {
             if (player.hasPermission("bellhubac.noban")) {
                 this.naglosnij(player.getName() + " | dostalby bana (" + prog + "/" + prog + " za " + checkType.display()
                         + "), ale ma uprawnienie bellhubac.noban");
@@ -771,7 +785,7 @@ public final class ViolationManager {
             if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
                 bm.put(checkType, now);
                 // kazda blokada ruchu na alertach, w formacie spec (biezacy licznik X/5)
-                this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan());
+                this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan(checkType));
             }
         }
         return pokazane;
@@ -807,7 +821,7 @@ public final class ViolationManager {
             Long lb = bm.get(checkType);
             if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
                 bm.put(checkType, now);
-                this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan());
+                this.alertSpec(player, checkType, (int) Math.ceil(this.vlTeraz(id, checkType, now)), this.progBan(checkType));
             }
         }
     }
@@ -903,7 +917,7 @@ public final class ViolationManager {
         // DOKLADNY format wg specyfikacji: [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5.
         // X = postep do bana (VL tego typu po wygasaniu), prog = prog-naruszen z configu.
         // Hover (ping) i klik-teleport zostaja jako wygoda admina - nie sa polami w linii.
-        int prog = this.progBan();
+        int prog = this.progBan(checkType);
         int x = (int) Math.ceil(this.vlTeraz(player.getUniqueId(), checkType, l));
         String linia = "<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
                 + this.mm.escapeTags(player.getName()) + "</white> <dark_gray>|</dark_gray> <gray>Check:</gray> <red>"
