@@ -138,7 +138,7 @@ public class FlyMonitor implements Listener {
             if (lastD == null || nowD - lastD > 500) {
                 this.debugOst.put(p, nowD);
                 String nadZ = bezpD != null ? String.format("%.2f", nadZd) : "brak";
-                this.plugin.debug(p, "[fly v1.7.91] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
+                this.plugin.debug(p, "[fly v1.7.92] pomijaj=" + this.pomijaj(p) + "(" + powod + ") lag=" + this.plugin.lagging()
                         + " gm=" + p.getGameMode() + " flyON=" + this.plugin.panelAktywny(CheckType.FLY)
                         + " onGround=" + p.isOnGround() + " luka=" + String.format("%.2f", lk)
                         + " wPow=" + (lk > LUKA) + " dy=" + String.format("%.3f", dyD)
@@ -340,46 +340,16 @@ public class FlyMonitor implements Listener {
             // potwierdzone naruszenie -> alert z wlasna etykieta (Fly/AirWalk/Jump) + wspolny
             // licznik 5/5 + historia (naliczNaruszenie)
             this.plugin.violations().alertRuchBan(p, this.plugin.data(p), wykryty, powod);
-            // AKTYWNE ZAPOBIEGANIE: cofnij gracza do OSTATNIEJ BEZPIECZNEJ POZYCJI NA ZIEMI.
-            // Anty-zapetlenie: teleport najwyzej raz na COFNIECIE_COOLDOWN_MS; miedzy - tylko
-            // przypnij (zostaw na from), zeby nie migac teleportami. Gdy brak bezpiecznej pozycji
-            // albo za daleko - cofnij na from + opadanie (bezpieczne na kazdej wysokosci).
-            long nowMs = System.currentTimeMillis();
-            Location safe = this.ostBezpieczna.get(p);
-            // TWARDE PRZYKLEJENIE DO ZIEMI: teleport na ostatnia ziemie KAZDY tick (bez cooldownu) -
-            // gracz jest ciagle sciagany w dol, wiec FIZYCZNIE nie odleci w gore. Cel musi byc wolny
-            // (nogi+glowa przepuszczalne), inaczej przypinamy nizej. Flicker teleportow nie przeszkadza
-            // cheaterowi; priorytet Mateusza = zero wzniesienia.
-            boolean safeOk = safe != null && safe.getWorld() == to.getWorld()
-                    && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST
-                    && this.wolne(safe);
-            if (safeOk) {
-                this.ostCofniecie.put(p, nowMs);
-                Location cel = safe.clone();
-                cel.setYaw(to.getYaw());
-                cel.setPitch(to.getPitch());
-                e.setTo(cel);
-                p.setVelocity(new Vector(0.0, 0.0, 0.0));
-            } else {
-                // Brak dobrej pozycji-ziemi (null / za daleko / cel w bloku): GWARANTOWANY brak
-                // wzniesienia NIEZALEZNY od ostBezpieczna. (1) Y nie moze byc wyzej niz w poprzednim
-                // ticku -> gracz NIGDY sie nie wznosi. (2) Aktywne SCIAGANIE w dol o tyle, ile jest
-                // wolnego miejsca pod nogami (luka), max 0.5/tick -> ciagniemy do ziemi bez wpychania
-                // w blok. Zaczynamy od X/Z gdzie klient jest (to), zeby nie teleportowac w bok.
-                Location cel = to.clone();
-                double limY = from.getY();
-                if (safe != null && safe.getWorld() == to.getWorld()) {
-                    double maxY = safe.getY() + WZNOS_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);
-                    if (maxY < limY) limY = maxY;  // znamy ziemie -> sciagaj jeszcze nizej
-                }
-                if (cel.getY() > limY) cel.setY(limY);
-                double lukaCel = this.lukaPodNogami(cel);
-                if (lukaCel > 0.1) cel.setY(cel.getY() - Math.min(0.5, lukaCel - 0.05));  // zejdz w wolne
-                cel.setYaw(to.getYaw());
-                cel.setPitch(to.getPitch());
-                e.setTo(cel);
-                p.setVelocity(new Vector(0.0, -0.5, 0.0));
-            }
+            // COFNIJ DO POPRZEDNIEGO MIEJSCA (Mateusz: "niech cofa do poprzedniego miejsca poprostu").
+            // from = pozycja z poprzedniego ticka (gracz ja legalnie zajmowal, wiec bezpieczna, bez
+            // wpychania w blok). e.setTo(from) ODRZUCA ruch -> gracz zostaje tam gdzie byl tick wczesniej.
+            // Kazdy kolejny tick lotu znow go cofa -> nie moze sie wzniesc ani przesunac. Zostawiamy
+            // kamere gracza (yaw/pitch z to), cofamy tylko pozycje X/Y/Z; velocity zerowane.
+            Location cel = from.clone();
+            cel.setYaw(to.getYaw());
+            cel.setPitch(to.getPitch());
+            e.setTo(cel);
+            p.setVelocity(new Vector(0.0, 0.0, 0.0));
             this.wznos.put(p, Math.max(0, PROG_WZNOS - 1));
             this.antiGrav.put(p, Math.max(0, PROG_ANTIGRAV - 2));
             this.hoverT.put(p, Math.max(0, PROG_HOVER - 6));
