@@ -108,8 +108,11 @@ public class SpeedTimerMonitor implements Listener {
             long oknoMs = Math.max(TIMER_OKNO_MS / 4, now - q.peekFirst() + 50);
             double oczekTickow = oknoMs / 50.0;        // 20/s = 1 tik / 50 ms
             double ratio = q.size() / Math.max(1.0, oczekTickow);
+            pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+            double denyRatio = kf != null ? kf.timerDeny : TIMER_DENY_RATIO;
+            double banRatio = kf != null ? kf.timerBan : TIMER_BAN_RATIO;
             // DENY: tempo za wysokie -> odrzuc nadmiarowy ruch (gracz nic nie zyskuje na timerze)
-            if (ratio > TIMER_DENY_RATIO && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
+            if (ratio > denyRatio && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
                 e.setTo(from);
                 this.powiadom(p, CheckType.TIMER, String.format("timer (tempo x%.2f normy)", ratio));
             }
@@ -119,9 +122,9 @@ public class SpeedTimerMonitor implements Listener {
                 this.ostTimerSek.put(p, now);
                 if (this.plugin.debugging(p)) {
                     this.plugin.debug(p, String.format("[timer] tempo x%.2f (deny>%.2f, ban>=%.2f)",
-                            ratio, TIMER_DENY_RATIO, TIMER_BAN_RATIO));
+                            ratio, denyRatio, banRatio));
                 }
-                if (ratio >= TIMER_BAN_RATIO && q.size() >= 20 && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
+                if (ratio >= banRatio && q.size() >= 20 && !pomin && this.plugin.panelAktywny(CheckType.TIMER)) {
                     int c = this.timerPod.getOrDefault(p, 0) + 1;
                     this.timerPod.put(p, c);
                     if (c >= TIMER_SEK) {
@@ -243,13 +246,18 @@ public class SpeedTimerMonitor implements Listener {
      *  tuz nad sprint+skok z zapasem na ping/ViaVersion; lod/slime wyzej (bezwladnosc poslizgu).
      *  Przekroczenie (razem ze zlamaniem predykcji) = realny speed-hack. */
     private double absCap(Player p, Location to) {
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        double cZiemia = kf != null ? kf.speedZiemia : 0.45;
+        double cPowietrze = kf != null ? kf.speedPowietrze : 0.48;
+        double cSlime = kf != null ? kf.speedSlime : 0.55;
+        double cLod = kf != null ? kf.speedLod : 0.70;
         double cap;
         if (this.naZiemi(to)) {
             double slip = this.slipperiness(to);
             // lod: poslizg niesie duzo (sprint-jump po lodzie) -> wyzej; slime posrednio; reszta tuz nad sprint+skok
-            cap = slip >= 0.9 ? 0.70 : (slip >= 0.75 ? 0.55 : 0.45);
+            cap = slip >= 0.9 ? cLod : (slip >= 0.75 ? cSlime : cZiemia);
         } else {
-            cap = 0.48;  // w powietrzu bezwladnosc sprint-skoku + kontrola
+            cap = cPowietrze;  // w powietrzu bezwladnosc sprint-skoku + kontrola
         }
         if (p.hasPotionEffect(PotionEffectType.SPEED)) {
             int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1;

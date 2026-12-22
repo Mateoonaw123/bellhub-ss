@@ -1,0 +1,116 @@
+package pl.bellhub.ac;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.logging.Logger;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+/**
+ * Konfiguracja antycheata w osobnym pliku plugins/BellHubAC/anticheat.yml.
+ * Limity dostrojone do wartosci vanilla (kr/tick = bloki/s / 20). Czytane raz przy
+ * starcie i przy /anticheat reload; detektory czytaja gotowe pola (bez IO na tick).
+ */
+public final class KonfigAC {
+    private final File plik;
+    private final Logger log;
+
+    // --- system kar ---
+    public volatile int progBan = 5;            // tyle VL tego samego typu = auto-ban
+    public volatile double wygasanieSek = 45.0; // co tyle sekund bez nowych wykryc spada 1 VL
+    public volatile int dniBana = 7;
+    // komenda bana - kazdy serwer ma inny plugin do banow. Placeholdery:
+    // {gracz}/{player}=nick, {dni}=dni-bana, {powod}=powod wykrycia, {typ}=nazwa cheata, {uuid}
+    public volatile String banKomenda = "tempban {gracz} {dni}d Cheaty - BellHubAC";
+    // czy KAZDA blokada ruchu (setback/deny) ma sie pokazac na alertach (Mateusz: tak)
+    public volatile boolean alertKazdaBlokada = true;
+
+    // --- speed (kr/tick, gra 20/s) ---
+    public volatile double speedZiemia = 0.45;
+    public volatile double speedPowietrze = 0.48;
+    public volatile double speedSlime = 0.55;
+    public volatile double speedLod = 0.70;
+
+    // --- reach (bloki) ---
+    public volatile double reachMax = 3.0;
+
+    // --- timer (krotnosc normy 20/s) ---
+    public volatile double timerDeny = 1.22;
+    public volatile double timerBan = 1.45;
+
+    // --- fly ---
+    public volatile int flyProgWznos = 9;       // ticikow ciaglego wznoszenia = fly
+
+    // --- skok (wysokosc w blokach) ---
+    public volatile double skokBaza = 1.25;
+    public volatile double skokNaPoziom = 0.63; // na poziom Jump Boost
+    public volatile double skokMargines = 0.5;
+
+    public KonfigAC(File dataFolder, Logger log) {
+        this.plik = new File(dataFolder, "anticheat.yml");
+        this.log = log;
+    }
+
+    public long wygasanieMs() {
+        return (long) Math.max(1000.0, this.wygasanieSek * 1000.0);
+    }
+
+    public void wczytaj() {
+        try {
+            if (!this.plik.exists()) {
+                this.plik.getParentFile().mkdirs();
+                Files.write(this.plik.toPath(), DOMYSLNY.getBytes(StandardCharsets.UTF_8));
+                this.log.info("Utworzono domyslny anticheat.yml");
+            }
+            YamlConfiguration c = YamlConfiguration.loadConfiguration(this.plik);
+            this.progBan = c.getInt("ban.prog-naruszen", this.progBan);
+            this.wygasanieSek = c.getDouble("ban.wygasanie-sekund", this.wygasanieSek);
+            this.dniBana = c.getInt("ban.dni-bana", this.dniBana);
+            this.banKomenda = c.getString("ban.komenda", this.banKomenda);
+            this.alertKazdaBlokada = c.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
+            this.speedZiemia = c.getDouble("speed.ziemia", this.speedZiemia);
+            this.speedPowietrze = c.getDouble("speed.powietrze", this.speedPowietrze);
+            this.speedSlime = c.getDouble("speed.slime", this.speedSlime);
+            this.speedLod = c.getDouble("speed.lod", this.speedLod);
+            this.reachMax = c.getDouble("reach.max-bloki", this.reachMax);
+            this.timerDeny = c.getDouble("timer.deny-ratio", this.timerDeny);
+            this.timerBan = c.getDouble("timer.ban-ratio", this.timerBan);
+            this.flyProgWznos = c.getInt("fly.prog-wznoszenia-tickow", this.flyProgWznos);
+            this.skokBaza = c.getDouble("skok.bazowa-wysokosc", this.skokBaza);
+            this.skokNaPoziom = c.getDouble("skok.na-poziom-jumpboost", this.skokNaPoziom);
+            this.skokMargines = c.getDouble("skok.margines", this.skokMargines);
+        } catch (Exception e) {
+            this.log.warning("Nie moge wczytac anticheat.yml: " + e.getMessage());
+        }
+    }
+
+    private static final String DOMYSLNY =
+        "# BellHubAC - konfiguracja antycheata.\n"
+      + "# Limity w kr/tick (gra dziala 20 tickow/s, wiec bloki/s / 20).\n"
+      + "# Wartosci vanilla: chod 4.317 b/s, sprint 5.612 b/s, sprint+skok ~7.127 b/s.\n\n"
+      + "ban:\n"
+      + "  prog-naruszen: 5        # tyle wykryc TEGO SAMEGO cheata = automatyczny ban\n"
+      + "  wygasanie-sekund: 45    # co tyle sekund bez nowych wykryc spada 1 naruszenie (VL)\n"
+      + "  dni-bana: 7\n"
+      + "  # komenda bana - kazdy serwer ma inny plugin. Placeholdery:\n"
+      + "  # {gracz} nick, {dni} dni-bana, {powod} powod, {typ} nazwa cheata, {uuid}\n"
+      + "  komenda: \"tempban {gracz} {dni}d Cheaty - BellHubAC\"\n\n"
+      + "alerty:\n"
+      + "  kazda-blokada: true     # pokazuj na alertach KAZDE cofniecie/zablokowanie ruchu\n\n"
+      + "speed:                    # sufit poziomej predkosci (kr/tick); sprint+skok ~0.356\n"
+      + "  ziemia: 0.45\n"
+      + "  powietrze: 0.48\n"
+      + "  slime: 0.55\n"
+      + "  lod: 0.70\n\n"
+      + "reach:\n"
+      + "  max-bloki: 3.0          # maks. zasieg ataku\n\n"
+      + "timer:                    # krotnosc normy 20 ruchow/s\n"
+      + "  deny-ratio: 1.22        # powyzej = blokuj nadmiarowe ruchy\n"
+      + "  ban-ratio: 1.45         # powyzej, utrzymane = do bana\n\n"
+      + "fly:\n"
+      + "  prog-wznoszenia-tickow: 9   # tyle ticikow ciaglego wznoszenia = fly\n\n"
+      + "skok:                     # wysokosc skoku w blokach\n"
+      + "  bazowa-wysokosc: 1.25   # bez efektu\n"
+      + "  na-poziom-jumpboost: 0.63   # +tyle na kazdy poziom Jump Boost (I=1.84, II=2.52)\n"
+      + "  margines: 0.5           # zapas na ping / wskok na blok\n";
+}

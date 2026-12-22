@@ -98,6 +98,7 @@ implements Listener {
     private WorldCheck world;
     private BossBarManager bossBar;
     private Konfig konfig;
+    private KonfigAC konfigAC;
     private final Map<Integer, ArrayDeque<PlayerData.Snapshot>> mobHistory = new HashMap<Integer, ArrayDeque<PlayerData.Snapshot>>();
     private final Map<Integer, Integer> mobSeen = new HashMap<Integer, Integer>();
     private volatile int tickNow;
@@ -158,6 +159,8 @@ implements Listener {
         }
         this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((BellHubAC)this).getResource(arg_0), this.getLogger());
         this.konfig.wczytaj();
+        this.konfigAC = new KonfigAC(this.getDataFolder(), this.getLogger());
+        this.konfigAC.wczytaj();
         this.settings = new Settings(this.getConfig());
         this.violations = new ViolationManager(this);
         this.violations.wczytajNauke();
@@ -281,6 +284,7 @@ implements Listener {
 
     public void reloadConfig() {
         this.konfig.wczytaj();
+        if (this.konfigAC != null) this.konfigAC.wczytaj();
     }
 
     public void saveConfig() {
@@ -288,6 +292,10 @@ implements Listener {
 
     public Konfig konfig() {
         return this.konfig;
+    }
+
+    public KonfigAC konfigAC() {
+        return this.konfigAC;
     }
 
     public BossBarManager bossBar() {

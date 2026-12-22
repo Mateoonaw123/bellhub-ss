@@ -62,4 +62,17 @@ public enum CheckType {
    public String display() {
       return this.display;
    }
+
+   /** Znajdz typ po kluczu (np. "fly"), ignorujac wielkosc liter. null gdy brak. */
+   public static CheckType odKlucza(String klucz) {
+      if (klucz == null) return null;
+      for (CheckType t : values()) {
+         if (t.key.equalsIgnoreCase(klucz)) return t;
+      }
+      try {
+         return valueOf(klucz.toUpperCase());
+      } catch (IllegalArgumentException e) {
+         return null;
+      }
+   }
 }

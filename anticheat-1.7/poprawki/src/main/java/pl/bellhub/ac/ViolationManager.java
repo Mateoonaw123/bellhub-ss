@@ -80,13 +80,19 @@ public final class ViolationManager {
     private static final int PROG_BAN_WYKRYC = 5;
     private static final long OKNO_BAN_WYKRYC_MS = 600000L;
     private static final Map<PlayerData, ArrayDeque<Long>> WYKRYCIA = new WeakHashMap<PlayerData, ArrayDeque<Long>>();
-    // ===== WSPOLNY, TRWALY licznik naruszen (per UUID). Wszystkie checki (walka + ruch) dokladaja
-    // do TEGO SAMEGO licznika; 5 = auto-ban. Zapis do pliku naruszenia.yml (przezywa restart).
-    // Ochrona przed podwojnym naliczaniem: cooldown per gracz+check (NALICZ_COOLDOWN_MS).
-    private final java.util.concurrent.ConcurrentHashMap<UUID, Integer> naruszenia = new java.util.concurrent.ConcurrentHashMap<UUID, Integer>();
+    // ===== OSOBNY, TRWALY licznik naruszen PER CHEAT (per UUID+CheckType) z WYGASANIEM w czasie.
+    // Kazdy rodzaj cheata ma wlasny licznik VL; 5 wykryc TEGO SAMEGO typu = auto-ban (prog z config).
+    // VL stopniowo wygasa (ban.wygasanie-sekund) - pojedyncze anomalie/lagi nie kumuluja sie w ban.
+    // Zapis do pliku naruszenia.yml (przezywa restart). double[]{wartoscVL, czasOstatniejMs}.
+    // Ochrona przed podwojnym naliczaniem tego samego zdarzenia: cooldown per gracz+check.
+    private final java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, double[]>> vlBan = new java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, double[]>>();
     private final java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Long>> ostNalicz = new java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Long>>();
     private volatile boolean naruszeniaDirty = false;
     private static final long NALICZ_COOLDOWN_MS = 400L;
+    // Mateusz: KAZDA blokada ruchu (setback/deny) ma byc widoczna na alertach. Lekki throttle
+    // per gracz+check, zeby nie zalac czatu 20 liniami/s (gdy ktos jest cofany co tick).
+    private final java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Long>> blokadaOst = new java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Long>>();
+    private static final long BLOKADA_ALERT_MS = 150L;
     // 18.12 Eventowki (BellCore/MinestarEventowki, np. lod na patyku): gdy gracz uzyje eventowki,
     // on i gracze obok sa pod wplywem nienaturalnej fizyki - przez chwile NIC nie zglaszamy (to poprawne zachowanie).
     private static final Map<PlayerData, Long> EVENTOWKA = new WeakHashMap<PlayerData, Long>();
@@ -189,25 +195,78 @@ public final class ViolationManager {
 
     // ================= WSPOLNY, TRWALY SYSTEM NARUSZEN (ban po 5, widoczny) =================
 
-    /** Ile naruszen ma teraz gracz (0..5). */
-    public int naruszenia(UUID id) {
-        return this.naruszenia.getOrDefault(id, 0);
+    private int progBan() {
+        KonfigAC k = this.plugin.konfigAC();
+        return k != null ? Math.max(1, k.progBan) : PROG_BAN_WYKRYC;
     }
 
-    /** Wczytaj trwaly licznik naruszen z pliku (wolane w onEnable). */
+    private long wygasMs() {
+        KonfigAC k = this.plugin.konfigAC();
+        return k != null ? k.wygasanieMs() : 45000L;
+    }
+
+    /** Aktualne VL danego typu PO WYGASNIECIU: spada o 1 za KAZDY pelny okres wygasMs bez
+     *  nowych wykryc. Dzieki temu 5 szybkich wykryc = dokladnie 5 (ban), a pojedyncze anomalie
+     *  z duzymi przerwami wygasaja (nie kumuluja sie w ban). */
+    private double vlTeraz(UUID id, CheckType typ, long now) {
+        EnumMap<CheckType, double[]> m = this.vlBan.get(id);
+        if (m == null) return 0.0;
+        double[] v = m.get(typ);
+        if (v == null) return 0.0;
+        double ubytek = Math.floor((double) (now - v[1]) / (double) this.wygasMs());
+        return Math.max(0.0, v[0] - ubytek);
+    }
+
+    /** Najwyzsze VL gracza po wszystkich typach (dla zgodnosci/bossbara). */
+    public int naruszenia(UUID id) {
+        long now = System.currentTimeMillis();
+        EnumMap<CheckType, double[]> m = this.vlBan.get(id);
+        if (m == null) return 0;
+        double max = 0.0;
+        for (CheckType t : m.keySet()) max = Math.max(max, this.vlTeraz(id, t, now));
+        return (int) Math.floor(max);
+    }
+
+    /** Mapa VL per cheat (tylko >0) - do /anticheat violations. */
+    public Map<CheckType, Integer> naruszeniaMapa(UUID id) {
+        long now = System.currentTimeMillis();
+        EnumMap<CheckType, Integer> out = new EnumMap<CheckType, Integer>(CheckType.class);
+        EnumMap<CheckType, double[]> m = this.vlBan.get(id);
+        if (m == null) return out;
+        for (CheckType t : m.keySet()) {
+            int v = (int) Math.floor(this.vlTeraz(id, t, now));
+            if (v > 0) out.put(t, v);
+        }
+        return out;
+    }
+
+    /** Reczny reset VL gracza (/anticheat reset). */
+    public void resetNaruszenia(UUID id) {
+        this.vlBan.remove(id);
+        this.naruszeniaDirty = true;
+    }
+
+    /** Wczytaj trwaly licznik naruszen z pliku (wolane w onEnable). Format: uuid|checkkey: wartosc. */
     public void wczytajNaruszenia() {
         try {
             Path p = this.plugin.getDataFolder().toPath().resolve("naruszenia.yml");
             if (!Files.exists(p, new LinkOption[0])) return;
-            this.naruszenia.clear();
+            this.vlBan.clear();
+            long now = System.currentTimeMillis();
             for (String line : Files.readAllLines(p, StandardCharsets.UTF_8)) {
                 String t = line.trim();
                 int idx;
                 if (t.isEmpty() || t.startsWith("#") || (idx = t.indexOf(58)) <= 0) continue;
                 try {
-                    UUID id = UUID.fromString(t.substring(0, idx).trim());
-                    int c = Integer.parseInt(t.substring(idx + 1).trim());
-                    if (c > 0) this.naruszenia.put(id, Math.min(c, PROG_BAN_WYKRYC));
+                    String klucz = t.substring(0, idx).trim();
+                    double val = Double.parseDouble(t.substring(idx + 1).trim());
+                    int sep = klucz.indexOf('|');
+                    if (sep <= 0 || val <= 0.0) continue;
+                    UUID id = UUID.fromString(klucz.substring(0, sep).trim());
+                    CheckType typ = CheckType.odKlucza(klucz.substring(sep + 1).trim());
+                    if (typ == null) continue;
+                    EnumMap<CheckType, double[]> m = this.vlBan.computeIfAbsent(id, k -> new EnumMap<CheckType, double[]>(CheckType.class));
+                    m.put(typ, new double[]{Math.min(val, this.progBan()), now});
                 } catch (Exception ignore) {}
             }
         } catch (Exception e) {
@@ -221,10 +280,15 @@ public final class ViolationManager {
         try {
             Path dir = this.plugin.getDataFolder().toPath();
             Files.createDirectories(dir, new FileAttribute[0]);
-            StringBuilder sb = new StringBuilder("# Trwaly licznik naruszen (UUID: liczba). 5 = ban.\n");
-            for (Map.Entry<UUID, Integer> e : this.naruszenia.entrySet()) {
-                if (e.getValue() != null && e.getValue() > 0) {
-                    sb.append(e.getKey()).append(": ").append(e.getValue()).append("\n");
+            long now = System.currentTimeMillis();
+            StringBuilder sb = new StringBuilder("# Trwaly licznik naruszen PER CHEAT (uuid|cheat: VL). Prog bana z anticheat.yml.\n");
+            for (Map.Entry<UUID, EnumMap<CheckType, double[]>> e : this.vlBan.entrySet()) {
+                for (CheckType t : e.getValue().keySet()) {
+                    double v = this.vlTeraz(e.getKey(), t, now);
+                    if (v > 0.05) {
+                        sb.append(e.getKey()).append('|').append(t.key()).append(": ")
+                          .append(String.format(java.util.Locale.US, "%.2f", v)).append('\n');
+                    }
                 }
             }
             Files.write(dir.resolve("naruszenia.yml"), sb.toString().getBytes(StandardCharsets.UTF_8),
@@ -242,7 +306,7 @@ public final class ViolationManager {
             Files.createDirectories(dir, new FileAttribute[0]);
             String linia = "[" + LocalDateTime.now().format(TIME) + "] " + p.getName() + " (" + p.getUniqueId() + ") | "
                     + typ.display() + " | " + (ban ? "AUTOMATIC BAN" : "blokada ruchu") + " | " + (powod == null ? "" : powod)
-                    + " | Violations: " + c + "/" + PROG_BAN_WYKRYC + "\n";
+                    + " | Violations: " + c + "/" + this.progBan() + "\n";
             Files.write(dir.resolve("historia.log"), linia.getBytes(StandardCharsets.UTF_8),
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (Exception ignore) {}
@@ -257,6 +321,24 @@ public final class ViolationManager {
             }
         }
         Bukkit.getConsoleSender().sendMessage(c);
+    }
+
+    /** Zbuduj komende bana z anticheat.yml (kazdy serwer ma inny plugin). Placeholdery:
+     *  {gracz}/{player}, {dni}, {powod}, {typ}, {uuid}. */
+    private String komendaBana(Player p, CheckType typ, String powod) {
+        KonfigAC k = this.plugin.konfigAC();
+        String wzor = (k != null && k.banKomenda != null && !k.banKomenda.trim().isEmpty())
+                ? k.banKomenda : "tempban {gracz} {dni}d Cheaty - BellHubAC";
+        int dni = k != null ? k.dniBana : 7;
+        String cmd = wzor
+                .replace("{gracz}", p.getName())
+                .replace("{player}", p.getName())
+                .replace("{dni}", String.valueOf(dni))
+                .replace("{powod}", powod == null ? "cheaty" : powod)
+                .replace("{typ}", typ.display())
+                .replace("{uuid}", p.getUniqueId().toString());
+        if (cmd.startsWith("/")) cmd = cmd.substring(1);
+        return cmd;
     }
 
     /**
@@ -280,28 +362,35 @@ public final class ViolationManager {
             return false;
         }
         m.put(checkType, now);
-        int c = Math.min(PROG_BAN_WYKRYC, this.naruszenia.merge(id, 1, Integer::sum));
+        int prog = this.progBan();
+        // OSOBNY licznik per cheat + wygasanie: dolicz 1 do VL TEGO typu (po uwzglednieniu wygasniecia)
+        double cur = this.vlTeraz(id, checkType, now);
+        double nowy = Math.min(prog, cur + 1.0);
+        EnumMap<CheckType, double[]> vm = this.vlBan.computeIfAbsent(id, k -> new EnumMap<CheckType, double[]>(CheckType.class));
+        vm.put(checkType, new double[]{nowy, now});
         this.naruszeniaDirty = true;
+        int c = (int) Math.ceil(nowy);
         this.naglosnij(player.getName() + " | " + checkType.display() + " | " + (ruch ? "blokada ruchu" : "wykrycie")
-                + " | " + (powod == null ? "" : powod) + " | Violations: " + c + "/" + PROG_BAN_WYKRYC);
+                + " | " + (powod == null ? "" : powod) + " | Violations: " + c + "/" + prog);
         this.historia(player, checkType, powod, c, false);
-        if (c >= PROG_BAN_WYKRYC) {
+        if (nowy >= (double) prog) {
             if (player.hasPermission("bellhubac.noban")) {
-                this.naglosnij(player.getName() + " | dostalby bana (5/5), ale ma uprawnienie bellhubac.noban");
-                this.naruszenia.put(id, 0);
+                this.naglosnij(player.getName() + " | dostalby bana (" + prog + "/" + prog + " za " + checkType.display()
+                        + "), ale ma uprawnienie bellhubac.noban");
+                vm.remove(checkType);
                 this.naruszeniaDirty = true;
                 return false;
             }
             playerData.banned = true;
             this.plugin.markBan();
             this.plugin.bossBar().ban();
-            this.naglosnij(player.getName() + " | AUTOMATIC BAN | 5/5 violations");
-            this.historia(player, checkType, "5/5 naruszen", PROG_BAN_WYKRYC, true);
-            this.naruszenia.put(id, 0);
+            this.naglosnij(player.getName() + " | AUTOMATIC BAN | " + prog + "/" + prog + " za " + checkType.display());
+            this.historia(player, checkType, prog + "/" + prog + " naruszen (" + checkType.display() + ")", prog, true);
+            vm.remove(checkType);
             this.naruszeniaDirty = true;
-            String nick = player.getName();
+            final String cmd = this.komendaBana(player, checkType, powod);
             Bukkit.getScheduler().runTask((Plugin) this.plugin,
-                    () -> Bukkit.dispatchCommand((CommandSender) Bukkit.getConsoleSender(), "tempban " + nick + " 7d cheaty"));
+                    () -> Bukkit.dispatchCommand((CommandSender) Bukkit.getConsoleSender(), cmd));
             return true;
         }
         return false;
@@ -546,6 +635,19 @@ public final class ViolationManager {
         if (pokazane) {
             this.log(player, checkType, playerData.vl(checkType), string);
             this.plugin.bossBar().warning(player, checkType, string);
+        }
+        // Mateusz: pokaz KAZDA blokade ruchu. Gdy pelny alert zostal przytlumiony (throttle),
+        // nadaj zwiezla linie "blokada ruchu" (z lekkim throttle BLOKADA_ALERT_MS, by nie zalac czatu).
+        KonfigAC k = this.plugin.konfigAC();
+        if ((k == null || k.alertKazdaBlokada) && !pokazane) {
+            UUID id = player.getUniqueId();
+            EnumMap<CheckType, Long> bm = this.blokadaOst.computeIfAbsent(id, x -> new EnumMap<CheckType, Long>(CheckType.class));
+            Long lb = bm.get(checkType);
+            if (lb == null || now - lb >= BLOKADA_ALERT_MS) {
+                bm.put(checkType, now);
+                this.naglosnij(player.getName() + " | " + checkType.display() + " | blokada ruchu | "
+                        + (string == null ? "" : string));
+            }
         }
         return pokazane;
     }

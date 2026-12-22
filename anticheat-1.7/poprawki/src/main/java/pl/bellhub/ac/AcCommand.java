@@ -78,6 +78,86 @@ public final class AcCommand implements TabExecutor {
             return true;
         }
 
+        // ===== Panel administratora: /anticheat info|violations|reset|reload|alerts =====
+        if (sub.equals("reload")) {
+            if (!this.can(commandSender, "reload") && !commandSender.hasPermission("bellhubac.admin")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            this.plugin.reloadConfig();
+            this.send(commandSender, "<green>Przeladowano konfiguracje (config + anticheat.yml).");
+            return true;
+        }
+        if (sub.equals("alerts") || sub.equals("alerty")) {
+            if (!(commandSender instanceof Player)) {
+                this.send(commandSender, "<gray>Alerty on/off dziala tylko w grze.");
+                return true;
+            }
+            if (!commandSender.hasPermission("bellhubac.admin") && !commandSender.hasPermission("bellhubac.alerts")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            java.util.UUID uid = ((Player) commandSender).getUniqueId();
+            boolean wlacz = args.length >= 2 ? args[1].equalsIgnoreCase("on")
+                    : this.plugin.violations().alertsDisabled.contains(uid);
+            if (wlacz) {
+                this.plugin.violations().alertsDisabled.remove(uid);
+                this.send(commandSender, "<green>Alerty antycheata: WLACZONE.");
+            } else {
+                this.plugin.violations().alertsDisabled.add(uid);
+                this.send(commandSender, "<yellow>Alerty antycheata: WYLACZONE.");
+            }
+            return true;
+        }
+        if (sub.equals("violations") || sub.equals("vl") || sub.equals("info")) {
+            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "violations")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            if (args.length < 2) {
+                this.send(commandSender, "<gray>Uzycie: <white>/anticheat " + sub + " <gracz>");
+                return true;
+            }
+            Player cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
+            java.util.UUID uid = cel != null ? cel.getUniqueId()
+                    : org.bukkit.Bukkit.getOfflinePlayer(args[1]).getUniqueId();
+            String nick = cel != null ? cel.getName() : args[1];
+            if (sub.equals("info")) {
+                this.send(commandSender, "<gray>Gracz <white>" + nick + "</white> | aktywny antycheat: "
+                        + (this.plugin.aktywowany() ? "<green>TAK" : "<red>NIE")
+                        + " <gray>| online: " + (cel != null ? "<green>tak" : "<gray>nie"));
+            }
+            java.util.Map<pl.bellhub.ac.check.CheckType, Integer> vl = this.plugin.violations().naruszeniaMapa(uid);
+            if (vl.isEmpty()) {
+                this.send(commandSender, "<gray>Naruszenia <white>" + nick + "</white>: <green>brak (0).");
+            } else {
+                StringBuilder sb = new StringBuilder();
+                for (java.util.Map.Entry<pl.bellhub.ac.check.CheckType, Integer> en : vl.entrySet()) {
+                    if (sb.length() > 0) sb.append("<gray>, ");
+                    sb.append("<white>").append(en.getKey().display()).append(" <yellow>").append(en.getValue());
+                }
+                this.send(commandSender, "<gray>Naruszenia <white>" + nick + "</white>: " + sb);
+            }
+            return true;
+        }
+        if (sub.equals("reset")) {
+            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "reset")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
+                return true;
+            }
+            if (args.length < 2) {
+                this.send(commandSender, "<gray>Uzycie: <white>/anticheat reset <gracz>");
+                return true;
+            }
+            Player cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
+            java.util.UUID uid = cel != null ? cel.getUniqueId()
+                    : org.bukkit.Bukkit.getOfflinePlayer(args[1]).getUniqueId();
+            String nick = cel != null ? cel.getName() : args[1];
+            this.plugin.violations().resetNaruszenia(uid);
+            this.send(commandSender, "<green>Zresetowano naruszenia (VL) gracza <white>" + nick + "</white>.");
+            return true;
+        }
+
         // wszystko inne (brak argumentu lub 'gui') -> otworz panel GUI
         if (!(commandSender instanceof Player)) {
             this.send(commandSender, "<gray>Panel otworzysz w grze: <white>/bellhubac gui");
@@ -107,8 +187,17 @@ public final class AcCommand implements TabExecutor {
     public List<String> onTabComplete(CommandSender commandSender, Command command, String label, String[] args) {
         ArrayList<String> lista = new ArrayList<String>();
         if (args.length == 1) {
-            for (String s : List.of("gui", "id", "acces")) {
+            for (String s : List.of("gui", "info", "violations", "reset", "reload", "alerts", "id", "acces")) {
                 if (s.startsWith(args[0].toLowerCase())) lista.add(s);
+            }
+        } else if (args.length == 2) {
+            String s0 = args[0].toLowerCase();
+            if (s0.equals("alerts") || s0.equals("alerty")) {
+                for (String s : List.of("on", "off")) if (s.startsWith(args[1].toLowerCase())) lista.add(s);
+            } else if (s0.equals("info") || s0.equals("violations") || s0.equals("vl") || s0.equals("reset")) {
+                for (Player pl : org.bukkit.Bukkit.getOnlinePlayers()) {
+                    if (pl.getName().toLowerCase().startsWith(args[1].toLowerCase())) lista.add(pl.getName());
+                }
             }
         }
         return lista;

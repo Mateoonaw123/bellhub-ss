@@ -105,7 +105,9 @@ public class FlyMonitor implements Listener {
         } else if (dy <= 0.02) {
             this.wznos.put(p, 0);
         }
-        boolean wznosFly = this.wznos.getOrDefault(p, 0) >= PROG_WZNOS;
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        int progWznos = kf != null ? Math.max(3, kf.flyProgWznos) : PROG_WZNOS;
+        boolean wznosFly = this.wznos.getOrDefault(p, 0) >= progWznos;
 
         double luka = this.lukaPodNogami(to);
         boolean wPowietrzu = luka > LUKA;

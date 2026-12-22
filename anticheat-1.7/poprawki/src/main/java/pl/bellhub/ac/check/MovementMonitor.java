@@ -271,11 +271,15 @@ public class MovementMonitor implements Listener {
         Location bezp = this.ostBezpieczna.get(p);
         if (bezp != null && bezp.getWorld() == to.getWorld() && wPowietrzu && dy > -0.1
                 && !this.odbijajacy(from) && this.plugin.panelAktywny(CheckType.HIGHJUMP)) {
+            pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+            double hjBaza = kf != null ? kf.skokBaza : HJ_BAZA;
+            double hjNaPoziom = kf != null ? kf.skokNaPoziom : HJ_NA_POZIOM;
+            double hjMargines = kf != null ? kf.skokMargines : HJ_MARGINES;
             double wzrost = to.getY() - bezp.getY();
-            double maxWys = HJ_BAZA + HJ_MARGINES;
+            double maxWys = hjBaza + hjMargines;
             if (p.hasPotionEffect(PotionEffectType.JUMP_BOOST)) {
                 int amp = p.getPotionEffect(PotionEffectType.JUMP_BOOST).getAmplifier() + 1;
-                maxWys += HJ_NA_POZIOM * amp;
+                maxWys += hjNaPoziom * amp;
             }
             if (wzrost > maxWys) {
                 this.flag(p, CheckType.HIGHJUMP, String.format("highjump (wznioslo %.2f bloku, max %.2f)", wzrost, maxWys));
