@@ -167,6 +167,10 @@ public final class KonfigAC {
     // --- MOZG OPERACJI: centralny config walki (mozg.yml) ---
     public volatile double reachMax = 3.01;             // z ilu kratek gracz moze hitnac (3.01 = max, 3.02+ = flag)
     public volatile long blokadaThrottleMs = 0L;        // 0 = pokazuj KAZDE cofniecie (Mateusz); wyzej = rzadziej
+    // ZAMROZENIE (lockdown): gdy cheater zbliza sie do bana, unieruchom go w miejscu (stoi, nic nie zrobi).
+    public volatile boolean zamrozenieWlaczone = true;
+    public volatile long zamrozenieMs = 2000L;          // jak dlugo trzymac zamrozonego po wykryciu
+    public volatile int zamrozenieOdVl = 2;             // od ktorego VL zaczynamy mrozic (prog zwykle 5)
     public volatile double hitboxTolGracz = 0.04;       // o ile powiekszony hitbox GRACZA tolerowany
     public volatile double hitboxTolOgolna = 0.2;       // tolerancja dla mobow/reszty
 
@@ -522,6 +526,9 @@ public final class KonfigAC {
             }
             this.alertKazdaBlokada = c.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
             this.blokadaThrottleMs = c.getLong("alerty.throttle-blokady-ms", this.blokadaThrottleMs);
+            this.zamrozenieWlaczone = c.getBoolean("kara.zamrozenie", this.zamrozenieWlaczone);
+            this.zamrozenieMs = c.getLong("kara.zamrozenie-ms", this.zamrozenieMs);
+            this.zamrozenieOdVl = c.getInt("kara.zamrozenie-od-vl", this.zamrozenieOdVl);
         } catch (Exception e) {
             this.log.warning("Nie moge wczytac anticheat.yml: " + e.getMessage());
         }
@@ -587,6 +594,9 @@ public final class KonfigAC {
             }
             if (mc.isSet("alerty.kazda-blokada")) this.alertKazdaBlokada = mc.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
             if (mc.isSet("alerty.throttle-blokady-ms")) this.blokadaThrottleMs = mc.getLong("alerty.throttle-blokady-ms", this.blokadaThrottleMs);
+            if (mc.isSet("kara.zamrozenie")) this.zamrozenieWlaczone = mc.getBoolean("kara.zamrozenie", this.zamrozenieWlaczone);
+            if (mc.isSet("kara.zamrozenie-ms")) this.zamrozenieMs = mc.getLong("kara.zamrozenie-ms", this.zamrozenieMs);
+            if (mc.isSet("kara.zamrozenie-od-vl")) this.zamrozenieOdVl = mc.getInt("kara.zamrozenie-od-vl", this.zamrozenieOdVl);
 
             // FALLBACK NAZW: mozg.yml -> nazwy: { fly: "Fly (lot)", reach: "Reach", ... }
             org.bukkit.configuration.ConfigurationSection ns = mc.getConfigurationSection("nazwy");
@@ -826,6 +836,11 @@ public final class KonfigAC {
       + "alerty:\n"
       + "  kazda-blokada: true       # pokazuj KAZDE cofniecie/zablokowanie ruchu\n"
       + "  throttle-blokady-ms: 0    # 0 = pokazuj doslownie kazde cofniecie; wyzej (np. 150) = rzadziej\n\n"
+      + "# --- KARA / ZAMROZENIE (cheater zblizajacy sie do bana stoi w miejscu) ---\n"
+      + "kara:\n"
+      + "  zamrozenie: true          # true = unieruchom cheatera w miejscu az do bana\n"
+      + "  zamrozenie-ms: 2000       # jak dlugo trzymac zamrozonego po wykryciu\n"
+      + "  zamrozenie-od-vl: 2       # od ktorego poziomu naruszen zaczac mrozic (ban zwykle przy 5)\n\n"
       + "# --- SAMOUCZENIE (AC uczy sie czystej bazy ruchu) ---\n"
       + "nauka:\n"
       + "  wlaczona: true\n"

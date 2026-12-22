@@ -193,6 +193,17 @@ public class MovementMonitor implements Listener {
         if (to == null) return;
         Player p = e.getPlayer();
 
+        // ZAMROZENIE (lockdown): zablokowany cheater NIE MOZE sie ruszyc - trzymamy go w miejscu
+        // (moze tylko rozgladac sie kamera). To realizuje "cheater stoi w miejscu i nic nie zrobi".
+        if (this.plugin.violations().zamrozony(p)) {
+            Location trzymaj = from.clone();
+            trzymaj.setYaw(to.getYaw());
+            trzymaj.setPitch(to.getPitch());
+            e.setTo(trzymaj);
+            p.setVelocity(new org.bukkit.util.Vector(0.0, 0.0, 0.0));
+            return;
+        }
+
         if (this.pomijaj(p)) { this.reset(p); return; }
         Long g = this.graceDo.get(p);
         if (g != null && System.currentTimeMillis() < g) { this.reset(p); return; }

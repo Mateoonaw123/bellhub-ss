@@ -423,6 +423,37 @@ public final class ViolationManager {
     /** DOKLADNY format alertu wg specyfikacji:
      *  [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5
      *  Widoczny tylko dla adminow z uprawnieniem do alertow + konsola. Bez dodatkowych pol. */
+    // ZAMROZENIE (lockdown): cheater zblizajacy sie do bana jest unieruchomiony (stoi w miejscu).
+    private final java.util.concurrent.ConcurrentHashMap<UUID, Long> zamrozenieDo =
+            new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
+
+    /** Czy gracz jest teraz zamrozony (monitory maja go trzymac w miejscu). */
+    public boolean zamrozony(Player p) {
+        if (p == null || BellHubAC.bypass((Permissible) p)) return false;
+        Long d = this.zamrozenieDo.get(p.getUniqueId());
+        return d != null && System.currentTimeMillis() < d.longValue();
+    }
+
+    /** Uruchom/odnow zamrozenie gracza na czas z configu + nalozenie Slowness (wizualnie + blokada akcji). */
+    public void mroz(Player p, CheckType czemu) {
+        KonfigAC kf = this.plugin.konfigAC();
+        if (kf == null || !kf.zamrozenieWlaczone) return;
+        if (p == null || BellHubAC.bypass((Permissible) p) || p.hasPermission("bellhubac.noban")) return;
+        long doMs = System.currentTimeMillis() + Math.max(250L, kf.zamrozenieMs);
+        this.zamrozenieDo.put(p.getUniqueId(), Long.valueOf(doMs));
+        final int ticki = (int) Math.max(5L, kf.zamrozenieMs / 50L);
+        Bukkit.getScheduler().runTask((Plugin) this.plugin, () -> {
+            try {
+                p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, ticki, 6, false, false, false));
+                p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.MINING_FATIGUE, ticki, 3, false, false, false));
+            } catch (Exception ignore) {}
+        });
+    }
+
+    public void odmroz(Player p) {
+        if (p != null) this.zamrozenieDo.remove(p.getUniqueId());
+    }
+
     /** Ladny title na ekranie adminow przy automatycznym banie (Mateusz: piekne komunikaty na title). */
     private void tytulBan(Player winowajca, CheckType checkType) {
         try {
@@ -529,6 +560,10 @@ public final class ViolationManager {
         this.alertSpec(player, checkType, c, prog);
         this.historia(player, checkType, powod, c, false);
         this.historiaDetal(player, checkType, powod, nowy, false, true);
+        // ZAMROZENIE: gdy cheater zbliza sie do bana (VL >= prog zamrozenia), unieruchom go w miejscu.
+        if (kcfg != null && kcfg.zamrozenieWlaczone && c >= kcfg.zamrozenieOdVl && nowy < (double) prog) {
+            this.mroz(player, checkType);
+        }
         // PUNISHMENTS per-VL: komenda przypisana DOKLADNIE temu poziomowi VL (mozg.yml checki.<check>.punishments)
         if (kcfg != null) {
             String pun = kcfg.punishmentFor(checkType, c);
