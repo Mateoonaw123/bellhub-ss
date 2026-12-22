@@ -386,18 +386,22 @@ public final class ViolationManager {
      *  [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5
      *  Widoczny tylko dla adminow z uprawnieniem do alertow + konsola. Bez dodatkowych pol. */
     private void alertSpec(Player player, CheckType checkType, int x, int prog) {
-        String linia = "[" + this.nazwaAC() + "] Gracz: " + player.getName()
-                + " | Check: " + checkType.nazwaAlert() + " | Alert: " + x + "/" + prog;
-        // WLASNA wiadomosc alertu z pliku checka (opcja wiadomosc-alertu), jesli ustawiona.
         KonfigAC kf = this.plugin.konfigAC();
+        // NAZWA checka z fallbackiem (mozg.yml nazwy: -> nazwaAlert() -> klucz); NIGDY pusta/"Unknown".
+        String nazwa = kf != null ? kf.nazwaBezpieczna(checkType) : checkType.nazwaAlert();
+        String linia = "[" + this.nazwaAC() + "] Gracz: " + player.getName()
+                + " | Check: " + nazwa + " | Alert: " + x + "/" + prog;
+        // WLASNA wiadomosc alertu (mozg.yml checki.<check>.wiadomosc-alertu lub plik checka), jesli ustawiona.
         String wlasna = kf != null ? kf.wiadomoscFor(checkType) : null;
         Component c;
         if (wlasna != null && !wlasna.trim().isEmpty()) {
             String tekst = wlasna
                     .replace("{gracz}", player.getName())
                     .replace("{player}", player.getName())
-                    .replace("{check}", checkType.nazwaAlert())
-                    .replace("{cheat}", checkType.nazwaAlert())
+                    .replace("{check}", nazwa)
+                    .replace("{cheat}", nazwa)
+                    .replace("{typ}", checkType.key())
+                    .replace("{uuid}", player.getUniqueId().toString())
                     .replace("{x}", String.valueOf(x))
                     .replace("{prog}", String.valueOf(prog));
             c = Kolory.tekst(Kolory.mm(tekst));   // obsluga kodow & (np. &c) na kolory
@@ -405,7 +409,7 @@ public final class ViolationManager {
         } else {
         c = Kolory.tekst("<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
                 + this.mm.escapeTags(player.getName()) + "</white> <dark_gray>|</dark_gray> <gray>Check:</gray> <red>"
-                + this.mm.escapeTags(checkType.nazwaAlert()) + "</red> <dark_gray>|</dark_gray> <gray>Alert:</gray> <yellow>"
+                + this.mm.escapeTags(nazwa) + "</red> <dark_gray>|</dark_gray> <gray>Alert:</gray> <yellow>"
                 + x + "/" + prog + "</yellow>");
         }
         for (Player viewer : Bukkit.getOnlinePlayers()) {
@@ -468,6 +472,21 @@ public final class ViolationManager {
         // DOKLADNY format: [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5 (kazde wykrycie/blokada/setback)
         this.alertSpec(player, checkType, c, prog);
         this.historia(player, checkType, powod, c, false);
+        // PUNISHMENTS per-VL: komenda przypisana DOKLADNIE temu poziomowi VL (mozg.yml checki.<check>.punishments)
+        if (kcfg != null) {
+            String pun = kcfg.punishmentFor(checkType, c);
+            if (pun != null && !pun.trim().isEmpty()) {
+                final String pcmd = pun
+                        .replace("{gracz}", player.getName()).replace("{player}", player.getName())
+                        .replace("{dni}", String.valueOf(kcfg.dniFor(checkType)))
+                        .replace("{powod}", powod == null ? "cheaty" : powod)
+                        .replace("{typ}", checkType.key())
+                        .replace("{vl}", String.valueOf(c)).replace("{prog}", String.valueOf(prog))
+                        .replace("{uuid}", player.getUniqueId().toString());
+                Bukkit.getScheduler().runTask((Plugin) this.plugin,
+                        () -> Bukkit.dispatchCommand((CommandSender) Bukkit.getConsoleSender(), pcmd));
+            }
+        }
         if (nowy >= (double) prog && banuje) {
             if (player.hasPermission("bellhubac.noban")) {
                 this.naglosnij(player.getName() + " | dostalby bana (" + prog + "/" + prog + " za " + checkType.display()

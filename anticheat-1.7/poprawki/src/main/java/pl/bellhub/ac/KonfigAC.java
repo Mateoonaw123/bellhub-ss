@@ -82,16 +82,126 @@ public final class KonfigAC {
         if (w != null && !w.trim().isEmpty()) this.wiadomoscCheck.put(klucz, w);
     }
 
+    /**
+     * Nadpisanie ustawien checka z sekcji mozg.yml (checki.<klucz>). mozg jest NADRZEDNY nad
+     * plikami wykrywanie/*.yml i anticheat.yml - ustawiamy tylko te klucze ktore istnieja.
+     * Dzieki temu mozg.yml moze byc jedynym miejscem konfiguracji, a brakujace klucze = fallback.
+     */
+    private void nadpiszZMozgu(org.bukkit.configuration.ConfigurationSection s, String klucz) {
+        if (s == null) return;
+        // enable
+        if (s.isSet("wlaczony")) this.wlaczone.put(klucz, Boolean.valueOf(s.getBoolean("wlaczony", true)));
+        // progi per check (te same klucze co w plikach wykrywanie/<klucz>.yml)
+        if ("reach".equals(klucz) && s.isSet("max-bloki")) this.reachMax = s.getDouble("max-bloki", this.reachMax);
+        if ("fly".equals(klucz)) {
+            if (s.isSet("max-wzniesienie-krat")) this.flyMaxWzniesienie = s.getDouble("max-wzniesienie-krat", this.flyMaxWzniesienie);
+            if (s.isSet("na-poziom-jumpboost")) this.flyNaPoziomJump = s.getDouble("na-poziom-jumpboost", this.flyNaPoziomJump);
+            if (s.isSet("prog-wznoszenia-tickow")) this.flyProgWznos = s.getInt("prog-wznoszenia-tickow", this.flyProgWznos);
+            if (s.isSet("czas-lotu-sekund")) this.flyCzasSek = s.getDouble("czas-lotu-sekund", this.flyCzasSek);
+        }
+        if ("speed".equals(klucz)) {
+            if (s.isSet("ziemia")) this.speedZiemia = s.getDouble("ziemia", this.speedZiemia);
+            if (s.isSet("powietrze")) this.speedPowietrze = s.getDouble("powietrze", this.speedPowietrze);
+            if (s.isSet("slime")) this.speedSlime = s.getDouble("slime", this.speedSlime);
+            if (s.isSet("lod")) this.speedLod = s.getDouble("lod", this.speedLod);
+        }
+        if ("timer".equals(klucz)) {
+            if (s.isSet("deny-ratio")) this.timerDeny = s.getDouble("deny-ratio", this.timerDeny);
+            if (s.isSet("ban-ratio")) this.timerBan = s.getDouble("ban-ratio", this.timerBan);
+        }
+        if ("highjump".equals(klucz)) {
+            if (s.isSet("bazowa-wysokosc")) this.skokBaza = s.getDouble("bazowa-wysokosc", this.skokBaza);
+            if (s.isSet("na-poziom-jumpboost")) this.skokNaPoziom = s.getDouble("na-poziom-jumpboost", this.skokNaPoziom);
+            if (s.isSet("margines")) this.skokMargines = s.getDouble("margines", this.skokMargines);
+        }
+        if ("step".equals(klucz) && s.isSet("max-wysokosc")) this.stepMax = s.getDouble("max-wysokosc", this.stepMax);
+        if ("spider".equals(klucz) && s.isSet("ticki-przy-scianie")) this.spiderPod = s.getInt("ticki-przy-scianie", this.spiderPod);
+        if ("phase".equals(klucz) && s.isSet("ticki-w-bloku")) this.phasePod = s.getInt("ticki-w-bloku", this.phasePod);
+        if ("waterwalk".equals(klucz) && s.isSet("ticki-na-wodzie")) this.waterPod = s.getInt("ticki-na-wodzie", this.waterPod);
+        if ("fastclimb".equals(klucz)) {
+            if (s.isSet("max-predkosc")) this.climbMax = s.getDouble("max-predkosc", this.climbMax);
+            if (s.isSet("ticki")) this.climbPod = s.getInt("ticki", this.climbPod);
+        }
+        if ("nofall".equals(klucz)) {
+            if (s.isSet("min-upadek")) this.nofallMin = s.getDouble("min-upadek", this.nofallMin);
+            if (s.isSet("max-falldistance")) this.nofallFalldistMax = s.getDouble("max-falldistance", this.nofallFalldistMax);
+        }
+        if ("strafe".equals(klucz)) {
+            if (s.isSet("max-przyspieszenie")) this.airAccelMax = s.getDouble("max-przyspieszenie", this.airAccelMax);
+            if (s.isSet("ticki")) this.airPod = s.getInt("ticki", this.airPod);
+        }
+        if ("inventorymove".equals(klucz) && s.isSet("max-ruch-blink")) this.invalidH = s.getDouble("max-ruch-blink", this.invalidH);
+        if ("scaffold".equals(klucz)) {
+            if (s.isSet("min-blokow")) this.scaffoldMin = s.getInt("min-blokow", this.scaffoldMin);
+            if (s.isSet("okno-ms")) this.scaffoldOknoMs = s.getLong("okno-ms", this.scaffoldOknoMs);
+        }
+        // ban: (nadrzedny nad plikiem per-check i globalnym)
+        org.bukkit.configuration.ConfigurationSection b = s.getConfigurationSection("ban");
+        if (b != null) {
+            if (b.isSet("banowac")) this.banCheck.put(klucz, Boolean.valueOf(b.getBoolean("banowac", true)));
+            if (b.isSet("po-ilu-wykryciach")) this.progCheck.put(klucz, Integer.valueOf(b.getInt("po-ilu-wykryciach", this.progBan)));
+            if (b.isSet("prog-naruszen")) this.progCheck.put(klucz, Integer.valueOf(b.getInt("prog-naruszen", this.progBan)));
+            if (b.isSet("dni-bana")) this.dniCheck.put(klucz, Integer.valueOf(b.getInt("dni-bana", this.dniBana)));
+            if (b.isSet("wygasanie-sekund")) this.wygasCheck.put(klucz, Double.valueOf(b.getDouble("wygasanie-sekund", this.wygasanieSek)));
+            String km = b.getString("komenda", "");
+            if (km != null && !km.trim().isEmpty()) this.komendaCheck.put(klucz, km);
+        }
+        // wlasna wiadomosc alertu
+        String w = s.getString("wiadomosc-alertu", "");
+        if (w != null && !w.trim().isEmpty()) this.wiadomoscCheck.put(klucz, w);
+        // punishments: {VL: komenda}
+        org.bukkit.configuration.ConfigurationSection p = s.getConfigurationSection("punishments");
+        if (p != null) {
+            java.util.TreeMap<Integer, String> mapa = new java.util.TreeMap<Integer, String>();
+            for (String k : p.getKeys(false)) {
+                try {
+                    int vl = Integer.parseInt(k.trim());
+                    String kom = p.getString(k, "");
+                    if (kom != null && !kom.trim().isEmpty()) mapa.put(Integer.valueOf(vl), kom.trim());
+                } catch (NumberFormatException ignore) {}
+            }
+            if (!mapa.isEmpty()) this.punishmenty.put(klucz, mapa);
+        }
+    }
+
     // --- MOZG OPERACJI: centralny config walki (mozg.yml) ---
     public volatile double reachMax = 3.1;              // z ilu kratek gracz moze hitnac
     public volatile double hitboxTolGracz = 0.04;       // o ile powiekszony hitbox GRACZA tolerowany
     public volatile double hitboxTolOgolna = 0.2;       // tolerancja dla mobow/reszty
 
-    // --- per-check: wlasna wiadomosc alertu (opcja "wiadomosc-alertu" w pliku checka) ---
+    // --- per-check: wlasna wiadomosc alertu (opcja "wiadomosc-alertu" w pliku checka LUB w mozg.yml) ---
     private final Map<String, String> wiadomoscCheck = new ConcurrentHashMap<String, String>();
-    /** Wlasna wiadomosc alertu dla checka (placeholdery {gracz} {check} {x} {prog}); null = domyslny format. */
+    /** Wlasna wiadomosc alertu dla checka (placeholdery {gracz} {check} {x} {prog} {typ} {uuid}); null = domyslny format. */
     public String wiadomoscFor(pl.bellhub.ac.check.CheckType t) {
         return this.wiadomoscCheck.get(t.key());
+    }
+
+    // --- FALLBACK NAZW cheatow (mozg.yml: nazwy:). Gdy check nie zna nazwy -> bierzemy stad, nigdy "Unknown". ---
+    private final Map<String, String> nazwyFallback = new ConcurrentHashMap<String, String>();
+    /** Nazwa checka z mapowania w mozg.yml (nazwy:), lub null gdy brak -> wtedy uzyj CheckType.nazwaAlert(). */
+    public String nazwaFor(pl.bellhub.ac.check.CheckType t) {
+        if (t == null) return null;
+        return this.nazwyFallback.get(t.key());
+    }
+    /** Nazwa checka ktora NIGDY nie jest pusta: mapowanie z mozg.yml -> nazwaAlert() -> klucz. */
+    public String nazwaBezpieczna(pl.bellhub.ac.check.CheckType t) {
+        if (t == null) return "Cheat";
+        String m = this.nazwyFallback.get(t.key());
+        if (m != null && !m.trim().isEmpty()) return m.trim();
+        String n = t.nazwaAlert();
+        if (n != null && !n.trim().isEmpty()) return n;
+        return t.key();
+    }
+
+    // --- PUNISHMENTS per-VL (mozg.yml: checki.<check>.punishments: {VL: komenda}). ---
+    private final Map<String, java.util.TreeMap<Integer, String>> punishmenty =
+            new ConcurrentHashMap<String, java.util.TreeMap<Integer, String>>();
+    /** Komenda do wykonania przy DOKLADNIE tym poziomie VL dla checka (placeholdery jak w komendzie bana), lub null. */
+    public String punishmentFor(pl.bellhub.ac.check.CheckType t, int vl) {
+        if (t == null) return null;
+        java.util.TreeMap<Integer, String> m = this.punishmenty.get(t.key());
+        if (m == null) return null;
+        return m.get(Integer.valueOf(vl));
     }
 
     // --- speed (kr/tick, gra 20/s) ---
@@ -251,6 +361,7 @@ public final class KonfigAC {
             // wyczysc per-check ban (reload ma odzwierciedlic usuniete nadpisania -> wroc do globalnych)
             this.banCheck.clear(); this.progCheck.clear(); this.dniCheck.clear();
             this.wygasCheck.clear(); this.komendaCheck.clear(); this.wiadomoscCheck.clear();
+            this.nazwyFallback.clear(); this.punishmenty.clear();
 
             YamlConfiguration r = perCheck("reach", REACH_YML);
             // zasieg (max-bloki) jest w mozg.yml; reach.yml steruje tylko wlaczeniem + banem.
@@ -353,9 +464,46 @@ public final class KonfigAC {
                 Files.write(mozg.toPath(), MOZG_YML.getBytes(StandardCharsets.UTF_8));
             }
             YamlConfiguration mc = YamlConfiguration.loadConfiguration(mozg);
+            // walka (kompatybilnosc wstecz: plaskie klucze reach./hitbox.)
             this.reachMax = mc.getDouble("reach.max-bloki", this.reachMax);
             this.hitboxTolGracz = mc.getDouble("hitbox.tolerancja-gracz", this.hitboxTolGracz);
             this.hitboxTolOgolna = mc.getDouble("hitbox.tolerancja-ogolna", this.hitboxTolOgolna);
+
+            // GLOBALNE nadpisania z mozg.yml (opcjonalne; brak klucza = zostaje z anticheat.yml)
+            if (mc.isSet("nazwa")) {
+                String n = mc.getString("nazwa", this.nazwaAC);
+                if (n != null && !n.trim().isEmpty()) this.nazwaAC = n.trim();
+            }
+            org.bukkit.configuration.ConfigurationSection gb = mc.getConfigurationSection("ban");
+            if (gb != null) {
+                if (gb.isSet("prog-naruszen")) this.progBan = gb.getInt("prog-naruszen", this.progBan);
+                if (gb.isSet("po-ilu-wykryciach")) this.progBan = gb.getInt("po-ilu-wykryciach", this.progBan);
+                if (gb.isSet("wygasanie-sekund")) this.wygasanieSek = gb.getDouble("wygasanie-sekund", this.wygasanieSek);
+                if (gb.isSet("dni-bana")) this.dniBana = gb.getInt("dni-bana", this.dniBana);
+                String km = gb.getString("komenda", "");
+                if (km != null && !km.trim().isEmpty()) this.banKomenda = km;
+                String ukm = gb.getString("unban-komenda", "");
+                if (ukm != null && !ukm.trim().isEmpty()) this.unbanKomenda = ukm;
+            }
+            if (mc.isSet("alerty.kazda-blokada")) this.alertKazdaBlokada = mc.getBoolean("alerty.kazda-blokada", this.alertKazdaBlokada);
+
+            // FALLBACK NAZW: mozg.yml -> nazwy: { fly: "Fly (lot)", reach: "Reach", ... }
+            org.bukkit.configuration.ConfigurationSection ns = mc.getConfigurationSection("nazwy");
+            if (ns != null) {
+                for (String k : ns.getKeys(false)) {
+                    String v = ns.getString(k, "");
+                    if (v != null && !v.trim().isEmpty()) this.nazwyFallback.put(k.trim().toLowerCase(), v.trim());
+                }
+            }
+
+            // CENTRALNE nadpisania PER CHECK: mozg.yml -> checki.<klucz>.{wlaczony,progi,ban,punishments,wiadomosc-alertu}
+            // mozg jest NADRZEDNY nad wykrywanie/*.yml. Dziala dla kazdego checka z listy.
+            org.bukkit.configuration.ConfigurationSection checki = mc.getConfigurationSection("checki");
+            if (checki != null) {
+                for (String klucz : checki.getKeys(false)) {
+                    this.nadpiszZMozgu(checki.getConfigurationSection(klucz), klucz.toLowerCase());
+                }
+            }
         } catch (Exception e) {
             this.log.warning("Nie moge wczytac mozg.yml: " + e.getMessage());
         }
@@ -459,22 +607,114 @@ public final class KonfigAC {
       + "#   SCAFFOLD (scaffold.yml)  >=4 bloki mostu w 1.6 s\n"
       + "#   WEBBYPASS (webbypass.yml) ruch >0.13 kr/tick w pajeczynie\n"
       + "#\n"
-      + "# =============== KARA (anticheat.yml: sekcja ban:) ===================\n"
+      + "# =============== KARA ================================================\n"
       + "#   po 5 wykryciach TEGO SAMEGO checka = tempban 7 dni (wygasanie 45 s).\n"
-      + "#   Kazdy check moze miec wlasna sekcje ban: w swoim pliku (nadrzedna).\n"
+      + "#   Globalne nizej (ban:), kazdy check moze miec wlasne (checki.<check>.ban:).\n"
       + "#\n"
       + "# ######################################################################\n"
-      + "# #   AKTYWNE OPCJE WALKI (te ponizej naprawde dzialaja - edytuj je)    #\n"
-      + "# ######################################################################\n\n"
+      + "# #   AKTYWNE OPCJE (te ponizej NAPRAWDE dzialaja - to jest config)     #\n"
+      + "# ######################################################################\n"
+      + "# mozg.yml jest NADRZEDNY: co ustawisz tutaj, wygrywa z plikami wykrywanie/*.yml\n"
+      + "# i z anticheat.yml. Czego tu NIE ma, bierze sie z tamtych (fallback).\n\n"
+      + "# --- WALKA ---\n"
       + "reach:\n"
       + "  max-bloki: 3.1            # z ILU kratek gracz moze hitnac gracza (powyzej = cios blokowany)\n\n"
       + "hitbox:\n"
-      + "  # jak bardzo powiekszony hitbox jest jeszcze tolerowany (wiecej = luzniej, mniej falszywek):\n"
-      + "  tolerancja-gracz: 0.04   # dla trafien w GRACZA (hitbox-cheat bije w powiekszony model)\n"
-      + "  tolerancja-ogolna: 0.2   # dla mobow / reszty\n\n"
-      + "# Mozesz tu dopisac WLASNE opcje (np. moje-ustawienie: 5) - plik sie nie zepsuje,\n"
-      + "# ale wymyslona nazwa zadziala dopiero jak podepne ja do kodu. Powiedz czego chcesz.\n"
-      + "# Wlasna wiadomosc alertu dziala juz teraz - pole 'wiadomosc-alertu' w pliku checka.\n";
+      + "  tolerancja-gracz: 0.04   # trafienia w GRACZA (mniej = ostrzej na hitbox-cheat)\n"
+      + "  tolerancja-ogolna: 0.2   # moby / reszta\n\n"
+      + "# --- NAZWA + KARA GLOBALNA (fallback dla checkow bez wlasnej sekcji ban) ---\n"
+      + "nazwa: Vexorac\n"
+      + "ban:\n"
+      + "  prog-naruszen: 5          # tyle wykryc tego samego cheata = ban\n"
+      + "  wygasanie-sekund: 45\n"
+      + "  dni-bana: 7\n"
+      + "  komenda: \"tempban {gracz} {dni}d Cheaty - Vexorac\"   # {gracz} {dni} {powod} {typ} {uuid}\n"
+      + "  unban-komenda: \"pardon {gracz}\"\n"
+      + "alerty:\n"
+      + "  kazda-blokada: true       # pokazuj KAZDE cofniecie/zablokowanie ruchu\n\n"
+      + "# --- FALLBACK NAZW: gdy check nie zna nazwy naruszenia, bierze sie stad (nigdy puste/Unknown) ---\n"
+      + "nazwy:\n"
+      + "  reach: Reach\n"
+      + "  hitbox: KillAura\n"
+      + "  multiaura: KillAura\n"
+      + "  elytra: AntyKomar\n"
+      + "  fly: Fly\n"
+      + "  airwalk: AirWalk\n"
+      + "  speed: Speed\n"
+      + "  timer: Timer\n"
+      + "  webbypass: WebBypass\n"
+      + "  step: Step\n"
+      + "  highjump: Jump\n"
+      + "  waterwalk: Jesus\n"
+      + "  phase: Phase\n"
+      + "  spider: Spider\n"
+      + "  fastclimb: FastClimb\n"
+      + "  nofall: NoFall\n"
+      + "  strafe: AirMove\n"
+      + "  inventorymove: InventoryMove\n"
+      + "  scaffold: Scaffold\n\n"
+      + "# --- CENTRALNE PROGI PER CHECK ---\n"
+      + "# Odkomentuj pole, by nadpisac. 'wlaczony' zostaw zakomentowane, jesli wolisz sterowac z /ac gui\n"
+      + "# (odkomentowany wlaczony: w mozg.yml WYGRYWA nad przyciskiem w GUI).\n"
+      + "# Kazdy check moze miec: ban: {banowac, po-ilu-wykryciach, dni-bana, wygasanie-sekund, komenda},\n"
+      + "# wiadomosc-alertu oraz punishments: {VL: komenda} (komenda przy dokladnie tym poziomie naruszen).\n"
+      + "checki:\n"
+      + "  reach:\n"
+      + "    # wlaczony: true\n"
+      + "    max-bloki: 3.1\n"
+      + "    # wiadomosc-alertu: \"&cReach! {gracz} bije z dystansu ({x}/{prog})\"\n"
+      + "    # ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: \"\" }\n"
+      + "    # punishments:\n"
+      + "    #   3: \"warn {gracz} Reach - obserwujemy\"\n"
+      + "    #   5: \"tempban {gracz} 7d Reach - Vexorac\"\n"
+      + "  speed:\n"
+      + "    # wlaczony: true\n"
+      + "    ziemia: 0.45\n"
+      + "    powietrze: 0.62\n"
+      + "    slime: 0.55\n"
+      + "    lod: 0.70\n"
+      + "  fly:\n"
+      + "    max-wzniesienie-krat: 1.5\n"
+      + "    na-poziom-jumpboost: 0.75\n"
+      + "    prog-wznoszenia-tickow: 9\n"
+      + "    czas-lotu-sekund: 2.0\n"
+      + "  highjump:\n"
+      + "    bazowa-wysokosc: 1.25\n"
+      + "    na-poziom-jumpboost: 0.63\n"
+      + "    margines: 0.5\n"
+      + "  timer:\n"
+      + "    deny-ratio: 1.22\n"
+      + "    ban-ratio: 1.45\n"
+      + "  step:\n"
+      + "    max-wysokosc: 0.70\n"
+      + "  spider:\n"
+      + "    ticki-przy-scianie: 6\n"
+      + "  phase:\n"
+      + "    ticki-w-bloku: 5\n"
+      + "  waterwalk:\n"
+      + "    ticki-na-wodzie: 7\n"
+      + "  fastclimb:\n"
+      + "    max-predkosc: 0.24\n"
+      + "    ticki: 4\n"
+      + "  nofall:\n"
+      + "    min-upadek: 4.0\n"
+      + "    max-falldistance: 3.0\n"
+      + "  strafe:\n"
+      + "    max-przyspieszenie: 0.20\n"
+      + "    ticki: 3\n"
+      + "  inventorymove:\n"
+      + "    max-ruch-blink: 1.25\n"
+      + "  scaffold:\n"
+      + "    min-blokow: 4\n"
+      + "    okno-ms: 1600\n"
+      + "  webbypass:\n"
+      + "    # wlaczony: true\n"
+      + "  hitbox:\n"
+      + "    # wlaczony: true\n"
+      + "  multiaura:\n"
+      + "    # wlaczony: true\n"
+      + "  elytra:\n"
+      + "    # wlaczony: true\n";
 
     private static final String REACH_YML = NAG
       + "wlaczony: true\n"
