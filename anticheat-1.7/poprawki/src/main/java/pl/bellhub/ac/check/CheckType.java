@@ -45,7 +45,8 @@ public enum CheckType {
    AIMLOCK("aimlock", "KillAura (AimLock / TriggerBot)"),
    SPIDER("spider", "Spider (po scianie)"),
    PHASE("phase", "Phase / NoClip"),
-   HIGHJUMP("highjump", "HighJump");
+   HIGHJUMP("highjump", "HighJump"),
+   AIRWALK("airwalk", "AirWalk");
 
    private final String key;
    private final String display;
@@ -77,7 +78,8 @@ public enum CheckType {
          case VELOCITY: return "AntiKB";
          case TIMER: return "Timer";
          case SPIDER: return "Spider";
-         case HIGHJUMP: return "HighJump";
+         case HIGHJUMP: return "Jump";
+         case AIRWALK: return "AirWalk";
          case INVMOVE: return "InventoryMove";
          default: return this.display;
       }

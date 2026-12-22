@@ -39,6 +39,10 @@ public class FlyMonitor implements Listener {
     private static final int PROG_ANTIGRAV = 7;   // ticikow bez grawitacji (predykcja) = fly - najszybszy sygnal
     private static final int PROG_AIRWALK = 10;   // ticikow ruchu poziomego w powietrzu na stalej wysokosci = airwalk
     private static final double AIRWALK_POZIOM = 0.08;  // min ruch poziomy, by liczyc jako "chodzenie"
+    // JUMP HEIGHT: max wysokosc skoku bez efektu = 1.5 bloku (vanilla ~1.25 + zapas). Mierzona
+    // OD POZYCJI STARTU skoku (ostatnia ziemia), nie od poziomu swiata. +0.75/poziom Jump Boost.
+    private static final double JUMP_LIMIT = 1.5;
+    private static final double JUMP_NA_BOOST = 0.75;
     private static final double GRAW = 0.08;      // vanilla: przyspieszenie grawitacyjne (kr/tick^2)
     private static final double DRAG = 0.98;      // vanilla: opor pionowy
     private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
@@ -55,6 +59,10 @@ public class FlyMonitor implements Listener {
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
     private final WeakHashMap<Player, Location> ostBezpieczna = new WeakHashMap<Player, Location>(); // ostatnia pozycja na ziemi
     private final WeakHashMap<Player, Long> ostCofniecie = new WeakHashMap<Player, Long>();     // antyzapetlenie cofania
+    private final WeakHashMap<Player, Double> skokStartY = new WeakHashMap<Player, Double>();   // Y startu skoku (ostatnia ziemia) - baza pomiaru wysokosci
+    private final WeakHashMap<Player, Boolean> skokOdbicie = new WeakHashMap<Player, Boolean>(); // start z bloku odbijajacego (slime/bed/honey) - pomin kontrole wysokosci
+    private final WeakHashMap<Player, Long> ostGlide = new WeakHashMap<Player, Long>();        // ostatni tick lotu elytra (grace po zdjeciu/zmianie elytry)
+    private static final long GLIDE_GRACE_MS = 2000L;   // po zakonczeniu lotu elytra momentum opada ~2s - nie karz
     private static final long COFNIECIE_COOLDOWN_MS = 200L;  // nie teleportuj czesciej (anty-flicker)
     private static final double COFNIECIE_MAX_DYST = 32.0;   // dalej niz tyle - nie teleportuj, tylko przypnij
 
@@ -82,6 +90,8 @@ public class FlyMonitor implements Listener {
         this.antiGrav.put(p, 0);
         this.airWalk.put(p, 0);
         this.lastDy.remove(p);
+        this.skokStartY.remove(p);
+        this.skokOdbicie.remove(p);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -125,7 +135,8 @@ public class FlyMonitor implements Listener {
         double luka = this.lukaPodNogami(to);
         boolean wPowietrzu = luka > LUKA;
 
-        boolean fly = wznosFly;
+        // wykryty = typ naruszenia (FLY / AIRWALK / HIGHJUMP) albo null; osobne etykiety w alertach
+        CheckType wykryty = wznosFly ? CheckType.FLY : null;
         String powod = wznosFly ? ("fly (wznosi sie " + this.wznos.get(p) + " ticikow z rzedu)") : null;
 
         // ===== Sygnaly zalezne od bycia w powietrzu (hover / anty-grawitacja / brak opadania) =====
@@ -169,16 +180,29 @@ public class FlyMonitor implements Listener {
                         this.antiGrav.getOrDefault(p, 0), this.minDy.getOrDefault(p, 0.0)));
             }
 
-            if (!fly && airJump) {
-                fly = true; powod = "fly (skok w powietrzu - niemozliwy w vanilla)";
-            } else if (!fly && this.airWalk.getOrDefault(p, 0) >= PROG_AIRWALK) {
-                fly = true; powod = "fly (airwalk - chodzi w powietrzu " + this.airWalk.get(p) + " ticikow)";
-            } else if (!fly && this.antiGrav.getOrDefault(p, 0) >= PROG_ANTIGRAV) {
-                fly = true; powod = "fly (lamie grawitacje " + this.antiGrav.get(p) + " ticikow)";
-            } else if (!fly && this.hoverT.getOrDefault(p, 0) >= PROG_HOVER) {
-                fly = true; powod = "fly (wisi w powietrzu " + (this.hoverT.get(p) / 20) + "s)";
-            } else if (!fly && air >= PROG_NOGRAV && this.minDy.getOrDefault(p, 0.0) > -0.3) {
-                fly = true; powod = "fly (w powietrzu " + (air / 20) + "s bez opadania)";
+            // AIRWALK ma wlasna etykiete (Check: AirWalk). Reszta sygnalow to Check: Fly.
+            if (wykryty == null && this.airWalk.getOrDefault(p, 0) >= PROG_AIRWALK) {
+                wykryty = CheckType.AIRWALK; powod = "airwalk (chodzi w powietrzu " + this.airWalk.get(p) + " ticikow)";
+            } else if (wykryty == null && airJump) {
+                wykryty = CheckType.FLY; powod = "fly (skok w powietrzu - niemozliwy w vanilla)";
+            } else if (wykryty == null && this.antiGrav.getOrDefault(p, 0) >= PROG_ANTIGRAV) {
+                wykryty = CheckType.FLY; powod = "fly (lamie grawitacje " + this.antiGrav.get(p) + " ticikow)";
+            } else if (wykryty == null && this.hoverT.getOrDefault(p, 0) >= PROG_HOVER) {
+                wykryty = CheckType.FLY; powod = "fly (wisi w powietrzu " + (this.hoverT.get(p) / 20) + "s)";
+            } else if (wykryty == null && air >= PROG_NOGRAV && this.minDy.getOrDefault(p, 0.0) > -0.3) {
+                wykryty = CheckType.FLY; powod = "fly (w powietrzu " + (air / 20) + "s bez opadania)";
+            }
+
+            // ===== JUMP HEIGHT: wysokosc skoku liczona OD STARTU (ostatnia ziemia), nie od Y swiata =====
+            Double startY = this.skokStartY.get(p);
+            boolean odbilSie = Boolean.TRUE.equals(this.skokOdbicie.get(p));
+            if (wykryty == null && startY != null && !odbilSie) {
+                double wysokosc = to.getY() - startY;   // ile wzniosl sie ponad poziom startu skoku
+                double limit = JUMP_LIMIT + JUMP_NA_BOOST * poziomSkoku(p);  // +0.75/poziom Jump Boost
+                if (wysokosc > limit) {
+                    wykryty = CheckType.HIGHJUMP;
+                    powod = String.format("jump (wysokosc skoku %.2f > limit %.2f bloku)", wysokosc, limit);
+                }
             }
         } else {
             // blisko ziemi: zeruj liczniki powietrzne (ale NIE wznos - ten jest niezalezny)
@@ -188,6 +212,12 @@ public class FlyMonitor implements Listener {
             this.airWalk.put(p, 0);
             this.minDy.put(p, 0.0);
             this.lastDy.put(p, dy);
+            // ZAPAMIETAJ Y startu skoku = poziom ziemi, z ktorego gracz sie wybija. Wysokosc
+            // skoku liczymy wzgledem tej wartosci (nie Y swiata), wiec skok z wiezy czy w dolku
+            // jest mierzony tak samo. Zapisz tez, czy blok pod nogami odbija (slime/bed/honey):
+            // wtedy pomijamy kontrole wysokosci (odbicie legalnie wyrzuca ponad 1.5 bloku).
+            this.skokStartY.put(p, to.getY());
+            this.skokOdbicie.put(p, this.odbijajacyBlok(to));
             // ZAPAMIETAJ ostatnia BEZPIECZNA pozycje na ziemi (stoi/idzie po podlodze, nie spada mocno).
             // Do tej pozycji cofniemy gracza przy wykryciu fly (powrot na ziemie, nie w powietrze).
             if (dy > -0.5) {
@@ -198,9 +228,10 @@ public class FlyMonitor implements Listener {
             }
         }
 
-        if (fly && this.plugin.panelAktywny(CheckType.FLY)) {
-            // potwierdzone fly -> alert + wspolny licznik 5/5 + historia (naliczNaruszenie)
-            this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FLY, powod);
+        if (wykryty != null && this.plugin.panelAktywny(wykryty)) {
+            // potwierdzone naruszenie -> alert z wlasna etykieta (Fly/AirWalk/Jump) + wspolny
+            // licznik 5/5 + historia (naliczNaruszenie)
+            this.plugin.violations().alertRuchBan(p, this.plugin.data(p), wykryty, powod);
             // AKTYWNE ZAPOBIEGANIE: cofnij gracza do OSTATNIEJ BEZPIECZNEJ POZYCJI NA ZIEMI.
             // Anty-zapetlenie: teleport najwyzej raz na COFNIECIE_COOLDOWN_MS; miedzy - tylko
             // przypnij (zostaw na from), zeby nie migac teleportami. Gdy brak bezpiecznej pozycji
@@ -209,19 +240,28 @@ public class FlyMonitor implements Listener {
             Long ost = this.ostCofniecie.get(p);
             boolean wCooldown = ost != null && nowMs - ost < COFNIECIE_COOLDOWN_MS;
             Location safe = this.ostBezpieczna.get(p);
-            if (!wCooldown && safe != null && safe.getWorld() == to.getWorld()
-                    && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST) {
+            // BEZPIECZNY SETBACK: cel cofniecia nie moze byc w srodku bloku (inaczej gracz
+            // laduje zabugowany w scianie). Sprawdzamy, czy nogi i glowa w celu sa przepuszczalne;
+            // gdy nie - nie teleportujemy tam. Wolimy przypiac na from (poprzednia, wazna pozycja,
+            // ktora gracz legalnie zajmowal) niz wepchnac go w blok.
+            boolean safeOk = !wCooldown && safe != null && safe.getWorld() == to.getWorld()
+                    && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST
+                    && this.wolne(safe);
+            if (safeOk) {
                 this.ostCofniecie.put(p, nowMs);
                 Location cel = safe.clone();
                 cel.setYaw(to.getYaw());
                 cel.setPitch(to.getPitch());
                 e.setTo(cel);
                 p.setVelocity(new Vector(0.0, 0.0, 0.0));
-            } else {
-                // brak/zbyt daleka bezpieczna pozycja albo cooldown: przypnij na from + opadanie
+            } else if (this.wolne(from)) {
+                // brak/zbyt daleka/zablokowana bezpieczna pozycja: przypnij na from (legalna
+                // poprzednia pozycja) + lekkie opadanie. From jest bezpieczne - gracz tam byl.
                 e.setTo(from.clone());
                 p.setVelocity(new Vector(0.0, -0.5, 0.0));
             }
+            // gdy ani safe ani from nie sa wolne (desync bloku) - NIE cofamy wcale, tylko alert,
+            // by nie zabugowac gracza w scianie (Mateusz: nie wolno umieszczac gracza w bloku).
             this.wznos.put(p, Math.max(0, PROG_WZNOS - 1));
             this.antiGrav.put(p, Math.max(0, PROG_ANTIGRAV - 2));
             this.hoverT.put(p, Math.max(0, PROG_HOVER - 6));
@@ -240,7 +280,12 @@ public class FlyMonitor implements Listener {
         // Fly-cheaty wlasnie wlaczaja te zdolnosc (abilities packet), wiec wczesniejsze
         // pomijanie ich = fly byl niewidoczny. Lot creative/spectator juz wylaczony wyzej,
         // a legalny /fly staffa laduje pod bypass. Elytra (gliding) nadal pomijana.
-        if (p.isGliding()) return true;
+        // ELYTRA: podczas lotu pomijamy. Po zdjeciu/zmianie elytry na napiersnik gracz przez
+        // ~2s nadal niesie ped lotu i opada nienaturalnie - stemplujemy czas lotu i dajemy grace,
+        // zeby legalna zmiana ekwipunku w locie nie byla brana za Fly i nie powodowala cofniecia.
+        if (p.isGliding()) { this.ostGlide.put(p, System.currentTimeMillis()); return true; }
+        Long gl = this.ostGlide.get(p);
+        if (gl != null && System.currentTimeMillis() - gl < GLIDE_GRACE_MS) return true;
         if (p.isInsideVehicle()) return true;
         if (p.isRiptiding()) return true;
         if (p.getNoDamageTicks() > 0) return true;
@@ -287,5 +332,34 @@ public class FlyMonitor implements Listener {
         String n = m.name();
         return n.equals("LADDER") || n.contains("VINE") || n.contains("SCAFFOLDING")
                 || n.contains("TWISTING_VINES") || n.contains("WEEPING_VINES");
+    }
+
+    // Czy pozycja jest "wolna" - nogi i glowa w przepuszczalnych blokach (nie wepchniemy gracza w sciane).
+    private boolean wolne(Location loc) {
+        try {
+            Block nogi = loc.getBlock();
+            Block glowa = loc.clone().add(0, 1, 0).getBlock();
+            return nogi.isPassable() && glowa.isPassable();
+        } catch (Throwable t) {
+            // starsze API bez isPassable - pozwol (nie blokuj setbacku)
+            return true;
+        }
+    }
+
+    // Poziom efektu Jump Boost (0 = brak, 1 = Jump Boost I, ...). Podnosi dozwolona wysokosc skoku.
+    private int poziomSkoku(Player p) {
+        org.bukkit.potion.PotionEffect ef = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        return ef == null ? 0 : (ef.getAmplifier() + 1);
+    }
+
+    // Blok odbijajacy pod nogami (slime/bed/honey) - legalnie wyrzuca ponad 1.5 bloku, pomijamy
+    // wtedy kontrole wysokosci skoku, by nie karac odbicia.
+    private boolean odbijajacyBlok(Location loc) {
+        for (double d = 0.0; d <= 1.0; d += 0.5) {
+            Material m = loc.clone().add(0, -0.1 - d, 0).getBlock().getType();
+            String n = m.name();
+            if (n.equals("SLIME_BLOCK") || n.contains("BED") || n.equals("HONEY_BLOCK")) return true;
+        }
+        return false;
     }
 }

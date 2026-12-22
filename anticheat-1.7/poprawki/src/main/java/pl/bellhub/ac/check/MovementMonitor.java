@@ -75,6 +75,8 @@ public class MovementMonitor implements Listener {
     // przyciaganie do ziemi (fly/highjump/invmove) - ostatnia bezpieczna pozycja na ziemi + anty-zapetlenie
     private final WeakHashMap<Player, Location> ostBezpieczna = new WeakHashMap<Player, Location>();
     private final WeakHashMap<Player, Long> ostCofniecie = new WeakHashMap<Player, Long>();
+    private final WeakHashMap<Player, Long> ostGlide = new WeakHashMap<Player, Long>();  // grace po locie elytra
+    private static final long GLIDE_GRACE_MS = 2000L;
     private static final long COFNIECIE_COOLDOWN_MS = 200L;
     private static final double COFNIECIE_MAX_DYST = 32.0;
     // INVENTORY MOVE: gracz ma otwarte okno kontenera (skrzynia/piec/itp.) i sie rusza
@@ -256,7 +258,10 @@ public class MovementMonitor implements Listener {
         }
 
         // ---------- HIGHJUMP ---------- (start skoku z ziemi wyzszy niz vanilla)
-        if (prevDy <= 0.0 && dy > this.maksSkok(p) && dy <= 2.0 && !this.odbijajacy(from)
+        // 1.7.81: kontrola wysokosci skoku przeniesiona DO FlyMonitor (mierzy wysokosc od startu
+        // skoku, z dynamicznym limitem na Jump Boost). Wylaczone tu, by nie bylo dwoch niezaleznych
+        // systemow HIGHJUMP, ktore sie bija (Mateusz: nie twórz drugiego, konfliktowego systemu).
+        if (false && prevDy <= 0.0 && dy > this.maksSkok(p) && dy <= 2.0 && !this.odbijajacy(from)
                 && this.plugin.panelAktywny(CheckType.HIGHJUMP)) {
             // Mateusz: highjump = PRZYCIAGNIJ DO ZIEMI od razu (nie tylko przytnij skok)
             this.flag(p, CheckType.HIGHJUMP, String.format("highjump (skok dy=%.2f, max %.2f)", dy, this.maksSkok(p)));
@@ -268,8 +273,9 @@ public class MovementMonitor implements Listener {
         // bez efektu 1.25 bloku, Jump Boost I 1.84, Jump Boost II 2.52 (~+0.63/poziom).
         // Mierzymy wzniesienie wzgledem ostatniej pozycji na ziemi; przekroczenie dozwolonej
         // wysokosci (z zapasem na ping/wskok na blok) = highjump -> przyciagnij do ziemi.
+        // 1.7.81: ten blok wysokosci skoku rowniez wylaczony - obsluguje go teraz FlyMonitor.
         Location bezp = this.ostBezpieczna.get(p);
-        if (bezp != null && bezp.getWorld() == to.getWorld() && wPowietrzu && dy > -0.1
+        if (false && bezp != null && bezp.getWorld() == to.getWorld() && wPowietrzu && dy > -0.1
                 && !this.odbijajacy(from) && this.plugin.panelAktywny(CheckType.HIGHJUMP)) {
             pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
             double hjBaza = kf != null ? kf.skokBaza : HJ_BAZA;
@@ -376,18 +382,31 @@ public class MovementMonitor implements Listener {
         Long ost = this.ostCofniecie.get(p);
         boolean wCooldown = ost != null && now - ost < COFNIECIE_COOLDOWN_MS;
         Location safe = this.ostBezpieczna.get(p);
-        if (!wCooldown && safe != null && safe.getWorld() == to.getWorld()
-                && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST) {
+        // BEZPIECZNY SETBACK: nie teleportuj gracza w srodek bloku. Cel musi miec przepuszczalne
+        // nogi i glowe; inaczej przypnij na from (legalna poprzednia pozycja), a gdy i to zablokowane
+        // - nie cofaj wcale (sam alert), by nie zabugowac gracza w scianie.
+        boolean safeOk = !wCooldown && safe != null && safe.getWorld() == to.getWorld()
+                && safe.distanceSquared(to) <= COFNIECIE_MAX_DYST * COFNIECIE_MAX_DYST
+                && this.wolne(safe);
+        if (safeOk) {
             this.ostCofniecie.put(p, now);
             Location cel = safe.clone();
             cel.setYaw(to.getYaw());
             cel.setPitch(to.getPitch());
             e.setTo(cel);
             p.setVelocity(new Vector(0.0, 0.0, 0.0));
-        } else {
-            // brak/zbyt daleka bezpieczna pozycja albo cooldown: przypnij na from + opadanie
+        } else if (this.wolne(from)) {
             e.setTo(from.clone());
             p.setVelocity(new Vector(0.0, -0.5, 0.0));
+        }
+    }
+
+    // Czy pozycja jest wolna (nogi i glowa przepuszczalne) - inaczej nie cofamy tam gracza.
+    private boolean wolne(Location loc) {
+        try {
+            return loc.getBlock().isPassable() && loc.clone().add(0, 1, 0).getBlock().isPassable();
+        } catch (Throwable t) {
+            return true;
         }
     }
 
@@ -510,7 +529,12 @@ public class MovementMonitor implements Listener {
     }
 
     private boolean pomijaj(Player p) {
-        if (p.isGliding() || p.isFlying() || p.getAllowFlight()) return true;
+        // ELYTRA: w locie pomijamy; po zmianie elytry na napiersnik grace, by ped lotu/przejscie
+        // w zwykle opadanie nie bylo brane za step/highjump/invalid i nie cofalo gracza.
+        if (p.isGliding()) { this.ostGlide.put(p, System.currentTimeMillis()); return true; }
+        Long gl = this.ostGlide.get(p);
+        if (gl != null && System.currentTimeMillis() - gl < GLIDE_GRACE_MS) return true;
+        if (p.isFlying() || p.getAllowFlight()) return true;
         if (p.isInsideVehicle()) return true;
         if (p.isRiptiding()) return true;
         if (p.getNoDamageTicks() > 0) return true;

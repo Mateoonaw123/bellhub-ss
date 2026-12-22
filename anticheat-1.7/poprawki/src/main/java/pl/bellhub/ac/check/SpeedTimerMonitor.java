@@ -68,6 +68,11 @@ public class SpeedTimerMonitor implements Listener {
     private final WeakHashMap<Player, Long> ostTimerSek = new WeakHashMap<Player, Long>();
     private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
     private final WeakHashMap<Player, Boolean> bylNaZiemi = new WeakHashMap<Player, Boolean>();  // czy w poprzednim ruchu gracz byl na ziemi
+    private final WeakHashMap<Player, Long> ostGlide = new WeakHashMap<Player, Long>();  // ostatni tick lotu elytra (grace po zmianie elytry)
+    private static final long GLIDE_GRACE_MS = 2000L;  // po elytrze ped opada ~2s - nie karz za speed
+    // Jedzenie/picie: dopiero po kilku tickach uzywania predkosc spada do skradania. Start jedzenia
+    // w biegu niesie ped sprintu - nie liczymy pierwszych ticikow uzywania jako noslow.
+    private static final int USE_START_TICKI = 10;
 
     public SpeedTimerMonitor(BellHubAC plugin) {
         this.plugin = plugin;
@@ -184,7 +189,11 @@ public class SpeedTimerMonitor implements Listener {
         }
 
         // ---------- NOSLOW podczas uzywania przedmiotu ----------
-        if ((p.isHandRaised() || p.isBlocking()) && pozioma > USE_PROG
+        // WAZNE (naprawa): gdy gracz ZACZYNA jesc/pic w biegu, przez pierwsze ~10 ticikow nadal
+        // niesie ped sprintu (fizyka opoznienia) - to NIE jest noslow i nie wolno go wtedy cofac.
+        // Liczymy dopiero gdy przedmiot jest uzywany >= USE_START_TICKI (ped juz opadl do skradania).
+        int uzywaneTicki = p.getActiveItemUsedTime();
+        if ((p.isHandRaised() || p.isBlocking()) && uzywaneTicki >= USE_START_TICKI && pozioma > USE_PROG
                 && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
             int c = this.usePod.getOrDefault(p, 0) + 1;
             this.usePod.put(p, c);
@@ -328,7 +337,10 @@ public class SpeedTimerMonitor implements Listener {
     }
 
     private boolean pomijaj(Player p) {
-        if (p.isGliding()) return true;
+        // ELYTRA: w locie pomijamy; po zmianie elytry na napiersnik grace, by ped lotu nie byl speedem.
+        if (p.isGliding()) { this.ostGlide.put(p, System.currentTimeMillis()); return true; }
+        Long gl = this.ostGlide.get(p);
+        if (gl != null && System.currentTimeMillis() - gl < GLIDE_GRACE_MS) return true;
         if (p.isFlying() || p.getAllowFlight()) return true;
         if (p.isInsideVehicle()) return true;
         if (p.isRiptiding()) return true;
