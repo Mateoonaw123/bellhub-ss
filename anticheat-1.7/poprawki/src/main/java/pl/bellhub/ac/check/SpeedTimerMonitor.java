@@ -37,8 +37,8 @@ public class SpeedTimerMonitor implements Listener {
     // TIMER - BALANS CZASU (jak NCP/Grim): porownujemy liczbe ticikow ruchu do czasu rzeczywistego.
     // norma 20 ticikow/s (50 ms/tik). ratio = ticki / (okno/50). Okno 2 s wygladza jitter pingu.
     private static final int TIMER_OKNO_MS = 2000;   // dluzsze okno = mniej falszywek z jittera
-    private static final double TIMER_DENY_RATIO = 1.20;  // powyzej tego tempa odrzucamy nadmiarowe ruchy
-    private static final double TIMER_BAN_RATIO = 1.35;   // powyzej tego = timer do alertu/bana
+    private static final double TIMER_DENY_RATIO = 1.45;  // powyzej tego tempa odrzucamy nadmiarowe ruchy (hojnie - cross-version jitter)
+    private static final double TIMER_BAN_RATIO = 1.60;   // powyzej tego = timer do alertu/bana
     private static final int TIMER_SEK = 3;
 
     // NOSLOW / WEB (pajeczyna): vanilla ~0.021 kr/tick w cobweb
@@ -185,7 +185,12 @@ public class SpeedTimerMonitor implements Listener {
         if (this.plugin.debugging(p) && pozioma > 0.15) {
             this.plugin.debug(p, String.format("[speed] %.3f kr/tick (pred %.3f, prev %.3f)", pozioma, prog, prevH));
         }
-        if (pozioma > limit && this.plugin.panelAktywny(CheckType.SPEED)) {
+        // Dodatkowy BEZPIECZNIK: oprocz zlamania predykcji, realna predkosc musi tez przekroczyc
+        // hojny sufit absolutny. Chroni czystego gracza - drobne przekroczenia predykcji z ViaVersion
+        // / jittera pingu / skoku NIE flaguja (czysty sprint ~0.29, sprint-jump ~0.4, lod ~0.4).
+        // Flaguje dopiero realnie szybki ruch (speed-hack).
+        double absCap = this.absCap(p, to);
+        if (pozioma > limit && pozioma > absCap && this.plugin.panelAktywny(CheckType.SPEED)) {
             int c = this.speedPod.getOrDefault(p, 0) + 1;
             this.speedPod.put(p, c);
             // DENY: przytnij ruch do przewidzianej predkosci
@@ -212,6 +217,23 @@ public class SpeedTimerMonitor implements Listener {
     // (ban leci osobno po 5 wykryciach z alertRuchBan). alert() i tak ma throttle 400ms/check.
     private void powiadom(Player p, CheckType typ, String powod) {
         this.plugin.violations().alertRuch(p, this.plugin.data(p), typ, powod);
+    }
+
+    /** Hojny sufit absolutny predkosci poziomej. Czysty ruch jest DUZO nizszy
+     *  (sprint ~0.29, sprint-jump ~0.4, lod ~0.4), wiec przekroczenie = realny speed-hack. */
+    private double absCap(Player p, Location to) {
+        double cap;
+        if (this.naZiemi(to)) {
+            double slip = this.slipperiness(to);
+            cap = slip >= 0.9 ? 0.95 : (slip >= 0.75 ? 0.72 : 0.62);  // lod / slime / reszta
+        } else {
+            cap = 0.72;  // w powietrzu bezwladnosc + kontrola
+        }
+        if (p.hasPotionEffect(PotionEffectType.SPEED)) {
+            int amp = p.getPotionEffect(PotionEffectType.SPEED).getAmplifier() + 1;
+            cap *= (1.0 + 0.20 * amp);
+        }
+        return cap;
     }
 
     private boolean wPajeczynie(Location loc) {

@@ -33,14 +33,13 @@ import pl.bellhub.ac.check.CheckType;
 public class FlyMonitor implements Listener {
     private final BellHubAC plugin;
 
-    private static final int PROG_WZNOS = 10;     // ticikow ciaglego wznoszenia = fly
+    private static final int PROG_WZNOS = 9;       // ticikow ciaglego wznoszenia = fly (vanilla skok ~5, skok+boost ~7)
     private static final int PROG_HOVER = 24;     // ticikow hoveru w powietrzu = fly
     private static final int PROG_NOGRAV = 30;    // ticikow w powietrzu bez realnego spadku
     private static final int PROG_ANTIGRAV = 7;   // ticikow bez grawitacji (predykcja) = fly - najszybszy sygnal
     private static final double GRAW = 0.08;      // vanilla: przyspieszenie grawitacyjne (kr/tick^2)
     private static final double DRAG = 0.98;      // vanilla: opor pionowy
     private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
-    private static final double ALT_FIRE = 1.6;   // dopiero powyzej tej wysokosci liczymy sygnaly fly (zwykly skok siega ~1.25) - chroni czystego gracza po skoku
     private static final double SKAN_DOL = 4.0;   // jak gleboko szukamy podlogi
     private static final long GRACE_MS = 2500L;
 
@@ -91,91 +90,86 @@ public class FlyMonitor implements Listener {
         double dy = to.getY() - from.getY();
         // ogromny skok pozycji = teleport/korekta/setback, nie lot - zerujemy serie
         if (Math.abs(dy) > 4.0 || from.distanceSquared(to) > 64.0) { this.reset(p); return; }
+        // ===== A) WZNOSZENIE (RDZEN, niezalezne od wykrywania ziemi) =====
+        // W vanilla wznoszenie po skoku trwa max ~5-6 ticikow (luk skoku), potem grawitacja
+        // ciagnie w dol. CIAGLE wznoszenie dluzej = tylko fly. Liczone z samej pozycji
+        // (serwer widzi rosnace Y) -> odporne na cross-version i spoof onGround, dziala
+        // identycznie nisko i wysoko. Reset gdy przestaje rosnac (apex/spadek) -> zwykly skok
+        // (5 ticikow) ani schody (dy skacze) nie uzbieraja progu.
+        if (dy > 0.02 && !p.isOnGround()) {
+            this.wznos.put(p, this.wznos.getOrDefault(p, 0) + 1);
+        } else if (dy <= 0.02) {
+            this.wznos.put(p, 0);
+        }
+        boolean wznosFly = this.wznos.getOrDefault(p, 0) >= PROG_WZNOS;
+
         double luka = this.lukaPodNogami(to);
         boolean wPowietrzu = luka > LUKA;
 
-        // Na ziemi / tuz nad blokiem -> reset (stojacy i skaczacy-ladujacy nie licza sie dlugo)
-        if (!wPowietrzu) { this.reset(p); return; }
+        boolean fly = wznosFly;
+        String powod = wznosFly ? ("fly (wznosi sie " + this.wznos.get(p) + " ticikow z rzedu)") : null;
 
-        int air = this.airT.getOrDefault(p, 0) + 1;
-        this.airT.put(p, air);
-        this.minDy.put(p, Math.min(this.minDy.getOrDefault(p, 0.0), dy));
+        // ===== Sygnaly zalezne od bycia w powietrzu (hover / anty-grawitacja / brak opadania) =====
+        if (wPowietrzu) {
+            int air = this.airT.getOrDefault(p, 0) + 1;
+            this.airT.put(p, air);
+            this.minDy.put(p, Math.min(this.minDy.getOrDefault(p, 0.0), dy));
+            // B) hover
+            if (Math.abs(dy) < 0.08) {
+                this.hoverT.put(p, this.hoverT.getOrDefault(p, 0) + 1);
+            } else {
+                this.hoverT.put(p, 0);
+            }
+            // D) predykcja grawitacji: dy MUSI maleć wg dy*0.98-0.08; jesli zostaje wyzej = fly
+            boolean maPrev = this.lastDy.containsKey(p);
+            double prevDy = maPrev ? this.lastDy.get(p) : dy;
+            if (maPrev) {
+                double oczekiwane = prevDy * DRAG - GRAW;
+                if (dy > oczekiwane + 0.06 && dy > -0.5) {
+                    this.antiGrav.put(p, this.antiGrav.getOrDefault(p, 0) + 1);
+                } else {
+                    this.antiGrav.put(p, 0);
+                }
+            }
+            // E) air-jump: nagly impuls w gore gdy juz od kilku ticikow w powietrzu
+            boolean airJump = maPrev && prevDy <= 0.0 && dy > 0.25 && air > 3 && luka > 0.6;
+            this.lastDy.put(p, dy);
 
-        // Zwykly skok siega tylko ~1.25 kratki nad blok. Dopoki gracz nie jest WYRAZNIE
-        // wyzej (luka > ALT_FIRE), NIE liczymy sygnalow fly - inaczej czysty gracz po skoku
-        // dostawalby cofniecie. Prawdziwy lot utrzymuje sie wysoko, wiec i tak go zlapiemy.
-        if (luka <= ALT_FIRE) {
-            this.wznos.put(p, 0);
+            if (this.plugin.debugging(p) && air % 5 == 0) {
+                this.plugin.debug(p, String.format("[fly] luka=%.2f dy=%.3f powietrze=%ds wznos=%d hover=%d antigrav=%d minDy=%.2f",
+                        luka, dy, air / 20, this.wznos.getOrDefault(p, 0), this.hoverT.getOrDefault(p, 0),
+                        this.antiGrav.getOrDefault(p, 0), this.minDy.getOrDefault(p, 0.0)));
+            }
+
+            if (!fly && airJump) {
+                fly = true; powod = "fly (skok w powietrzu - niemozliwy w vanilla)";
+            } else if (!fly && this.antiGrav.getOrDefault(p, 0) >= PROG_ANTIGRAV) {
+                fly = true; powod = "fly (lamie grawitacje " + this.antiGrav.get(p) + " ticikow)";
+            } else if (!fly && this.hoverT.getOrDefault(p, 0) >= PROG_HOVER) {
+                fly = true; powod = "fly (wisi w powietrzu " + (this.hoverT.get(p) / 20) + "s)";
+            } else if (!fly && air >= PROG_NOGRAV && this.minDy.getOrDefault(p, 0.0) > -0.3) {
+                fly = true; powod = "fly (w powietrzu " + (air / 20) + "s bez opadania)";
+            }
+        } else {
+            // blisko ziemi: zeruj liczniki powietrzne (ale NIE wznos - ten jest niezalezny)
+            this.airT.put(p, 0);
             this.hoverT.put(p, 0);
             this.antiGrav.put(p, 0);
+            this.minDy.put(p, 0.0);
             this.lastDy.put(p, dy);
-            return;
-        }
-
-        // A) wznoszenie
-        if (dy > 0.015) {
-            this.wznos.put(p, this.wznos.getOrDefault(p, 0) + 1);
-        } else {
-            this.wznos.put(p, 0);
-        }
-        // B) hover (prawie zero w pionie, w powietrzu)
-        if (Math.abs(dy) < 0.08) {
-            this.hoverT.put(p, this.hoverT.getOrDefault(p, 0) + 1);
-        } else {
-            this.hoverT.put(p, 0);
-        }
-        // D) PREDYKCJA GRAWITACJI (jak Grim): w powietrzu bez skoku dy MUSI maleć wg wzoru vanilla
-        //    dy_next = dy_prev*0.98 - 0.08. Jesli gracz NIE przyspiesza w dol tak jak wymaga grawitacja
-        //    (dy zostaje wyzej niz oczekiwane) przez >= PROG_ANTIGRAV ticikow = anty-grawitacja = fly.
-        //    To najszybszy i najpewniejszy sygnal: lapie hover, powolne opadanie i trzymanie wysokosci.
-        boolean maPrev = this.lastDy.containsKey(p);
-        double prevDy = maPrev ? this.lastDy.get(p) : dy;
-        if (maPrev) {
-            double oczekiwane = prevDy * DRAG - GRAW;   // na ile dy powinno spasc w tym ticku
-            // dy wyraznie wyzsze od oczekiwanego = grawitacja nie dziala; -0.5 chroni przed realnym szybkim spadkiem
-            if (dy > oczekiwane + 0.06 && dy > -0.5) {
-                this.antiGrav.put(p, this.antiGrav.getOrDefault(p, 0) + 1);
-            } else {
-                this.antiGrav.put(p, 0);
-            }
-        }
-        // E) AIR-JUMP: nagly impuls w gore (dy z <=0 na >0.25) gdy juz od kilku ticikow w powietrzu.
-        //    W vanilla nie da sie odbic w powietrzu (poza bubble/levitation/slime - pomijane/przy ziemi).
-        boolean airJump = maPrev && prevDy <= 0.0 && dy > 0.25 && air > 3;
-        this.lastDy.put(p, dy);
-
-        if (this.plugin.debugging(p) && air % 5 == 0) {
-            this.plugin.debug(p, String.format("[fly] luka=%.2f dy=%.3f powietrze=%ds wznos=%d hover=%d antigrav=%d minDy=%.2f",
-                    luka, dy, air / 20, this.wznos.getOrDefault(p, 0), this.hoverT.getOrDefault(p, 0),
-                    this.antiGrav.getOrDefault(p, 0), this.minDy.getOrDefault(p, 0.0)));
-        }
-
-        boolean fly = false;
-        String powod = null;
-        if (airJump) {
-            fly = true; powod = "fly (skok w powietrzu - niemozliwy w vanilla)";
-        } else if (this.antiGrav.getOrDefault(p, 0) >= PROG_ANTIGRAV) {
-            fly = true; powod = "fly (lamie grawitacje " + this.antiGrav.get(p) + " ticikow - predykcja)";
-        } else if (this.wznos.getOrDefault(p, 0) >= PROG_WZNOS) {
-            fly = true; powod = "fly (wznosi sie " + this.wznos.get(p) + " ticikow z rzedu)";
-        } else if (this.hoverT.getOrDefault(p, 0) >= PROG_HOVER) {
-            fly = true; powod = "fly (wisi w powietrzu " + (this.hoverT.get(p) / 20) + "s)";
-        } else if (air >= PROG_NOGRAV && this.minDy.getOrDefault(p, 0.0) > -0.3) {
-            fly = true; powod = "fly (w powietrzu " + (air / 20) + "s bez opadania)";
         }
 
         if (fly && this.plugin.panelAktywny(CheckType.FLY)) {
             this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.FLY, powod);
-            // NIE ZEZWOL NA LOT: sciagnij w dol (pod graczem jest luka, wiec bezpieczne)
-            Location nowe = to.clone();
-            nowe.setY(from.getY() - 0.5);
-            e.setTo(nowe);
-            p.setVelocity(new Vector(0.0, -0.4, 0.0));
-            // zbij liczniki, zeby alert nie szedl co tick (ale zostaw lekki zapas na kolejne cofanie)
-            this.wznos.put(p, 0);
-            this.antiGrav.put(p, Math.max(0, PROG_ANTIGRAV - 4));
-            this.hoverT.put(p, Math.max(0, PROG_HOVER - 10));
-            this.airT.put(p, Math.max(0, PROG_NOGRAV - 10));
+            // NIE ZEZWOL NA LOT: cofnij ruch (zostaw na starej pozycji - bezpieczne na kazdej
+            // wysokosci, nie wpycha w ziemie) i wymus opadanie. Gdy dalej probuje sie wznosic,
+            // licznik jest tuz pod progiem -> kolejny tick w gore znowu go cofnie (przypiety).
+            e.setTo(from.clone());
+            p.setVelocity(new Vector(0.0, -0.5, 0.0));
+            this.wznos.put(p, Math.max(0, PROG_WZNOS - 1));
+            this.antiGrav.put(p, Math.max(0, PROG_ANTIGRAV - 2));
+            this.hoverT.put(p, Math.max(0, PROG_HOVER - 6));
+            this.airT.put(p, Math.max(0, PROG_NOGRAV - 6));
         }
     }
 
