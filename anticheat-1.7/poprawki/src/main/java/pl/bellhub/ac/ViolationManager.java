@@ -241,7 +241,10 @@ public final class ViolationManager {
         // na 1.21.x cross-version + custom-knock (falszowala przy skakaniu/launchu) - blokujemy ja tu,
         // zeby nie dublowac i nie falszowac. Monitory omijaja ten blok wlasna sciezka.
         if (checkType == CheckType.FLY || checkType == CheckType.SPEED || checkType == CheckType.TIMER
-                || checkType == CheckType.WEBBYPASS || checkType == CheckType.NOSLOW) {
+                || checkType == CheckType.WEBBYPASS || checkType == CheckType.NOSLOW
+                || checkType == CheckType.STEP || checkType == CheckType.WATERWALK
+                || checkType == CheckType.FASTCLIMB || checkType == CheckType.SPIDER
+                || checkType == CheckType.PHASE || checkType == CheckType.HIGHJUMP) {
             return;
         }
         Long evUntil = EVENTOWKA.get(playerData);

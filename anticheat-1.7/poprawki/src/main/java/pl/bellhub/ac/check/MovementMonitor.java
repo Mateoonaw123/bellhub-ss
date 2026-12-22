@@ -1,0 +1,339 @@
+package pl.bellhub.ac.check;
+
+import java.util.WeakHashMap;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
+import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.check.CheckType;
+
+/**
+ * Pelna kategoria ruchu (jak GrimAC): STEP, HIGHJUMP, WATERWALK/Jesus, PHASE/NoClip,
+ * SPIDER (po scianie), FASTCLIMB. Wszystko oparte na fizyce vanilla + geometrii blokow,
+ * z setbackiem (nie zezwala na czynnosc) i liczeniem do bana po 5 (alertRuchBan).
+ * Te same mocne pomijania co FlyMonitor/SpeedTimerMonitor, zeby nie falszowac na
+ * cross-version + custom-knock (lod na patyku, haki, bomby).
+ */
+public class MovementMonitor implements Listener {
+    private final BellHubAC plugin;
+
+    // STEP: vanilla auto-step <= 0.6. Natychmiastowe wejscie wyzej bez skoku = step-cheat.
+    private static final double STEP_MIN = 0.63;
+
+    // HIGHJUMP: vanilla start skoku dy = 0.42 (+0.1/poziom Jump Boost). Zapas 0.12.
+    private static final double JUMP_BAZA = 0.42;
+    private static final double JUMP_ZAPAS = 0.12;
+
+    // WATERWALK / JESUS: chodzenie po powierzchni wody bez toniecia
+    private static final int WATER_POD = 5;
+    // PHASE / NOCLIP: gracz w srodku litych blokow
+    private static final int PHASE_POD = 3;
+    // SPIDER: wspinanie po plaskiej scianie (nie drabinie)
+    private static final int SPIDER_POD = 4;
+    // FASTCLIMB: na drabinie/pnaczu pionowo szybciej niz vanilla (~0.12/tick)
+    private static final double CLIMB_MAX = 0.24;
+    private static final int CLIMB_POD = 4;
+
+    private static final long GRACE_MS = 2500L;
+
+    private final WeakHashMap<Player, Double> lastDy = new WeakHashMap<Player, Double>();
+    private final WeakHashMap<Player, Integer> waterPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Integer> phasePod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Integer> spiderPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Integer> climbPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Long> graceDo = new WeakHashMap<Player, Long>();
+
+    public MovementMonitor(BellHubAC plugin) {
+        this.plugin = plugin;
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        this.graceDo.put(e.getPlayer(), System.currentTimeMillis() + GRACE_MS);
+        this.reset(e.getPlayer());
+    }
+
+    @EventHandler
+    public void onTeleport(PlayerTeleportEvent e) {
+        this.graceDo.put(e.getPlayer(), System.currentTimeMillis() + GRACE_MS);
+        this.reset(e.getPlayer());
+    }
+
+    private void reset(Player p) {
+        this.lastDy.remove(p);
+        this.waterPod.put(p, 0);
+        this.phasePod.put(p, 0);
+        this.spiderPod.put(p, 0);
+        this.climbPod.put(p, 0);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent e) {
+        Location from = e.getFrom();
+        Location to = e.getTo();
+        if (to == null) return;
+        Player p = e.getPlayer();
+
+        if (this.pomijaj(p)) { this.reset(p); return; }
+        Long g = this.graceDo.get(p);
+        if (g != null && System.currentTimeMillis() < g) { this.reset(p); return; }
+
+        double dx = to.getX() - from.getX();
+        double dz = to.getZ() - from.getZ();
+        double dy = to.getY() - from.getY();
+        double pozioma = Math.sqrt(dx * dx + dz * dz);
+        // teleport / korekta serwera / setback - nie liczymy
+        if (Math.abs(dy) > 4.0 || from.distanceSquared(to) > 64.0) { this.reset(p); return; }
+
+        double prevDy = this.lastDy.containsKey(p) ? this.lastDy.get(p) : 0.0;
+        this.lastDy.put(p, dy);
+
+        boolean wCieczy = this.wCieczy(to);
+        boolean naDrabinie = this.naDrabinie(to);
+
+        // ---------- FASTCLIMB (drabina/pnacze) ----------
+        if (naDrabinie) {
+            if (Math.abs(dy) > CLIMB_MAX && this.plugin.panelAktywny(CheckType.FASTCLIMB)) {
+                int c = this.climbPod.getOrDefault(p, 0) + 1;
+                this.climbPod.put(p, c);
+                // DENY: przytnij pionowy ruch do vanilla
+                Location nowe = to.clone();
+                nowe.setY(from.getY() + Math.signum(dy) * CLIMB_MAX);
+                e.setTo(nowe);
+                if (c >= CLIMB_POD) {
+                    this.flag(p, CheckType.FASTCLIMB, String.format("fastclimb (%.2f kr/tick na drabinie)", Math.abs(dy)));
+                    this.climbPod.put(p, 0);
+                }
+            } else {
+                this.climbPod.put(p, 0);
+            }
+            // na drabinie reszta checkow ruchu nie ma sensu
+            this.spiderPod.put(p, 0);
+            return;
+        } else {
+            this.climbPod.put(p, 0);
+        }
+
+        // ---------- WATERWALK / JESUS ----------
+        if (wCieczy) {
+            boolean naPowierzchni = this.naPowierzchniWody(to) && dy > -0.05 && pozioma > 0.08
+                    && !p.isSwimming() && !p.isRiptiding();
+            if (naPowierzchni && this.plugin.panelAktywny(CheckType.WATERWALK)) {
+                int c = this.waterPod.getOrDefault(p, 0) + 1;
+                this.waterPod.put(p, c);
+                if (c >= WATER_POD) {
+                    // DENY: wepchnij w dol (zatop)
+                    p.setVelocity(new Vector(0.0, -0.25, 0.0));
+                    this.flag(p, CheckType.WATERWALK, "waterwalk/jesus (chodzi po wodzie)");
+                    this.waterPod.put(p, 0);
+                }
+            } else {
+                this.waterPod.put(p, 0);
+            }
+            // w wodzie step/highjump/spider/phase nie oceniamy
+            this.spiderPod.put(p, 0);
+            this.phasePod.put(p, 0);
+            if (this.plugin.debugging(p)) {
+                this.plugin.debug(p, String.format("[jesus] powierzchnia=%b dy=%.3f pozioma=%.3f pod=%d",
+                        this.naPowierzchniWody(to), dy, pozioma, this.waterPod.getOrDefault(p, 0)));
+            }
+            return;
+        } else {
+            this.waterPod.put(p, 0);
+        }
+
+        double luka = this.lukaPodNogami(to);
+        boolean wPowietrzu = luka > 0.30;
+
+        // ---------- PHASE / NOCLIP ---------- (gracz wewnatrz litych blokow)
+        if (this.wLitymBloku(to) && this.plugin.panelAktywny(CheckType.PHASE)) {
+            int c = this.phasePod.getOrDefault(p, 0) + 1;
+            this.phasePod.put(p, c);
+            if (c >= PHASE_POD) {
+                // DENY: cofnij na poprzednia pozycje (byl poza blokiem)
+                e.setTo(from);
+                this.flag(p, CheckType.PHASE, "phase/noclip (w srodku litego bloku)");
+                this.phasePod.put(p, 0);
+            }
+            return;
+        } else {
+            this.phasePod.put(p, 0);
+        }
+
+        // ---------- STEP ---------- (natychmiastowe wejscie wyzej niz 0.6 bez skoku)
+        if (!wPowietrzu && dy >= STEP_MIN && dy <= 1.3 && prevDy <= 0.05 && pozioma > 0.06
+                && !this.odbijajacy(from) && this.plugin.panelAktywny(CheckType.STEP)) {
+            // DENY: cofnij podniesienie (zostaw na wysokosci from)
+            Location nowe = to.clone();
+            nowe.setY(from.getY());
+            e.setTo(nowe);
+            this.flag(p, CheckType.STEP, String.format("step (wszedl %.2f w gore bez skoku)", dy));
+            return;
+        }
+
+        // ---------- HIGHJUMP ---------- (start skoku z ziemi wyzszy niz vanilla)
+        if (prevDy <= 0.0 && dy > this.maksSkok(p) && dy <= 2.0 && !this.odbijajacy(from)
+                && this.plugin.panelAktywny(CheckType.HIGHJUMP)) {
+            // DENY: przytnij start skoku do vanilla
+            Location nowe = to.clone();
+            nowe.setY(from.getY() + this.maksSkok(p));
+            e.setTo(nowe);
+            p.setVelocity(new Vector(0.0, this.maksSkok(p) - 0.2, 0.0));
+            this.flag(p, CheckType.HIGHJUMP, String.format("highjump (skok dy=%.2f, max %.2f)", dy, this.maksSkok(p)));
+            return;
+        }
+
+        // ---------- SPIDER ---------- (wspinanie po plaskiej scianie)
+        if (wPowietrzu && dy > 0.0 && this.przyScianie(to) && this.plugin.panelAktywny(CheckType.SPIDER)) {
+            int c = this.spiderPod.getOrDefault(p, 0) + 1;
+            this.spiderPod.put(p, c);
+            if (c >= SPIDER_POD) {
+                // DENY: sciagnij w dol
+                p.setVelocity(new Vector(0.0, -0.3, 0.0));
+                this.flag(p, CheckType.SPIDER, "spider (wspina sie po scianie)");
+                this.spiderPod.put(p, 0);
+            }
+        } else {
+            this.spiderPod.put(p, 0);
+        }
+    }
+
+    private void flag(Player p, CheckType typ, String powod) {
+        this.plugin.violations().alertRuchBan(p, this.plugin.data(p), typ, powod);
+    }
+
+    /** Vanilla start skoku: 0.42 + 0.1/poziom Jump Boost, z zapasem. */
+    private double maksSkok(Player p) {
+        double max = JUMP_BAZA + JUMP_ZAPAS;
+        if (p.hasPotionEffect(PotionEffectType.JUMP_BOOST)) {
+            int amp = p.getPotionEffect(PotionEffectType.JUMP_BOOST).getAmplifier() + 1;
+            max += 0.1 * amp;
+        }
+        return max;
+    }
+
+    /** Blok pod graczem, ktory odbija/wyrzuca legalnie (nie highjump/step). */
+    private boolean odbijajacy(Location loc) {
+        for (double d = 0.02; d <= 1.0; d += 0.5) {
+            Material m = loc.clone().subtract(0, d, 0).getBlock().getType();
+            String n = m.name();
+            if (n.contains("SLIME") || n.contains("BED") || n.contains("HONEY")) return true;
+        }
+        return false;
+    }
+
+    private boolean wCieczy(Location loc) {
+        Material m = loc.getBlock().getType();
+        return m == Material.WATER || m == Material.LAVA;
+    }
+
+    /** Stoi NA powierzchni wody: pod nogami woda, a sam blok nog nie jest litym podparciem. */
+    private boolean naPowierzchniWody(Location loc) {
+        Material feet = loc.getBlock().getType();
+        if (feet == Material.LILY_PAD) return false;          // lilia = legalne
+        Material pod = loc.clone().subtract(0, 0.2, 0).getBlock().getType();
+        if (pod == Material.WATER && (feet == Material.AIR || feet == Material.WATER)) {
+            // nie jest podparty litym blokiem tuz pod woda w zasiegu nog
+            return true;
+        }
+        return false;
+    }
+
+    private boolean naDrabinie(Location loc) {
+        return this.climb(loc.getBlock().getType())
+                || this.climb(loc.clone().add(0, 1, 0).getBlock().getType());
+    }
+
+    private boolean climb(Material m) {
+        String n = m.name();
+        return n.equals("LADDER") || n.contains("VINE") || n.contains("SCAFFOLDING")
+                || n.contains("TWISTING_VINES") || n.contains("WEEPING_VINES");
+    }
+
+    /** Czy nogi I glowa gracza sa w nieprzepuszczalnym (litym) bloku = noclip. */
+    private boolean wLitymBloku(Location loc) {
+        Block feet = loc.getBlock();
+        Block head = loc.clone().add(0, 1, 0).getBlock();
+        return this.lity(feet) && this.lity(head);
+    }
+
+    private boolean lity(Block b) {
+        Material m = b.getType();
+        if (m == Material.AIR || m.isAir()) return false;
+        if (!m.isSolid()) return false;
+        // Block.isPassable() false = nie da sie przez niego przejsc (pelny lity blok)
+        try {
+            if (b.isPassable()) return false;
+        } catch (Throwable t) {
+            // starsze API - zostajemy przy isSolid
+        }
+        // odrzuc bloki ktore sa "solid" ale wchodzi sie w nie czesciowo
+        String n = m.name();
+        if (n.contains("SLAB") || n.contains("STAIRS") || n.contains("FENCE") || n.contains("WALL")
+                || n.contains("DOOR") || n.contains("GATE") || n.contains("CARPET") || n.contains("SNOW")
+                || n.contains("PANE") || n.contains("CHAIN") || n.contains("BARS")
+                || n.contains("CANDLE") || n.contains("SIGN") || n.contains("BANNER")) return false;
+        return true;
+    }
+
+    /** Odleglosc od nog do najblizszego solidnego bloku w dol. */
+    private double lukaPodNogami(Location loc) {
+        double[] off = {-0.3, 0.0, 0.3};
+        for (double d = 0.0; d <= 3.0; d += 0.25) {
+            for (double ox : off) {
+                for (double oz : off) {
+                    int bx = (int) Math.floor(loc.getX() + ox);
+                    int by = (int) Math.floor(loc.getY() - 0.02 - d);
+                    int bz = (int) Math.floor(loc.getZ() + oz);
+                    Material m = loc.getWorld().getBlockAt(bx, by, bz).getType();
+                    if (m.isSolid() || this.climb(m)) return d;
+                }
+            }
+        }
+        return 3.5;
+    }
+
+    /** Czy tuz obok gracza (w poziomie) jest lita, nie-wspinaczkowa sciana. */
+    private boolean przyScianie(Location loc) {
+        double[][] kier = {{0.32, 0}, {-0.32, 0}, {0, 0.32}, {0, -0.32}};
+        for (double dyLvl = 0.1; dyLvl <= 1.1; dyLvl += 1.0) {
+            for (double[] k : kier) {
+                int bx = (int) Math.floor(loc.getX() + k[0]);
+                int by = (int) Math.floor(loc.getY() + dyLvl);
+                int bz = (int) Math.floor(loc.getZ() + k[1]);
+                Material m = loc.getWorld().getBlockAt(bx, by, bz).getType();
+                if (m.isSolid() && !this.climb(m)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean pomijaj(Player p) {
+        if (p.isGliding() || p.isFlying() || p.getAllowFlight()) return true;
+        if (p.isInsideVehicle()) return true;
+        if (p.isRiptiding()) return true;
+        if (p.getNoDamageTicks() > 0) return true;
+        if (p.hasPotionEffect(PotionEffectType.LEVITATION)) return true;
+        if (p.hasPotionEffect(PotionEffectType.SLOW_FALLING)) return true;
+        if (p.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE)) return true;
+        if (this.plugin.lagging()) return true;
+        if (this.plugin.violations().podEventowka(this.plugin.data(p))) return true;
+        for (Entity ent : p.getNearbyEntities(6.0, 6.0, 6.0)) {
+            if (ent instanceof LivingEntity && ((LivingEntity) ent).hasPotionEffect(PotionEffectType.LEVITATION)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

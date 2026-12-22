@@ -42,7 +42,10 @@ public enum CheckType {
    PACKETSPAM("packetspam", "Spam pakietów"),
    SPIN("spin", "SpinBot"),
    WEBBYPASS("webbypass", "Web Bypass (pajeczyna)"),
-   AIMLOCK("aimlock", "KillAura (AimLock / TriggerBot)");
+   AIMLOCK("aimlock", "KillAura (AimLock / TriggerBot)"),
+   SPIDER("spider", "Spider (po scianie)"),
+   PHASE("phase", "Phase / NoClip"),
+   HIGHJUMP("highjump", "HighJump");
 
    private final String key;
    private final String display;
