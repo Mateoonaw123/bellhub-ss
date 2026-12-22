@@ -1,5 +1,5 @@
 name: BellHubAC
-version: '1.7.55'
+version: '1.7.56'
 main: pl.bellhub.ac.BellHubAC
 api-version: '1.21'
 softdepend: [BellCore]
@@ -7,13 +7,9 @@ author: BellHub
 description: Antycheat PvP dla serwera BellHub
 commands:
   ac:
-    description: Komendy antycheata BellHubAC
-    usage: /ac
+    description: Panel antycheata BellHubAC (GUI)
+    usage: /bellhubac gui
     aliases: [bellhubac, anticheat, bac]
-  alerts:
-    description: Wlacza alerty antycheata
-    usage: /alerts [off]
-    aliases: [alerty]
 permissions:
   bellhubac.*:
     description: Wszystko z antycheata (alerty + wszystkie komendy). NIE daje bypassu.

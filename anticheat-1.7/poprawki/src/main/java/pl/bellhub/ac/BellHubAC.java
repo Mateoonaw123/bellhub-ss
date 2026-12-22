@@ -167,6 +167,8 @@ implements Listener {
         this.licencja = new Licencja(this);
         this.licencja.loadStored();
         AcCommand acCommand = new AcCommand(this);
+        this.gui = new pl.bellhub.ac.GuiMenu(this);
+        Bukkit.getPluginManager().registerEvents((Listener)this.gui, (Plugin)this);
         for (String string : List.of("ac", "alerts")) {
             PluginCommand pluginCommand = this.getCommand(string);
             if (pluginCommand == null) continue;
@@ -317,6 +319,8 @@ implements Listener {
     public int banyDzis() { return this.banyDzis; }
     public void markFlaga() { this.flagiDzis++; }
     public void markBan() { this.banyDzis++; }
+    private pl.bellhub.ac.GuiMenu gui;
+    public pl.bellhub.ac.GuiMenu gui() { return this.gui; }
     public pl.bellhub.ac.check.CheckType[] panelChecki() { return PANEL_CHECKI; }
     public boolean panelAktywny(pl.bellhub.ac.check.CheckType ct) { return this.panelAktywne.contains(ct); }
     public java.util.Set<pl.bellhub.ac.check.CheckType> panelAktywne() { return this.panelAktywne; }
