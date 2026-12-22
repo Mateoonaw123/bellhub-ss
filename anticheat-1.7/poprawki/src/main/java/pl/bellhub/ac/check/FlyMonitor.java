@@ -62,6 +62,8 @@ public class FlyMonitor implements Listener {
     private final WeakHashMap<Player, Double> skokStartY = new WeakHashMap<Player, Double>();   // Y startu skoku (ostatnia ziemia) - baza pomiaru wysokosci
     private final WeakHashMap<Player, Boolean> skokOdbicie = new WeakHashMap<Player, Boolean>(); // start z bloku odbijajacego (slime/bed/honey) - pomin kontrole wysokosci
     private final WeakHashMap<Player, Long> ostGlide = new WeakHashMap<Player, Long>();        // ostatni tick lotu elytra (grace po zdjeciu/zmianie elytry)
+    private final WeakHashMap<Player, Long> flyOd = new WeakHashMap<Player, Long>();           // poczatek CIAGLEGO potwierdzonego lotu (Fly Time Detection)
+    private final WeakHashMap<Player, java.util.ArrayDeque<String>> histPoz = new WeakHashMap<Player, java.util.ArrayDeque<String>>(); // historia pozycji/fizyki do diagnostyki
     private static final long GLIDE_GRACE_MS = 2000L;   // po zakonczeniu lotu elytra momentum opada ~2s - nie karz
     private static final long COFNIECIE_COOLDOWN_MS = 200L;  // nie teleportuj czesciej (anty-flicker)
     private static final double COFNIECIE_MAX_DYST = 32.0;   // dalej niz tyle - nie teleportuj, tylko przypnij
@@ -92,6 +94,8 @@ public class FlyMonitor implements Listener {
         this.lastDy.remove(p);
         this.skokStartY.remove(p);
         this.skokOdbicie.remove(p);
+        this.flyOd.remove(p);
+        this.histPoz.remove(p);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -111,6 +115,11 @@ public class FlyMonitor implements Listener {
         double pozioma = Math.sqrt(dxh * dxh + dzh * dzh);   // ruch w osiach X/Z (poziom)
         // ogromny skok pozycji = teleport/korekta/setback, nie lot - zerujemy serie
         if (Math.abs(dy) > 4.0 || from.distanceSquared(to) > 64.0) { this.reset(p); return; }
+        // historia pozycji/fizyki (do danych diagnostycznych przy banie Fly) - ostatnie ~20 probek
+        java.util.ArrayDeque<String> hp = this.histPoz.get(p);
+        if (hp == null) { hp = new java.util.ArrayDeque<String>(); this.histPoz.put(p, hp); }
+        hp.addLast(String.format("y=%.2f dy=%.3f poz=%.3f", to.getY(), dy, pozioma));
+        while (hp.size() > 20) hp.removeFirst();
         // ===== A) WZNOSZENIE (RDZEN, niezalezne od wykrywania ziemi) =====
         // W vanilla wznoszenie po skoku trwa max ~5-6 ticikow (luk skoku), potem grawitacja
         // ciagnie w dol. CIAGLE wznoszenie dluzej = tylko fly. Liczone z samej pozycji
@@ -226,6 +235,31 @@ public class FlyMonitor implements Listener {
                 safe.setPitch(to.getPitch());
                 this.ostBezpieczna.put(p, safe);
             }
+        }
+
+        // ===== FLY TIME DETECTION: po >= flyCzasSek s CIAGLEJ potwierdzonej, nienaturalnej fizyki
+        // lotu (Fly lub AirWalk - NIE zwykly skok, nie Jump) -> natychmiastowy ban, niezaleznie od
+        // licznika 5/5. Kazdy czysty tick (wykryty==null / ladowanie / wyjatek) ZERUJE timer, wiec
+        // chwilowa falszywka nie uzbiera 2s - trzeba ciaglej, potwierdzonej anomalii fizyki. =====
+        boolean lotAirborne = (wykryty == CheckType.FLY || wykryty == CheckType.AIRWALK);
+        if (lotAirborne && this.plugin.panelAktywny(CheckType.FLY)) {
+            long teraz = System.currentTimeMillis();
+            Long od = this.flyOd.get(p);
+            if (od == null) { this.flyOd.put(p, teraz); od = teraz; }
+            long trwa = teraz - od;
+            long progMs = kf != null ? kf.flyCzasMs() : 2000L;
+            if (trwa >= progMs) {
+                java.util.ArrayDeque<String> h = this.histPoz.get(p);
+                String diag = "powod=" + powod + "; ostatnie pozycje: "
+                        + (h == null ? "" : String.join(" -> ", h));
+                boolean zbanowano = this.plugin.violations()
+                        .banFlyPotwierdzony(p, this.plugin.data(p), trwa / 1000.0, diag);
+                this.flyOd.remove(p);
+                if (zbanowano) { e.setTo(from.clone()); this.reset(p); return; }
+            }
+        } else {
+            // brak potwierdzonego lotu w tym ticku -> przerwij ciaglosc (timer od zera)
+            this.flyOd.remove(p);
         }
 
         if (wykryty != null && this.plugin.panelAktywny(wykryty)) {

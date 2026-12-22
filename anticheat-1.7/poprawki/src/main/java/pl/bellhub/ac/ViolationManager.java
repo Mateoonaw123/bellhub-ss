@@ -461,6 +461,66 @@ public final class ViolationManager {
         return false;
     }
 
+    /**
+     * NATYCHMIASTOWY BAN za POTWIERDZONY Fly (Airborne Violation) - NIEZALEZNY od licznika 5/5.
+     * Wolany przez FlyMonitor dopiero po >= flyCzasSek sekund CIAGLEJ, potwierdzonej nienaturalnej
+     * fizyki lotu (nie samo przebywanie nad ziemia - FlyMonitor wymaga lamania grawitacji/airwalk).
+     * Zapisuje pelen log diagnostyczny (historia pozycji + fizyka) i banuje komenda z configu z
+     * powodem "Fly (Airborne Violation)". Zwraca true gdy wlasnie zbanowano.
+     */
+    public boolean banFlyPotwierdzony(Player player, PlayerData playerData, double sekundy, String diagnostyka) {
+        if (playerData.banned || BellHubAC.bypass((Permissible) player) || this.plugin.lagging()) {
+            return false;
+        }
+        if (player.hasPermission("bellhubac.noban")) {
+            this.naglosnij(player.getName() + " | dostalby bana za Fly (Airborne Violation), ale ma bellhubac.noban");
+            return false;
+        }
+        int dur = (int) Math.round(sekundy);
+        // DOKLADNY format spec: [VEXORAC] Gracz: NICK | Check: Fly | Reason: Airborne Violation | Duration: 2s | Action: BAN
+        String linia = "<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
+                + this.mm.escapeTags(player.getName()) + "</white> <dark_gray>|</dark_gray> <gray>Check:</gray> <red>Fly</red>"
+                + " <dark_gray>|</dark_gray> <gray>Reason:</gray> <red>Airborne Violation</red>"
+                + " <dark_gray>|</dark_gray> <gray>Duration:</gray> <yellow>" + dur + "s</yellow>"
+                + " <dark_gray>|</dark_gray> <gray>Action:</gray> <red>BAN</red>";
+        Component comp = Kolory.tekst(linia);
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
+                viewer.sendMessage(comp);
+            }
+        }
+        Bukkit.getConsoleSender().sendMessage(comp);
+        // DANE DIAGNOSTYCZNE + historia pozycji/naruszen do historia.log
+        this.historiaFly(player, dur, diagnostyka);
+        playerData.banned = true;
+        this.plugin.markBan();
+        this.plugin.bossBar().ban();
+        // czyscimy ewentualny licznik Fly (ban i tak nastapil)
+        EnumMap<CheckType, double[]> vm = this.vlBan.get(player.getUniqueId());
+        if (vm != null) { vm.remove(CheckType.FLY); this.naruszeniaDirty = true; }
+        final String cmd = this.komendaBana(player, CheckType.FLY, "Fly (Airborne Violation)");
+        Bukkit.getScheduler().runTask((Plugin) this.plugin,
+                () -> Bukkit.dispatchCommand((CommandSender) Bukkit.getConsoleSender(), cmd));
+        return true;
+    }
+
+    /** Pelny wpis diagnostyczny bana Fly (format spec + historia pozycji/fizyki). */
+    private void historiaFly(Player p, int dur, String diagnostyka) {
+        try {
+            Path dir = this.plugin.getDataFolder().toPath();
+            Files.createDirectories(dir, new FileAttribute[0]);
+            StringBuilder sb = new StringBuilder();
+            sb.append("[").append(LocalDateTime.now().format(TIME)).append("] ").append(p.getName())
+                    .append(" (").append(p.getUniqueId()).append(") | Fly | Reason: Airborne Violation | Duration: ")
+                    .append(dur).append("s | Action: BAN\n");
+            if (diagnostyka != null && !diagnostyka.isEmpty()) {
+                sb.append("    diagnostyka: ").append(diagnostyka).append("\n");
+            }
+            Files.write(dir.resolve("historia.log"), sb.toString().getBytes(StandardCharsets.UTF_8),
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception ignore) {}
+    }
+
     private static boolean lewituje(LivingEntity e) {
         return e.hasPotionEffect(PotionEffectType.LEVITATION) || e.hasPotionEffect(PotionEffectType.SLOW_FALLING);
     }

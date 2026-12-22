@@ -44,6 +44,9 @@ public final class KonfigAC {
 
     // --- fly ---
     public volatile int flyProgWznos = 9;       // ticikow ciaglego wznoszenia = fly
+    // Fly Time Detection: po ilu sekundach POTWIERDZONEGO lotu (ciagla nienaturalna fizyka,
+    // nie samo przebywanie nad ziemia) nastepuje natychmiastowy ban, niezaleznie od licznika 5.
+    public volatile double flyCzasSek = 2.0;
 
     // --- skok (wysokosc w blokach) ---
     public volatile double skokBaza = 1.25;
@@ -57,6 +60,11 @@ public final class KonfigAC {
 
     public long wygasanieMs() {
         return (long) Math.max(1000.0, this.wygasanieSek * 1000.0);
+    }
+
+    /** Prog Fly Time Detection w ms (min 0.5 s, by lag nie banowal natychmiast). */
+    public long flyCzasMs() {
+        return (long) Math.max(500.0, this.flyCzasSek * 1000.0);
     }
 
     /** Ustaw nazwe antycheata (alerty/ban) w locie i zapisz do anticheat.yml (przezyje restart). */
@@ -111,6 +119,7 @@ public final class KonfigAC {
             this.timerDeny = c.getDouble("timer.deny-ratio", this.timerDeny);
             this.timerBan = c.getDouble("timer.ban-ratio", this.timerBan);
             this.flyProgWznos = c.getInt("fly.prog-wznoszenia-tickow", this.flyProgWznos);
+            this.flyCzasSek = c.getDouble("fly.czas-lotu-sekund", this.flyCzasSek);
             this.skokBaza = c.getDouble("skok.bazowa-wysokosc", this.skokBaza);
             this.skokNaPoziom = c.getDouble("skok.na-poziom-jumpboost", this.skokNaPoziom);
             this.skokMargines = c.getDouble("skok.margines", this.skokMargines);
@@ -145,7 +154,8 @@ public final class KonfigAC {
       + "  deny-ratio: 1.22        # powyzej = blokuj nadmiarowe ruchy\n"
       + "  ban-ratio: 1.45         # powyzej, utrzymane = do bana\n\n"
       + "fly:\n"
-      + "  prog-wznoszenia-tickow: 9   # tyle ticikow ciaglego wznoszenia = fly\n\n"
+      + "  prog-wznoszenia-tickow: 9   # tyle ticikow ciaglego wznoszenia = fly\n"
+      + "  czas-lotu-sekund: 2.0       # po tylu sek. potwierdzonego lotu = natychmiastowy ban (Airborne Violation)\n\n"
       + "skok:                     # wysokosc skoku w blokach\n"
       + "  bazowa-wysokosc: 1.25   # bez efektu\n"
       + "  na-poziom-jumpboost: 0.63   # +tyle na kazdy poziom Jump Boost (I=1.84, II=2.52)\n"
