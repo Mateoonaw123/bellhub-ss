@@ -44,12 +44,17 @@ public class SpeedTimerMonitor implements Listener {
     // NOSLOW / WEB (pajeczyna): vanilla ~0.021 kr/tick w cobweb
     private static final double WEB_PROG = 0.10;
     private static final int WEB_POD_RZAD = 3;
+    // NOSLOW podczas uzywania przedmiotu (jedzenie/picie/tarcza/luk): vanilla zwalnia do skradania
+    // (~0.052 kr/tick) i NIE da sie sprintowac. Szybki ruch w trakcie uzywania = noslow.
+    private static final double USE_PROG = 0.13;
+    private static final int USE_POD_RZAD = 4;
 
     private static final long GRACE_MS = 2500L;
 
     private final WeakHashMap<Player, Integer> speedPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Double> prevPoz = new WeakHashMap<Player, Double>();  // pozioma predkosc z poprzedniego ticka
     private final WeakHashMap<Player, Integer> webPod = new WeakHashMap<Player, Integer>();
+    private final WeakHashMap<Player, Integer> usePod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, ArrayDeque<Long>> ruchy = new WeakHashMap<Player, ArrayDeque<Long>>();
     private final WeakHashMap<Player, Integer> timerPod = new WeakHashMap<Player, Integer>();
     private final WeakHashMap<Player, Long> ostTimerSek = new WeakHashMap<Player, Long>();
@@ -146,6 +151,28 @@ public class SpeedTimerMonitor implements Listener {
             return;
         } else {
             this.webPod.put(p, 0);
+        }
+
+        // ---------- NOSLOW podczas uzywania przedmiotu ----------
+        if ((p.isHandRaised() || p.isBlocking()) && pozioma > USE_PROG
+                && this.plugin.panelAktywny(CheckType.WEBBYPASS)) {
+            int c = this.usePod.getOrDefault(p, 0) + 1;
+            this.usePod.put(p, c);
+            // DENY: przytnij do predkosci skradania
+            double skala = 0.06 / Math.max(pozioma, 1.0E-4);
+            Location nowe = to.clone();
+            nowe.setX(from.getX() + dx * skala);
+            nowe.setZ(from.getZ() + dz * skala);
+            e.setTo(nowe);
+            if (c >= USE_POD_RZAD) {
+                this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.WEBBYPASS,
+                        String.format("noslow (%.2f kr/tick podczas uzywania przedmiotu)", pozioma));
+                this.usePod.put(p, 0);
+            }
+            this.prevPoz.put(p, pozioma);
+            return;
+        } else {
+            this.usePod.put(p, 0);
         }
 
         // ---------- SPEED ---------- PREDYKCJA z fizyki: v_max = v_prev*tarcie + przyspieszenie

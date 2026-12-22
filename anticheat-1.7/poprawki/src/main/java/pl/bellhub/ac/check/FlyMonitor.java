@@ -36,7 +36,7 @@ public class FlyMonitor implements Listener {
     private static final int PROG_WZNOS = 10;     // ticikow ciaglego wznoszenia = fly
     private static final int PROG_HOVER = 24;     // ticikow hoveru w powietrzu = fly
     private static final int PROG_NOGRAV = 30;    // ticikow w powietrzu bez realnego spadku
-    private static final int PROG_ANTIGRAV = 8;   // ticikow bez grawitacji (predykcja) = fly - najszybszy sygnal
+    private static final int PROG_ANTIGRAV = 7;   // ticikow bez grawitacji (predykcja) = fly - najszybszy sygnal
     private static final double GRAW = 0.08;      // vanilla: przyspieszenie grawitacyjne (kr/tick^2)
     private static final double DRAG = 0.98;      // vanilla: opor pionowy
     private static final double LUKA = 0.30;      // tyle musi byc wolnej przestrzeni pod nogami = "w powietrzu"
@@ -116,8 +116,9 @@ public class FlyMonitor implements Listener {
         //    dy_next = dy_prev*0.98 - 0.08. Jesli gracz NIE przyspiesza w dol tak jak wymaga grawitacja
         //    (dy zostaje wyzej niz oczekiwane) przez >= PROG_ANTIGRAV ticikow = anty-grawitacja = fly.
         //    To najszybszy i najpewniejszy sygnal: lapie hover, powolne opadanie i trzymanie wysokosci.
-        if (this.lastDy.containsKey(p)) {
-            double prevDy = this.lastDy.get(p);
+        boolean maPrev = this.lastDy.containsKey(p);
+        double prevDy = maPrev ? this.lastDy.get(p) : dy;
+        if (maPrev) {
             double oczekiwane = prevDy * DRAG - GRAW;   // na ile dy powinno spasc w tym ticku
             // dy wyraznie wyzsze od oczekiwanego = grawitacja nie dziala; -0.5 chroni przed realnym szybkim spadkiem
             if (dy > oczekiwane + 0.06 && dy > -0.5) {
@@ -126,6 +127,9 @@ public class FlyMonitor implements Listener {
                 this.antiGrav.put(p, 0);
             }
         }
+        // E) AIR-JUMP: nagly impuls w gore (dy z <=0 na >0.25) gdy juz od kilku ticikow w powietrzu.
+        //    W vanilla nie da sie odbic w powietrzu (poza bubble/levitation/slime - pomijane/przy ziemi).
+        boolean airJump = maPrev && prevDy <= 0.0 && dy > 0.25 && air > 3;
         this.lastDy.put(p, dy);
 
         if (this.plugin.debugging(p) && air % 5 == 0) {
@@ -136,7 +140,9 @@ public class FlyMonitor implements Listener {
 
         boolean fly = false;
         String powod = null;
-        if (this.antiGrav.getOrDefault(p, 0) >= PROG_ANTIGRAV) {
+        if (airJump) {
+            fly = true; powod = "fly (skok w powietrzu - niemozliwy w vanilla)";
+        } else if (this.antiGrav.getOrDefault(p, 0) >= PROG_ANTIGRAV) {
             fly = true; powod = "fly (lamie grawitacje " + this.antiGrav.get(p) + " ticikow - predykcja)";
         } else if (this.wznos.getOrDefault(p, 0) >= PROG_WZNOS) {
             fly = true; powod = "fly (wznosi sie " + this.wznos.get(p) + " ticikow z rzedu)";
