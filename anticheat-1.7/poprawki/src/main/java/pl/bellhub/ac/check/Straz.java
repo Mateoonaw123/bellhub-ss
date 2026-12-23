@@ -31,6 +31,7 @@ public final class Straz {
         str.paczka = this.plugin.konfigAC().blinkPaczka;
         int nadmiar = str.nadmiarTickow();
         if (nadmiar > 0 && !this.plugin.lagging() && !p.isInsideVehicle()) this.plugin.ruch().nadmiarTickow(p, nadmiar);
+        str.zapomnijStare(System.currentTimeMillis());
         for (Pakiety.Akcja a; (a = str.wez(Pakiety.Typ.POWROT)) != null; ) {
             if (a.zrodlo.typ == Pakiety.Typ.ATAK) this.ciosy.powrot(p, a);
             else this.bloki.powrot(p, a);

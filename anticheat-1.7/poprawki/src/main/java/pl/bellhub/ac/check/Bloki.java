@@ -412,7 +412,9 @@ public final class Bloki implements Listener {
     private String ocenKopanie(Player p, Stan s, Pakiety.Akcja a, Block b) {
         Pakiety.Klatka k = a.klatka;
         if (k.starty >= this.plugin.konfigAC().nukerBloki) {
-            if (k.koniec) return "kopie " + k.starty + " bloki naraz";
+            // nowy klient konczy kazdy tick pakietem, wiec dwa bloki w jednej klatce to dowod, zanim jeszcze ten pakiet dojdzie
+            Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+            if (k.koniec || str != null && str.prawdziweTicki()) return "kopie " + k.starty + " bloki naraz";
             // starszy klient nie konczy ticku pakietem, wiec dopiero powtorka i tylko bez laga
             if (!this.plugin.zacina(p) && s.slad("wiele-kopania", 8000L) >= 3) return "kopie kilka blokow w jednej chwili";
         }
@@ -420,14 +422,14 @@ public final class Bloki implements Listener {
         if (this.wTeleporcie(p, a)) return null;
         Spojrzenie oko = Spojrzenie.z(p, a.yawPrzed, a.pitchPrzed, a.obrotPo, a.yawPo, a.pitchPo);
         double zasieg = Spojrzenie.zasiegBlokow(p) + this.plugin.konfigAC().nukerZapas;
-        Vector w = oko.wejscie(BoundingBox.of(b).expand(0.06), zasieg);
-        if (w == null) {
-            if (k.koniec || a.obrotPo) return this.zaufanie.zle("wzrok-kopanie", p.getUniqueId()) ? "kopie blok, na ktory nie patrzy" : null;
+        int widzi = oko.widzi(p.getWorld(), b, this.gotowe(s), zasieg);
+        if (widzi != Spojrzenie.WIDAC && !k.koniec && !a.obrotPo) {      // nie znamy jeszcze obrotu z tego ticku
             this.kopaniePotem(p, a, b, p.getLocation(), 0);
             return null;
         }
+        if (widzi == Spojrzenie.MIMO) return this.zaufanie.zle("wzrok-kopanie", p.getUniqueId()) ? "kopie blok, na ktory nie patrzy" : null;
         this.zaufanie.dobrze("wzrok-kopanie", p.getUniqueId());
-        if (oko.zasloniete(p.getWorld(), b, this.gotowe(s), w.getX(), w.getY(), w.getZ())) {
+        if (widzi == Spojrzenie.ZASLONIETY) {
             return s.slad("kopie-zza-sciany", 10000L) >= 3 ? "kopie blok za sciana" : "?kopie blok za sciana";
         }
         return null;
@@ -458,10 +460,12 @@ public final class Bloki implements Listener {
                 if (this.lag(p) > 250L) return;
             }
             Spojrzenie oko = Spojrzenie.z(p, oczy, a.yawPrzed, a.pitchPrzed, a.obrotPo, a.yawPo, a.pitchPo);
-            if (this.wTeleporcie(p, a) || oko.wejscie(BoundingBox.of(b.getLocation(), b.getLocation().add(1.0, 1.0, 1.0)).expand(0.1), Spojrzenie.zasiegBlokow(p) + 0.5) != null) return;
+            if (this.wTeleporcie(p, a)) return;
             Stan s = this.stan(p);
-            if (s.slad("kopanie-potem", 6000L) < 2 || !this.zaufanie.zle("wzrok-kopanie", p.getUniqueId())) return;
-            String pw = "kopie blok, na ktory nie patrzy";
+            int widzi = oko.widzi(p.getWorld(), b, this.gotowe(s), Spojrzenie.zasiegBlokow(p) + 0.5);
+            if (widzi == Spojrzenie.WIDAC || s.slad("kopanie-potem", 6000L) < 2) return;
+            if (widzi == Spojrzenie.MIMO && !this.zaufanie.zle("wzrok-kopanie", p.getUniqueId())) return;
+            String pw = widzi == Spojrzenie.MIMO ? "kopie blok, na ktory nie patrzy" : "kopie blok za sciana";
             if (this.test(p, CheckType.NUKER, pw)) return;
             s.kopBlokadaDo = System.currentTimeMillis() + (long) (this.plugin.konfigAC().blokBlokada * 1000.0);
             this.zglos(p, s, CheckType.NUKER, pw, false);

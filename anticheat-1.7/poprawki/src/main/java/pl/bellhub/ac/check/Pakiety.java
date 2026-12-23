@@ -222,6 +222,22 @@ public final class Pakiety implements Listener {
 
         public Akcja wez(Typ t) { return this.kolejki.get(t).poll(); }
 
+        private static final Typ[] ZE_ZDARZENIEM = {Typ.BLOK, Typ.KOP_START, Typ.ATAK, Typ.KLIK, Typ.SWAP, Typ.UZYCIE};
+        private long tickPrzed, tickJeszczeWczesniej;
+
+        /**
+         * Co tick serwera. Nie kazdy pakiet konczy sie zdarzeniem (blok za daleko, gracz w trakcie teleportu), a taki
+         * zapomniany wpis zostalby dopasowany do pozniejszego klikniecia w to samo miejsce, ze spojrzeniem sprzed kilku sekund.
+         */
+        public void zapomnijStare(long teraz) {
+            for (Typ t : ZE_ZDARZENIEM) {
+                ConcurrentLinkedQueue<Akcja> q = this.kolejki.get(t);
+                for (Akcja a; (a = q.peek()) != null && a.ms < this.tickJeszczeWczesniej; ) q.poll();
+            }
+            this.tickJeszczeWczesniej = this.tickPrzed;
+            this.tickPrzed = teraz;
+        }
+
         private void dodaj(Akcja a) {
             ConcurrentLinkedQueue<Akcja> q = this.kolejki.get(a.typ);
             q.add(a);

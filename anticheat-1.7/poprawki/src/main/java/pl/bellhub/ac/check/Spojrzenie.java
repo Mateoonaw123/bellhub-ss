@@ -78,6 +78,30 @@ final class Spojrzenie {
         return naj;
     }
 
+    static final int MIMO = 0, ZASLONIETY = 1, WIDAC = 2;
+
+    /**
+     * Czy gracz widzi blok, w ktory uderza. Kazdy mozliwy promien (wysokosc oczu i obrot) sprawdzamy OSOBNO, od oka do
+     * tego bloku. Punkt trafienia z jednej wysokosci oczu nie moze byc oceniany z innej: promien z oczu lezacego gracza
+     * wchodzi w podloge duzo blizej i z oczu stojacego ten punkt jest pod ziemia.
+     */
+    int widzi(World w, Block b, java.util.Set<Block> pomin, double zasieg) {
+        BoundingBox pudlo = BoundingBox.of(b).expand(0.06);
+        int wynik = MIMO;
+        for (int i = 0; i < this.ileOczu(); ++i) {
+            Vector o = new Vector(this.x(), this.y(i), this.z());
+            if (pudlo.contains(o)) return WIDAC;
+            for (Vector k : this.kierunki) {
+                org.bukkit.util.RayTraceResult r = pudlo.rayTrace(o, k, zasieg);
+                if (r == null) continue;
+                Vector h = r.getHitPosition();
+                if (!zasloniete(w, b, pomin, o.getX(), o.getY(), o.getZ(), h.getX(), h.getY(), h.getZ())) return WIDAC;
+                wynik = ZASLONIETY;
+            }
+        }
+        return wynik;
+    }
+
     double odleglosc(double px, double py, double pz) {
         double naj = Double.MAX_VALUE;
         for (int i = 0; i < this.ileOczu(); ++i) {
