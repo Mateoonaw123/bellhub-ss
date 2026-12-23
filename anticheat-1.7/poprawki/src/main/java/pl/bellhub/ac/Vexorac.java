@@ -143,7 +143,10 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.AIM, pl.bellhub.ac.check.CheckType.AIMLOCK, pl.bellhub.ac.check.CheckType.CRITICALS,
         pl.bellhub.ac.check.CheckType.AUTOTOTEM, pl.bellhub.ac.check.CheckType.AUTOARMOR, pl.bellhub.ac.check.CheckType.AUTOTRAP, pl.bellhub.ac.check.CheckType.AUTOWEB,
         pl.bellhub.ac.check.CheckType.SELFTRAP, pl.bellhub.ac.check.CheckType.SPEEDMINE, pl.bellhub.ac.check.CheckType.BLINK,
-        pl.bellhub.ac.check.CheckType.TRIGGERBOT
+        pl.bellhub.ac.check.CheckType.TRIGGERBOT,
+        // 1.7.114: zasady samej gry (niemozliwe pakiety, kolejnosc, machanie reka, sprint, lodka, crash)
+        pl.bellhub.ac.check.CheckType.PACKETORDER, pl.bellhub.ac.check.CheckType.NOSWING, pl.bellhub.ac.check.CheckType.SPRINT, pl.bellhub.ac.check.CheckType.BOATFLY,
+        pl.bellhub.ac.check.CheckType.BADPACKETS, pl.bellhub.ac.check.CheckType.PACKETSPAM
     };
     private static final Set<pl.bellhub.ac.check.CheckType> W_PANELU = Set.of(PANEL_CHECKI);
     private pl.bellhub.ac.check.RuchMonitor ruch;
@@ -223,7 +226,9 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.SELFTRAP,
         pl.bellhub.ac.check.CheckType.SPEEDMINE,
         pl.bellhub.ac.check.CheckType.BLINK,
-        pl.bellhub.ac.check.CheckType.TRIGGERBOT
+        pl.bellhub.ac.check.CheckType.TRIGGERBOT,
+        pl.bellhub.ac.check.CheckType.PACKETORDER, pl.bellhub.ac.check.CheckType.NOSWING, pl.bellhub.ac.check.CheckType.SPRINT, pl.bellhub.ac.check.CheckType.BOATFLY,
+        pl.bellhub.ac.check.CheckType.BADPACKETS, pl.bellhub.ac.check.CheckType.PACKETSPAM
     };
 
     /**
@@ -305,14 +310,14 @@ implements Listener {
         if (this.licencja.aktywny() || wlascicielBellHub) {
             this.aktywuj();
             if (wlascicielBellHub && !this.licencja.aktywny()) {
-                this.getLogger().info("Vexorac: serwer BellHub - aktywny bez licencji (ID rozpoznane).");
+                this.getLogger().info("Vexorac: ID serwera rozpoznane, plugin aktywny bez wpisywania licencji.");
             }
         } else {
             this.getLogger().warning("==================================================");
             this.getLogger().warning("Vexorac: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
             this.getLogger().warning("ID tego serwera: " + this.licencja.serverId());
             this.getLogger().warning("Wpisz w grze/konsoli:  /ac acces <klucz>");
-            this.getLogger().warning("Klucz generuje wlasciciel (Mateusz / BellHub) dla tego ID.");
+            this.getLogger().warning("Klucz generuje wlasciciel pluginu dla tego ID.");
             this.getLogger().warning("==================================================");
         }
     }
@@ -532,7 +537,9 @@ implements Listener {
         for (pl.bellhub.ac.check.CheckType ct : pl.bellhub.ac.check.CheckType.values()) {
             Settings.CheckSettings cs = this.settings.check(ct);
             if (cs == null) continue;
-            if (ViolationManager.SILNIK_RUCHU.contains(ct)) cs.enabled = false;
+            // straznik zalewania pakietami jest stary, ale dziala dalej i patrzy na to ustawienie
+            if (ct == pl.bellhub.ac.check.CheckType.PACKETSPAM) cs.enabled = this.panelAktywne.contains(ct);
+            else if (ViolationManager.SILNIK_RUCHU.contains(ct)) cs.enabled = false;
             else if (W_PANELU.contains(ct)) cs.enabled = this.panelAktywne.contains(ct);
         }
     }

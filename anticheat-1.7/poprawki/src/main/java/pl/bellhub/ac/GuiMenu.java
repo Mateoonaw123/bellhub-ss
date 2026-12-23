@@ -35,7 +35,8 @@ public class GuiMenu implements Listener {
     private enum Kategoria {
         WALKA("Walka", Material.NETHERITE_SWORD, "#ff5f6d", "Zasieg, hitboxy, KillAura, AntiKB, krysztaly"),
         RUCH("Ruch", Material.FEATHER, "#4facfe", "Fly, Speed, Timer, NoFall, Jesus, Spider"),
-        BLOKI("Bloki i ekwipunek", Material.GRASS_BLOCK, "#7bd88f", "Scaffold, Nuker, FastPlace, ChestStealer");
+        BLOKI("Bloki i ekwipunek", Material.GRASS_BLOCK, "#7bd88f", "Scaffold, Nuker, FastPlace, ChestStealer"),
+        ZASADY("Zasady gry", Material.COMMAND_BLOCK, "#c792ea", "Niemozliwe pakiety, kolejnosc, sprint, lodka, crash");
 
         final String nazwa, kolor, opis;
         final Material ikona;
@@ -97,7 +98,14 @@ public class GuiMenu implements Listener {
         opis(CheckType.AIRPLACE, Kategoria.BLOKI, Material.LIGHT_BLUE_STAINED_GLASS, "Stawia bloki w powietrzu");
         opis(CheckType.GHOSTHAND, Kategoria.BLOKI, Material.ENDER_CHEST, "Otwiera skrzynie przez sciane");
         opis(CheckType.CHESTSTEALER, Kategoria.BLOKI, Material.HOPPER, "Oproznia skrzynie za gracza: wszystko naraz albo szybciej niz czlowiek");
-        opis(CheckType.FASTUSE, Kategoria.BLOKI, Material.HONEY_BOTTLE, "Je, pije albo strzela za szybko");
+        opis(CheckType.FASTUSE, Kategoria.BLOKI, Material.HONEY_BOTTLE, "Je, pije albo rzuca butelkami za szybko");
+
+        opis(CheckType.PACKETORDER, Kategoria.ZASADY, Material.REPEATER, "Bije i stawia po wyslaniu ruchu (aura post)");
+        opis(CheckType.NOSWING, Kategoria.ZASADY, Material.ARMOR_STAND, "Uderza bez machniecia reka");
+        opis(CheckType.SPRINT, Kategoria.ZASADY, Material.LEATHER_BOOTS, "Sprint do tylu, na boki albo na glodniaka");
+        opis(CheckType.BOATFLY, Kategoria.ZASADY, Material.OAK_BOAT, "Lata lodka");
+        opis(CheckType.BADPACKETS, Kategoria.ZASADY, Material.BARRIER, "Wysyla pakiety, ktorych gra nigdy nie wysyla");
+        opis(CheckType.PACKETSPAM, Kategoria.ZASADY, Material.REDSTONE_TORCH, "Probuje zawiesic serwer albo zalewa go pakietami");
     }
 
     private static void opis(CheckType t, Kategoria k, Material m, String tekst) { OPISY.put(t, new Opis(k, m, tekst)); }
@@ -111,7 +119,7 @@ public class GuiMenu implements Listener {
     private static final int[] MIEJSCA = {
         10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34
     };
-    private static final int S_INFO = 4, S_WALKA = 20, S_RUCH = 22, S_BLOKI = 24;
+    private static final int S_INFO = 4, S_WALKA = 19, S_RUCH = 21, S_BLOKI = 23, S_ZASADY = 25;
     private static final int S_ON = 37, S_OFF = 38, S_NAUKA = 39, S_RELOAD = 40, S_ALERTY = 41, S_BOSSBAR = 42, S_BANY = 43;
     private static final int S_POWROT = 49;
 
@@ -158,6 +166,7 @@ public class GuiMenu implements Listener {
             case WALKA -> Material.RED_STAINED_GLASS_PANE;
             case RUCH -> Material.LIGHT_BLUE_STAINED_GLASS_PANE;
             case BLOKI -> Material.LIME_STAINED_GLASS_PANE;
+            case ZASADY -> Material.PURPLE_STAINED_GLASS_PANE;
         }, " ", List.of(), false);
         for (int i = 0; i < ROZMIAR; ++i) {
             boolean brzeg = i < 9 || i >= ROZMIAR - 9 || i % 9 == 0 || i % 9 == 8;
@@ -183,6 +192,7 @@ public class GuiMenu implements Listener {
         inv.setItem(S_WALKA, this.kafelek(Kategoria.WALKA));
         inv.setItem(S_RUCH, this.kafelek(Kategoria.RUCH));
         inv.setItem(S_BLOKI, this.kafelek(Kategoria.BLOKI));
+        inv.setItem(S_ZASADY, this.kafelek(Kategoria.ZASADY));
 
         inv.setItem(S_ON, item(Material.LIME_DYE, "<green><bold>Wlacz wszystkie", List.of("<gray>Wlacza kazdy check w panelu"), false));
         inv.setItem(S_OFF, h.potwierdzOff
@@ -264,6 +274,12 @@ public class GuiMenu implements Listener {
             case WATERWALK -> k.waterPod + " tickow na wodzie";
             case FASTCLIMB -> l(k.climbMax) + " kratki na tick";
             case NOFALL -> "upadek od " + l(k.nofallMin) + " kratek";
+            case PACKETORDER -> "liczy od " + k.kolejnoscIle + ". razu w minucie";
+            case NOSWING -> "liczy od " + k.machanieIle + ". razu w minucie";
+            case BADPACKETS -> "liczy od " + k.badIle + ". razu w minucie";
+            case SPRINT -> k.sprintTicki + " tickow zlego sprintu";
+            case FASTUSE -> k.rzutyNaSekunde + " rzutow na sekunde";
+            case BOATFLY -> k.lodkaTicki + " tickow w powietrzu";
             case SCAFFOLD -> k.scaffoldMin + " bloki w " + k.scaffoldOknoMs + " ms";
             default -> null;
         };
@@ -321,6 +337,7 @@ public class GuiMenu implements Listener {
             case S_WALKA -> { this.klik(p); this.otworz(p, Kategoria.WALKA); return; }
             case S_RUCH -> { this.klik(p); this.otworz(p, Kategoria.RUCH); return; }
             case S_BLOKI -> { this.klik(p); this.otworz(p, Kategoria.BLOKI); return; }
+            case S_ZASADY -> { this.klik(p); this.otworz(p, Kategoria.ZASADY); return; }
             case S_ALERTY -> {
                 UUID u = p.getUniqueId();
                 if (!this.plugin.violations().alertsDisabled.remove(u)) this.plugin.violations().alertsDisabled.add(u);

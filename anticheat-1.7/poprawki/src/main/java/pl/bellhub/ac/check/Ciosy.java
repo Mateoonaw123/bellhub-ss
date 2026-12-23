@@ -36,8 +36,11 @@ public final class Ciosy implements Listener {
     private final Zaufanie zaufanie;
     private final Map<UUID, Stan> stany = new HashMap<UUID, Stan>();
 
-    public Ciosy(Vexorac plugin, Zaufanie zaufanie) {
+    private final Zasady zasady;
+
+    public Ciosy(Vexorac plugin, Zaufanie zaufanie, Zasady zasady) {
         this.plugin = plugin;
+        this.zasady = zasady;
         this.zaufanie = zaufanie;
     }
 
@@ -103,6 +106,7 @@ public final class Ciosy implements Listener {
             typ = CheckType.CRYSTAL;
             zle = this.krysztal(p, s, a, cel);
         }
+        if (zle == null && this.zasady.odmow(p, a, "bije")) { e.setCancelled(true); return; }
         if (zle == null || this.test(p, typ, zle)) return;
         e.setCancelled(true);
         if (typ == CheckType.AIMLOCK && !zle.startsWith("?")) this.zablokuj(s, typ, (long) (this.plugin.konfigAC().skokBlokada * 1000.0));

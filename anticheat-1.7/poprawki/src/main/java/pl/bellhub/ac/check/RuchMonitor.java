@@ -95,6 +95,8 @@ public final class RuchMonitor implements Listener {
         int stoiN;                      // ile razy klient bez wlasnych tickow powtorzyl w powietrzu te sama pozycje
         long stoiOd, stoiOst;
         int nadWoda;
+        final Szybowiec szyb = new Szybowiec();
+        int plasko;                    // ile tickow z rzedu sunie po wodzie na idealnie stalej wysokosci
 
         // odrzut
         long kbDo;
@@ -135,6 +137,8 @@ public final class RuchMonitor implements Listener {
 
         // wyjatki czasowe
         long graceDo, glideOst, wolnyDo, efektDo, blokiDo, czekajDo;
+        long odmowaOst;                 // kiedy serwer ostatnio nie zniszczyl bloku, ktory u gracza juz zniknal
+        int tpZnane;
         long mialElytre;                // plugin nie pozwolil rozwinac elytry, ktora gracz mial na sobie
         long rozwinal, szybujeDo;       // klient sam zaczal szybowac, a serwer mu odmowil: do kiedy klient jeszcze o tym nie wie
         double odmowy;                  // ile czasu (ms) dostal juz na takie szybowanie
@@ -261,6 +265,12 @@ public final class RuchMonitor implements Listener {
         long lag = str == null ? -1L : str.lagMs(now);
         if (lag < 0L || lag > 150L || now - s.ostRuch > 75L) return false;
         return s.nZiemia >= 5 && s.h > 0.1 && s.hPop > 0.1 && s.h >= 0.9 * s.hPop && this.zwyklaZiemia(p, s, now) && this.popychanie(p) <= 0.0;
+    }
+
+    /** Predkosc rownego biegu po zwyklej ziemi w ostatnim ticku; 0 = nie biegnie rowno albo cos go popycha. */
+    double predkoscBiegu(Player p) {
+        Stan s = this.stany.get(p.getUniqueId());
+        return s != null && this.rownyBieg(p) && System.currentTimeMillis() >= s.efektDo ? s.h : 0.0;
     }
 
     private boolean zwyklaZiemia(Player p, Stan s, long now) {
@@ -455,6 +465,15 @@ public final class RuchMonitor implements Listener {
         s.szybujeDo = doKiedy;
     }
 
+    /** Blok zniknal u gracza od jednego uderzenia, a serwer uwaza, ze trzeba go kopac dluzej (inaczej liczy, czy gracz stoi na ziemi). */
+    void odmowaBloku(Player p) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null) return;
+        long now = System.currentTimeMillis();
+        s.odmowaOst = now;
+        s.blokiDo = Math.max(s.blokiDo, now + pingMs(p) * 3L / 2L + 600L);
+    }
+
     /** Poczatek i koniec lotu, takze gdy miescily sie miedzy dwoma ruchami. Koniec "lotu", ktorego nie bylo, nic nie daje. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onSzybowanie(EntityToggleGlideEvent e) {
@@ -532,10 +551,26 @@ public final class RuchMonitor implements Listener {
         int env = Geo.srodowisko(w, x, y, z, pol, wys);
         String wolny = this.powodWolny(p, s, now);
 
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        if (str != null && str.wyslaneTeleporty != s.tpZnane) {
+            s.tpZnane = str.wyslaneTeleporty;
+            // Gracz wpadl w dziure, ktorej serwer nie uznal, wiec serwer po cichu go odstawia i u gracza spadanie zaczyna sie od nowa.
+            if (now - s.odmowaOst < 5000L && !zTo) {
+                s.wPow = false;
+                s.poWyjsciu = true;
+                s.antyG = 0.0;
+                s.dy = 0.0;
+                s.nadWoda = 0;
+                s.plasko = 0;
+                s.blokiDo = Math.max(s.blokiDo, now + pingMs(p) * 3L / 2L + 600L);
+            }
+        }
+
         s.hist.addLast(new double[]{y, dy, h});
         if (s.hist.size() > 20) s.hist.removeFirst();
         if (this.plugin.debugging(p)) this.podglad(p, s, now, y, dy, h, zTo, env, wolny);
 
+        if (this.szybowanie(p, s, e, to, dy, h, zTo, env, wolny, str, now)) return;
         if (wolny != null) {
             s.abkDo = 0L;
             if (e != null) this.timerSaldo(p, s, now);      // czas laga w trakcie karencji tez sie liczy na korzysc gracza
@@ -575,6 +610,62 @@ public final class RuchMonitor implements Listener {
             s.maBezp = true;
             s.bx = x; s.by = y; s.bz = z;
         }
+    }
+
+    /** ElytraFly: lot, ktory nie zgadza sie ze wzorem gry. Cofa i zwija elytre, ale nie banuje. */
+    private boolean szybowanie(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, double h, boolean zTo, int env, String wolny,
+                               Pakiety.Strumien str, long now) {
+        Szybowiec q = s.szyb;
+        if (str == null || wolny == null || !wolny.equals("elytra") && !wolny.equals("tuz po elytrze")) { q.zeruj(); return false; }
+        if (q.teleporty != str.wyslaneTeleporty) {
+            q.teleporty = str.wyslaneTeleporty;
+            if (now - q.wlasneOst > 1000L + 2L * pingMs(p)) { q.zeruj(); q.czyste = -3 - pingTicki(p); }     // perla zostawia graczowi predkosc, ktorej nie znamy
+        }
+        if (zTo || s.ziemia || now < s.kbDo || !s.wDrodze.isEmpty() || now < q.rakietaDo || now < s.efektDo || now < s.czekajDo
+                || ((env | s.env) & (Geo.BEZ_GRAWITACJI | Geo.TLOK)) != 0 || p.isRiptiding() || p.getAllowFlight() || !p.hasGravity()
+                || Pakiety.bedrock(p) || Pakiety.geyser(p) || p.hasPotionEffect(PotionEffectType.LEVITATION)) {
+            q.przerwa();
+            return false;
+        }
+        double g = this.grawitacja(p);
+        if (s.dy <= 0.0 && p.hasPotionEffect(PotionEffectType.SLOW_FALLING)) g = Math.min(g, 0.01);
+        double prog = this.plugin.konfigAC().elytraDowod;
+        if (!q.tick(s.x, s.y, s.z, s.dx, s.dy, s.dz, dy, h, to.getYaw(), to.getPitch(), g, prog)) return false;
+        if (this.popychanie(p) > 0.0 || this.maRakiete(p) || !this.plugin.panelAktywny(CheckType.FLY)) { q.zeruj(); return false; }
+        World w = to.getWorld();
+        double x = s.x, y = s.y, z = s.z, dd = (q.ox - x) * (q.ox - x) + (q.oy - y) * (q.oy - y) + (q.oz - z) * (q.oz - z);
+        if (dd < 90.0 * 90.0 && Geo.wolne(w, q.ox, q.oy, q.oz, this.pol(p), this.wys(p))) { s.x = q.ox; s.y = q.oy; s.z = q.oz; }
+        if (!this.wykryj(p, s, e, to, CheckType.FLY, "leci na elytrze szybciej albo wyzej, niz pozwala gra", false, false)) {
+            s.x = x; s.y = y; s.z = z;
+            q.zeruj();
+            return false;
+        }
+        q.wlasneOst = now;
+        q.czyste = 0;
+        q.dowod = prog * 0.6;
+        if (p.isGliding()) p.setGliding(false);
+        return true;
+    }
+
+    private boolean maRakiete(Player p) {
+        for (Entity en : p.getNearbyEntities(6.0, 6.0, 6.0)) {
+            if (en instanceof org.bukkit.entity.Firework f && p.equals(f.getAttachedTo())) return true;
+        }
+        return false;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRakieta(com.destroystokyo.paper.event.player.PlayerElytraBoostEvent e) {
+        int ticki = 52;
+        try { ticki = Math.max(20, Math.min(400, e.getFirework().getTicksToDetonate())); } catch (Throwable ignore) {}
+        Szybowiec q = this.stan(e.getPlayer()).szyb;
+        q.rakietaDo = Math.max(q.rakietaDo, System.currentTimeMillis() + ticki * 50L + 2L * pingMs(e.getPlayer()) + 400L);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTrojzab(org.bukkit.event.player.PlayerRiptideEvent e) {
+        Szybowiec q = this.stan(e.getPlayer()).szyb;
+        q.rakietaDo = Math.max(q.rakietaDo, System.currentTimeMillis() + 1500L + 2L * pingMs(e.getPlayer()));
     }
 
     private void zapisz(Stan s, double x, double y, double z, double dx, double dy, double dz, double h, boolean ziemia, int env) {
@@ -653,8 +744,9 @@ public final class RuchMonitor implements Listener {
             s.maxSpad = Math.max(0.0, -dy);
             s.tolerancja = 0;
             s.nadWoda = 0;
-            return false;
+            return this.poPowierzchni(p, s, e, to, dy, h, zTo, env, now);
         }
+        s.plasko = 0;
         if (zTo) {
             if (dy < 0.0) s.maxSpad = Math.max(s.maxSpad, -dy);
             else if (s.nZiemia > 3) s.maxSpad = 0.0;
@@ -802,7 +894,15 @@ public final class RuchMonitor implements Listener {
         }
         // blok pod nogami wlasnie zniknal albo jego postawienie anulowano - klient dowie sie po swoim pingu
         if (now < s.blokiDo && s.tolerancja < pingTicki(p) + 8) {
-            ++s.tolerancja;
+            // gracz widzial wtedy inny blok niz serwer: skutki tego nie moga mu ciazyc przez reszte spadania
+            s.tolerancja += 3;
+            double g = this.grawitacja(p);
+            double dy = y - s.y;
+            double[] lot = lotWGore(Math.min(Math.max(dy, 0.0), 0.42), g);
+            s.antyG = 0.0;
+            s.szczyt = Math.max(s.szczyt, y + lot[0]);
+            s.symV = Math.min(dy, 0.0);
+            s.trzymaj = Math.max(s.trzymaj, (int) lot[1]);
             return true;
         }
         if (p.isOnGround() && Geo.niepelnyPod(w, x, y, z, this.pol(p))) return true;
@@ -960,6 +1060,24 @@ public final class RuchMonitor implements Listener {
             }
         }
         return false;
+    }
+
+    /**
+     * Jesus zanurzony o wlos: gra uznaje, ze gracz jest w wodzie, wiec grawitacja prawie nie dziala, ale i tak w kazdym
+     * ticku lekko go topi (albo skok wypycha w gore). Rowna wysokosc przez wiele tickow w ruchu daje tylko cheat.
+     */
+    private boolean poPowierzchni(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, double h, boolean zTo, int env, long now) {
+        boolean plasko = (env & Geo.BEZ_GRAWITACJI) == Geo.WODA && (s.env & Geo.WODA) != 0 && !zTo && Math.abs(dy) < 0.002 && h > 0.05
+                && !p.isSwimming() && now >= s.kbDo && now >= s.efektDo && now >= s.blokiDo
+                && !p.hasPotionEffect(PotionEffectType.LEVITATION) && !p.hasPotionEffect(PotionEffectType.SLOW_FALLING);
+        if (!plasko) { s.plasko = 0; return false; }
+        if (++s.plasko < Math.max(8, this.plugin.konfigAC().waterPod + 3)) return false;
+        s.plasko = 0;
+        if (!this.plugin.panelAktywny(CheckType.WATERWALK) || Geo.stoiNaBycie(p, to.getX(), to.getY(), to.getZ())) return false;
+        // skok trzymany pod sufitem (tunel z woda) tez daje rowna wysokosc
+        if (!Geo.wolne(to.getWorld(), to.getX(), to.getY() + 0.1, to.getZ(), this.pol(p), this.wys(p))) return false;
+        s.jesusOst = now;
+        return this.wykryj(p, s, e, to, CheckType.WATERWALK, "sunie po wodzie jak po ziemi", true, true);
     }
 
     /** Plywanie: najwyzej ok. 0.28 kr/tick z najlepszymi butami, z pradem troche wiecej. Rozped z ladu szybko znika. */
@@ -1243,6 +1361,7 @@ public final class RuchMonitor implements Listener {
         if (naZiemie || s.ziemia) s.antyG = 0.0;    // cofniecie w bok nie kasuje dowodow na wiszenie
         s.skokPoCof = false;
         s.nadWoda = 0;
+        s.plasko = 0;
         s.strafe = 0.0;
         s.tokV = s.tokH = 0;
         s.abkDo = 0L;

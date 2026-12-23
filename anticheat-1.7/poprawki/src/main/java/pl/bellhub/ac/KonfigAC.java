@@ -69,6 +69,7 @@ public final class KonfigAC {
     // --- ruch (opis kazdego progu jest w pliku mozg.yml) ---
     public volatile double flyMaxWzniesienie, flyNaPoziomJump, flyCzasSek;
     public volatile int flyProgWznos;
+    public volatile double elytraDowod;
     public volatile double speedZiemia, speedPowietrze, speedLod, speedNadmiar;
     public volatile double timerDeny, timerBan;
     public volatile double stepMax;
@@ -83,7 +84,8 @@ public final class KonfigAC {
 
     // odrzut, celownik, ekwipunek, stawianie i kopanie
     public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
-    public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja;
+    public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja,
+            badIle, kolejnoscIle, machanieIle, sprintTicki, lodkaTicki, rzutyNaSekunde;
     public volatile long kbZapasMs;
     // gracze z lagiem
     public volatile boolean lagLagodniej;
@@ -97,6 +99,7 @@ public final class KonfigAC {
         new Prog("checki.reach.max-bloki", 3.01, 2.9, 6.0, (k, v) -> k.reachMax = v, 3.1),
         new Prog("checki.fly.max-wzniesienie-krat", 1.5, 1.3, 10.0, (k, v) -> k.flyMaxWzniesienie = v),
         new Prog("checki.fly.na-poziom-jumpboost", 0.75, 0.65, 3.0, (k, v) -> k.flyNaPoziomJump = v),
+        new Prog("checki.fly.elytra-dokladnosc", 0.35, 0.2, 100, (k, v) -> k.elytraDowod = v),
         new Prog("checki.fly.prog-wznoszenia-tickow", 9, 3, 100, (k, v) -> k.flyProgWznos = (int) v),
         new Prog("checki.fly.czas-lotu-sekund", 2.0, 0.5, 60.0, (k, v) -> k.flyCzasSek = v),
         new Prog("checki.speed.ziemia", 0.32, 0.29, 2.0, (k, v) -> k.speedZiemia = v, 0.45),
@@ -148,6 +151,12 @@ public final class KonfigAC {
         new Prog("checki.speedmine.min-czas-kopania", 0.92, 0.3, 0.97, (k, v) -> k.kopCzas = v),
         new Prog("checki.nuker.bloki-naraz", 2, 2, 50, (k, v) -> k.nukerBloki = (int) v),
         new Prog("checki.nuker.zapas-zasiegu", 0.15, 0, 3, (k, v) -> k.nukerZapas = v),
+        new Prog("checki.badpackets.po-ilu-razach", 2, 1, 100, (k, v) -> k.badIle = (int) v),
+        new Prog("checki.packetorder.po-ilu-razach", 2, 1, 100, (k, v) -> k.kolejnoscIle = (int) v),
+        new Prog("checki.noswing.po-ilu-razach", 2, 1, 100, (k, v) -> k.machanieIle = (int) v),
+        new Prog("checki.sprint.ticki", 8, 4, 200, (k, v) -> k.sprintTicki = (int) v),
+        new Prog("checki.fastuse.rzuty-na-sekunde", 16, 10, 100, (k, v) -> k.rzutyNaSekunde = (int) v),
+        new Prog("checki.boatfly.ticki-w-powietrzu", 20, 15, 200, (k, v) -> k.lodkaTicki = (int) v),
     };
 
     /** Ustawienia z anticheat.yml, ktore sa tez w mozg.yml. */
@@ -168,7 +177,9 @@ public final class KonfigAC {
 
     /** 1.7.108 (i TriggerBot z 1.7.110): te wykrycia doszly teraz i od razu maja dzialac (stary panel.yml ich nie zna, wiec go nie pytamy). */
     private static final Set<String> NOWE_4 = Set.of("aimlock", "aim", "criticals", "autototem", "autoarmor", "blink", "autotrap",
-        "autoweb", "selftrap", "speedmine", "triggerbot");
+        "autoweb", "selftrap", "speedmine", "triggerbot",
+        // 1.7.114
+        "packetorder", "noswing", "sprint", "boatfly", "badpackets", "packetspam");
 
     /** Wykrycia z listy cheatow Mateusza: przy przejsciu na 1.7.108 wlaczamy je takze tam, gdzie byly wylaczone. */
     private static final Set<String> WLACZ_4 = Set.of("scaffold", "timer", "crystal", "anchor", "nuker", "hitbox", "multiaura", "reach",

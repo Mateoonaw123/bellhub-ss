@@ -1,9 +1,9 @@
 name: Vexorac
-version: 1.7.113
+version: 1.7.114
 main: pl.bellhub.ac.Vexorac
 api-version: '1.21'
 softdepend: [BellCore]
-author: BellHub
+author: Vexorac
 description: Vexorac - antycheat PvP
 commands:
   ac:

@@ -69,8 +69,12 @@ public final class Bloki implements Listener {
         long kopBlokadaDo;
         final Map<Block, Long> kopGotowe = new HashMap<Block, Long>();      // bloki, ktore klient juz skopal, i do kiedy serwer moze o tym nie wiedziec
         long kopNr;                     // tick klienta, w ktorym zaczal kopac
-        double kopV, kopDlug;
+        double kopV, kopNaj, kopDlug;   // kopNaj: predkosc, gdyby stal na ziemi i poza woda (klient i serwer widza to czasem o tick inaczej)
+        Pakiety.Akcja startAkcja;       // ostatnie uderzenie w blok i tick serwera, w ktorym przyszlo
+        int startTick;
         Material kopNarzedzie;
+        Block kotwica;                  // ostatnio postawiona kotwica i kiedy (tick klienta, czas)
+        long kotwicaNr, kotwicaMs;
 
         /** Ile razy ten slad pojawil sie w oknie czasu (razem z tym razem). */
         int slad(String co, long okno) {
@@ -86,8 +90,11 @@ public final class Bloki implements Listener {
     private final Zaufanie zaufanie;
     private final Map<UUID, Stan> stany = new HashMap<UUID, Stan>();
 
-    public Bloki(Vexorac plugin, Zaufanie zaufanie) {
+    private final Zasady zasady;
+
+    public Bloki(Vexorac plugin, Zaufanie zaufanie, Zasady zasady) {
         this.plugin = plugin;
+        this.zasady = zasady;
         this.zaufanie = zaufanie;
     }
 
@@ -131,12 +138,31 @@ public final class Bloki implements Listener {
             if (a == null) return;
         }
         CheckType typ = this.typ(p, b, e.getBlockFace(), m);
+        if (str != null && this.zasady.odmow(p, a, stawia ? "stawia blok" : "klika blok")) { this.odmow(e); return; }
         if (!this.plugin.panelAktywny(typ)) return;
         String zle = this.ocen(p, s, a, b, e.getBlockFace(), typ);
+        if (zle == null && typ == CheckType.ANCHOR) zle = this.kotwica(p, s, a, b, e.getBlockFace(), m, str);
         if (zle == null) return;
         if (this.test(p, typ, zle)) return;
         this.odmow(e);
         this.zglos(p, s, typ, zle, stawia);
+    }
+
+    /** AutoAnchor: czlowiek musi po postawieniu kotwicy dwa razy zmienic slot i dwa razy kliknac, a na to 3 ticki nie wystarcza. */
+    private String kotwica(Player p, Stan s, Pakiety.Akcja a, Block b, BlockFace f, Material m, Pakiety.Strumien str) {
+        boolean ticki = str != null && str.prawdziweTicki();
+        if (b.getType() == Material.RESPAWN_ANCHOR && m != Material.GLOWSTONE) {
+            if (!b.equals(s.kotwica)) return null;
+            boolean szybko = ticki ? a.klatka.nr - s.kotwicaNr <= 3L : a.ms - s.kotwicaMs <= 150L && this.lag(p) < 150L;
+            if (szybko && this.zaufanie.zle("kotwica", p.getUniqueId())) return "stawia, laduje i odpala kotwice szybciej niz czlowiek";
+            return null;
+        }
+        if (m == Material.RESPAWN_ANCHOR) {
+            s.kotwica = zastepowalny(b) ? b : b.getRelative(f);
+            s.kotwicaNr = a.klatka.nr;
+            s.kotwicaMs = a.ms;
+        }
+        return null;
     }
 
     private void odmow(PlayerInteractEvent e) {
@@ -364,44 +390,51 @@ public final class Bloki implements Listener {
         Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.KOP_START, q -> q.tenBlok(b));
         if (pomijaj(p)) return;
         Stan s = this.stan(p);
-        // klient ma juz dziure tam, gdzie skonczyl kopac, a serwer przy lagach dolicza jeszcze kilka tickow
-        if (a != null && s.kop != null && !b.equals(s.kop) && (a.klatka.nr - s.kopNr + 1L) * s.kopV >= 0.65) this.gotowy(p, s, s.kop);
+        // klient ma juz dziure tam, gdzie skonczyl kopac, a serwer przy lagach dolicza jeszcze kilka tickow albo w ogole odmowil
+        if (a != null && s.kop != null && !b.equals(s.kop) && (s.kopNaj >= 1.0 || (a.klatka.nr - s.kopNr + 1L) * s.kopV >= 0.65)) this.gotowy(p, s, s.kop);
         if (a != null) s.kopNr = a.klatka.nr;
         s.kop = b;
         s.kopV = predkosc(b, p);
+        s.kopNaj = s.kopV * (naZiemi(p) ? 1.0 : 5.0) * (p.isInWater() ? 5.0 : 1.0);
         s.kopNarzedzie = p.getInventory().getItemInMainHand().getType();
-        if (a == null || !this.plugin.panelAktywny(CheckType.NUKER)) return;
-        String zle = System.currentTimeMillis() < s.kopBlokadaDo ? KOPANIE_STOP : this.ocenKopanie(p, s, a, b);
-        if (zle == null || this.test(p, CheckType.NUKER, zle)) return;
-        this.odmow(e);
-        this.zglos(p, s, CheckType.NUKER, zle, false);
+        if (a != null && s.kopNaj >= 1.0 && s.kopV < 1.0) this.plugin.ruch().odmowaBloku(p);
+        // samo uderzenie w blok nic nie robi, wiec nigdy go nie oceniamy: liczy sie dopiero zniszczony blok (onZniszczenie)
+        s.startAkcja = a;
+        s.startTick = this.plugin.tickNow();
     }
+
+    @SuppressWarnings("deprecation")
+    private static boolean naZiemi(Player p) { return p.isOnGround(); }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onZniszczenie(BlockBreakEvent e) {
         Player p = e.getPlayer();
         Block b = e.getBlock();
         Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        // starszy check (WorldCheck) liczy bloki na tick i zgaduje po rogach bloku, czy go widac: mylil sie przy szybkim kopaniu w podlodze
+        if (str != null) this.plugin.data(p).dug.remove(b.getBlockKey());
         Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.KOP_STOP, q -> q.tenBlok(b));
         if (pomijaj(p)) return;
         Stan s = this.stan(p);
+        boolean odRazu = a == null && s.startAkcja != null && s.startAkcja.tenBlok(b) && s.startTick == this.plugin.tickNow();
+        if (odRazu) a = s.startAkcja;               // blok zniszczony od jednego uderzenia
         if (a == null) {
             // gra dokonczyla kopanie sama. Zwykle to w porzadku, ale nie po sfalszowanym koncu kopania (SpeedMine)
             if (b.equals(s.zlyStop) && System.currentTimeMillis() < s.zlyStopDo) {
                 e.setCancelled(true);
                 this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.SPEEDMINE, "blok skopany bez trzymania myszki");
             }
-            return;                                 // blok zniszczony od jednego uderzenia ocenil juz kopStart
+            return;
         }
-        this.plugin.data(p).dug.remove(b.getBlockKey());    // starszy check liczy bloki na tick, a lag dowozi kilka naraz
         this.gotowy(p, s, b);
+        if (this.zasady.odmow(p, a, "niszczy blok")) { e.setCancelled(true); return; }
         String zle;
         if (this.plugin.panelAktywny(CheckType.NUKER) && (zle = System.currentTimeMillis() < s.kopBlokadaDo ? KOPANIE_STOP : this.ocenKopanie(p, s, a, b)) != null && !this.test(p, CheckType.NUKER, zle)) {
             e.setCancelled(true);
             this.zglos(p, s, CheckType.NUKER, zle, false);
             return;
         }
-        if (this.plugin.panelAktywny(CheckType.SPEEDMINE) && (zle = this.zaSzybko(p, s, a, b)) != null && !this.test(p, CheckType.SPEEDMINE, zle)) {
+        if (!odRazu && this.plugin.panelAktywny(CheckType.SPEEDMINE) && (zle = this.zaSzybko(p, s, a, b)) != null && !this.test(p, CheckType.SPEEDMINE, zle)) {
             e.setCancelled(true);
             this.zglos(p, s, CheckType.SPEEDMINE, zle, false);
         }
@@ -411,10 +444,12 @@ public final class Bloki implements Listener {
 
     private String ocenKopanie(Player p, Stan s, Pakiety.Akcja a, Block b) {
         Pakiety.Klatka k = a.klatka;
-        if (k.starty >= this.plugin.konfigAC().nukerBloki) {
+        // koniec kopania przychodzi w innym ticku niz poczatek, wiec patrzymy tez, ile blokow zaczal naraz
+        int naraz = a.typ == Pakiety.Typ.KOP_STOP && a.zrodlo != null ? Math.max(k.starty, a.zrodlo.klatka.starty) : k.starty;
+        if (naraz >= this.plugin.konfigAC().nukerBloki) {
             // nowy klient konczy kazdy tick pakietem, wiec dwa bloki w jednej klatce to dowod, zanim jeszcze ten pakiet dojdzie
             Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
-            if (k.koniec || str != null && str.prawdziweTicki()) return "kopie " + k.starty + " bloki naraz";
+            if (k.koniec || str != null && str.prawdziweTicki()) return "kopie " + naraz + " bloki naraz";
             // starszy klient nie konczy ticku pakietem, wiec dopiero powtorka i tylko bez laga
             if (!this.plugin.zacina(p) && s.slad("wiele-kopania", 8000L) >= 3) return "kopie kilka blokow w jednej chwili";
         }

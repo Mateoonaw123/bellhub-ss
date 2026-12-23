@@ -71,6 +71,7 @@ public final class Pakiety implements Listener {
         boolean naInnym;                            // zrobil cos, trzymajac przez chwile inny slot
         Akcja pierwszyBlok, pierwszyStart;
         int pierwszyAtak = Integer.MIN_VALUE, pierwszyKlik = Integer.MIN_VALUE;
+        boolean poRuchu;                            // bil, stawial albo kopal PO wyslaniu ruchu z tego ticku
 
         Klatka(long nr, long ms) { this.nr = nr; this.ms = ms; }
 
@@ -96,6 +97,8 @@ public final class Pakiety implements Listener {
         public boolean szybko;                      // POWROT: tam i z powrotem w ulamku jednego ticku
         public Akcja zrodlo;                        // POWROT: czynnosc, dla ktorej celownik skoczyl; KOP_STOP: ostatni poczatek kopania
         boolean wTeleporcie;                        // wyslana, zanim klient dowiedzial sie o teleporcie
+        /** Wyslana po ruchu z tego samego ticku. Zwykla gra najpierw klika, a dopiero potem sie rusza. */
+        public boolean poRuchu;
         public int slotReki = -1;                   // ktory slot gracz trzymal wedlug pakietow
         public double px, py, pz;                   // BLINK: gdzie stal, zanim przestal nadawac
         public int ile;
@@ -199,12 +202,27 @@ public final class Pakiety implements Listener {
 
         /** Celownik w walce (aim assist). */
         final Celownik celownik = new Celownik();
+        /** Pakiety, ktorych zwykla gra nie wysyla; to, co znalazl watek sieciowy, odbiera watek glowny. */
+        final Protokol protokol;
+        final ConcurrentLinkedQueue<Protokol.Zly> zle = new ConcurrentLinkedQueue<Protokol.Zly>();
+        /** Ile razy ten klient zrobil to tak, jak zwykla gra. Dopoki tego nie widzielismy, nie zakladamy, ze umie. */
+        volatile int dobraKolejnosc, dobreMachniecia, zlaKolejnosc, zleMachniecia;
+
+        void zglos(Protokol.Zly z) {
+            if (z == null) return;
+            this.zle.add(z);
+            if (this.zle.size() > 50) this.zle.poll();
+        }
+
         /** Czy idzie tam, dokad patrzy (cicha aura). */
         final Krok krok = new Krok();
         private double xPrzed = Double.NaN, yPrzed, zPrzed, pongPrzed;
         private boolean ziemia, spadal, machal;     // stan po poprzednim ticku
 
-        public Strumien() {
+        public Strumien() { this(Integer.MIN_VALUE); }
+
+        public Strumien(int ja) {
+            this.protokol = new Protokol(ja);
             for (Typ t : Typ.values()) this.kolejki.put(t, new ConcurrentLinkedQueue<Akcja>());
         }
 
@@ -260,6 +278,10 @@ public final class Pakiety implements Listener {
             a.pitchPrzed = this.pitch;
             a.slotReki = this.klatka.slotTeraz;
             a.wTeleporcie = this.teleporty.get() > 0;
+            if (t == Typ.BLOK || t == Typ.ATAK || t == Typ.KOP_START || t == Typ.KOP_STOP) {
+                a.poRuchu = this.klatka.ruchy > 0 && !this.klatka.teleport && this.prawdziweTicki();
+                this.klatka.poRuchu |= a.poRuchu;
+            }
             if (t != Typ.KLIK && this.klatka.sloty > 0 && this.klatka.slotTeraz != this.klatka.slotPrzed) this.klatka.naInnym = true;
             return a;
         }
@@ -284,6 +306,7 @@ public final class Pakiety implements Listener {
                 a.ile = k.ruchy;
                 this.dodaj(a);
             }
+            this.nawyki(k);
             this.powrot(k, ms);
             if (znacznik) this.bezObrotu.clear();
             else if (this.bezObrotu.size() > 40) this.bezObrotu.clear();
@@ -293,6 +316,15 @@ public final class Pakiety implements Listener {
             n.slotPrzed = n.slotTeraz = k.slotTeraz;
             n.poprzedniaWalka = k.obroty > 0 || k.ataki > 0 || k.bloki > 0;
             this.klatka = n;
+        }
+
+        /** Uczymy sie, czy ten klient klika przed ruchem i macha reka przy kazdym uderzeniu, tak jak zwykla gra. */
+        private void nawyki(Klatka k) {
+            if (!k.koniec || k.teleport) return;
+            boolean uderzyl = k.ataki > 0 || k.starty > 0;
+            if (uderzyl) { if (k.machniecia > 0) ++this.dobreMachniecia; else ++this.zleMachniecia; }
+            if (k.poRuchu) ++this.zlaKolejnosc;
+            else if (k.ruchy == 1 && (uderzyl || k.bloki > 0)) ++this.dobraKolejnosc;
         }
 
         /** Celownik skoczyl na cel, cos zrobil i w kilku kolejnych tickach jednym skokiem wrocil tam, gdzie byl. */
@@ -358,6 +390,7 @@ public final class Pakiety implements Listener {
             if (this.stary && !k.teleport && nowyTick) this.zegarStarszy(ms);
             if (maPoz) { this.x = nx; this.y = ny; this.z = nz; }
             this.ziemia = naZiemi;
+            this.zglos(this.protokol.obrot(maObrot, nyaw, npitch, !k.teleport && this.prawdziweTicki(), ms));
             if (maObrot) {
                 if (this.maObrot && (nyaw != this.yaw || npitch != this.pitch)) ++k.obroty;
                 this.yaw = nyaw;
@@ -431,17 +464,21 @@ public final class Pakiety implements Listener {
         /** Serwer wyslal teleport / obrot: klient odpowie na niego dodatkowym ruchem. */
         public void teleportWyslany() {
             this.teleporty.incrementAndGet();
+            ++this.wyslaneTeleporty;
             this.teleportKiedy = System.currentTimeMillis();
+            this.protokol.odNowa(false, this.teleportKiedy);
         }
 
         private volatile long teleportKiedy;
+        /** Ile razy serwer przestawil gracza (takze po cichu, bez zdarzenia dla pluginow: "moved wrongly"). */
+        volatile int wyslaneTeleporty;
 
         /** Serwer juz przeniosl gracza, a on jeszcze o tym nie wie: robi swoje ze starego miejsca. Najwyzej 3 s, zeby nie dalo sie tego przeciagac. */
         public boolean wTeleporcie(Akcja a) {
             return (this.teleporty.get() > 0 || a != null && a.wTeleporcie) && System.currentTimeMillis() - this.teleportKiedy < 3000L;
         }
 
-        public void obrotWyslany(long ms) { this.wolneDo = ms + 2000L; }
+        public void obrotWyslany(long ms) { this.wolneDo = ms + 2000L; this.protokol.odNowa(false, ms); }
 
         /** Potwierdzenie teleportu. Bez teleportu od serwera nic nie znaczy (cheat moglby tak wylaczyc liczenie ruchow). */
         public void teleport() {
@@ -470,8 +507,9 @@ public final class Pakiety implements Listener {
         private static final long NARAZ_MS = 10L, SERIA_MS = 5L;
 
         /** Klient mowi, ze zaczal albo skonczyl sprint. */
-        public void sprint(long ms) {
+        public void sprint(boolean start, long ms) {
             this.czas(ms);
+            this.zglos(this.protokol.sprint(start, ms));
             Klatka k = this.klatka;
             if (++k.sprinty == 1) k.sprintMs = ms;
             else k.sprintWrocil |= k.ciosPoSprincie && ms - k.sprintMs <= NARAZ_MS;
@@ -523,6 +561,7 @@ public final class Pakiety implements Listener {
 
         public void slot(int s, long ms) {
             this.czas(ms);
+            this.zglos(this.protokol.tenSamSlot(s, ms));
             Klatka k = this.klatka;
             ++k.sloty;
             if (k.naInnym && s == k.slotPrzed) k.slotWrocil = true;
@@ -751,7 +790,8 @@ public final class Pakiety implements Listener {
             Channel kanal = kanal(p);
             if (this.klasy == null) this.klasy = new Klasy(p.getClass().getClassLoader(), "net.minecraft.");
             PlayerData d = this.plugin.data(p);
-            Strumien s = new Strumien();
+            Strumien s = new Strumien(p.getEntityId());
+            s.protokol.odNowa(true, System.currentTimeMillis());
             s.stary = d.staraGra;
             s.slotPoczatkowy(p.getInventory().getHeldItemSlot());
             this.gracze.put(p.getUniqueId(), s);
@@ -832,6 +872,8 @@ public final class Pakiety implements Listener {
         /** Pakiet wybuchu: niesie wlasny odrzut gracza, o ktorym nie mowi zadne zdarzenie, gdy wybuch nie niszczy blokow. */
         final Class<?> wybuch;
         private Method wybuchOdrzut;
+        final Protokol.Pola inne;
+        final Class<?> odrodzenie;
 
         Klasy(ClassLoader cl, String p) throws ReflectiveOperationException {
             String g = p + "network.protocol.game.", c = p + "network.protocol.common.";
@@ -909,6 +951,10 @@ public final class Pakiety implements Listener {
                 if (this.wybuchOdrzut.getReturnType() != java.util.Optional.class) wy = null;
             } catch (ReflectiveOperationException brak) { wy = null; }
             this.wybuch = wy;
+            this.inne = new Protokol.Pola(cl, p);
+            Class<?> odr = null;
+            try { odr = Class.forName(g + "ClientboundRespawnPacket", true, cl); } catch (ClassNotFoundException brak) { }
+            this.odrodzenie = odr;
         }
 
         /** O ile wybuch popchnie gracza albo null, gdy go nie dosiegnal. */
@@ -1008,6 +1054,7 @@ public final class Pakiety implements Listener {
             boolean ruchCelu = cel != -1 && this.k.czyjRuch(o) == cel;
             if (o.getClass() == this.k.teleportSerwera) this.s.teleportWyslany();
             else if (o.getClass() == this.k.obrotSerwera) this.s.obrotWyslany(ms);
+            else if (o.getClass() == this.k.odrodzenie) this.s.protokol.odNowa(true, ms);
             else if (o.getClass() == this.k.ping) {
                 int nr = this.k.pingId.getInt(o);
                 if ((nr & 0xFFF00000) == 0x5AC00000) this.s.ping(nr, ms);
@@ -1053,6 +1100,12 @@ public final class Pakiety implements Listener {
                     if ((nr & 0xFFF00000) == 0x5AC00000) this.s.pong(nr, ms);
                 } else {
                     this.s.stary = this.stary.getAsBoolean();
+                    Protokol.Zly zly = this.niemozliwy(c, o, ms);
+                    if (zly != null) {
+                        this.s.zglos(zly);
+                        ReferenceCountUtil.release(o);
+                        return;
+                    }
                     if (c == this.k.tick) {
                         if (!this.s.stary) { this.s.koniecTicku(ms); koniec = true; }
                     } else if (this.k.ruch.isAssignableFrom(c)) {
@@ -1079,6 +1132,31 @@ public final class Pakiety implements Listener {
                 int n = this.partia;
                 ctx.executor().schedule(() -> { if (n == this.partia) this.oddaj(ctx); }, this.s.stary ? 15L : 150L, TimeUnit.MILLISECONDS);
             }
+        }
+
+        /** Pakiet, ktorego serwer w ogole nie powinien zobaczyc (null = w porzadku). */
+        private Protokol.Zly niemozliwy(Class<?> c, Object o, long ms) throws ReflectiveOperationException {
+            Protokol r = this.s.protokol;
+            if (!r.wlaczony && !r.crash) return null;
+            if (this.k.ruch.isAssignableFrom(c)) {
+                return r.ruch(this.k.rMaPoz.getBoolean(o), this.k.rx.getDouble(o), this.k.ry.getDouble(o), this.k.rz.getDouble(o),
+                        this.k.rMaObrot.getBoolean(o), this.k.ryaw.getFloat(o), this.k.rpitch.getFloat(o), ms);
+            }
+            if (c == this.k.blok) {
+                Object h = this.k.hit.invoke(o), b = this.k.hitPoz.invoke(h), v = this.k.hitMiejsce.invoke(h);
+                return r.klik(this.k.vx.getDouble(v) - (Integer) this.k.px.invoke(b), this.k.vy.getDouble(v) - (Integer) this.k.py.invoke(b),
+                        this.k.vz.getDouble(v) - (Integer) this.k.pz.invoke(b), ms);
+            }
+            if (c == this.k.atak) return r.atak(this.k.atakId.getInt(o), ms);
+            if (c == this.k.slot) return r.slot((Integer) this.k.slotNr.invoke(o), ms);
+            if (c == this.k.kopanie) {
+                String a = ((Enum<?>) this.k.kopAkcja.invoke(o)).name();
+                if (!a.equals("RELEASE_USE_ITEM") && !a.equals("SWAP_ITEM_WITH_OFFHAND") && !a.startsWith("DROP_")) return null;
+                Object b = this.k.kopPoz.invoke(o);
+                return r.bezBloku((Integer) this.k.px.invoke(b), (Integer) this.k.py.invoke(b), (Integer) this.k.pz.invoke(b), ((Enum<?>) this.k.kopSciana.invoke(o)).ordinal(), ms);
+            }
+            if (c == this.k.klik) return r.klikOkna(((Enum<?>) this.k.klikTryb.invoke(o)).name(), ((Number) this.k.klikPrzycisk.invoke(o)).intValue(), ms);
+            return r.inne(c, o, this.k.inne, ms);
         }
 
         private boolean czynnosc(Class<?> c, Object o, long ms) throws ReflectiveOperationException {
@@ -1122,7 +1200,7 @@ public final class Pakiety implements Listener {
             if (c == this.k.polecenie) {
                 String a = ((Enum<?>) this.k.polecenieAkcja.invoke(o)).name();
                 if (a.equals("START_FALL_FLYING")) this.s.rozwija(ms);
-                else if (a.endsWith("_SPRINTING")) this.s.sprint(ms);
+                else if (a.endsWith("_SPRINTING")) this.s.sprint(a.startsWith("START"), ms);
                 return false;
             }
             if (c == this.k.slot) { this.s.slot((Integer) this.k.slotNr.invoke(o), ms); return false; }

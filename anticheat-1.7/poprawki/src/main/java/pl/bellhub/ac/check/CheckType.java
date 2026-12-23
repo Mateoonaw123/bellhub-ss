@@ -51,7 +51,11 @@ public enum CheckType {
    AUTOWEB("autoweb", "AutoWeb"),
    SELFTRAP("selftrap", "SelfTrap / Surround"),
    AUTOARMOR("autoarmor", "AutoArmor"),
-   SPEEDMINE("speedmine", "SpeedMine / FastBreak");
+   SPEEDMINE("speedmine", "SpeedMine / FastBreak"),
+   // 1.7.114
+   BADPACKETS("badpackets", "BadPackets (niemozliwe pakiety)"),
+   PACKETORDER("packetorder", "PacketOrder (cios po ruchu)"),
+   SPRINT("sprint", "Sprint / OmniSprint");
 
    private final String key;
    private final String display;
@@ -86,6 +90,10 @@ public enum CheckType {
          case HIGHJUMP: return "Jump";
          case AIRWALK: return "AirWalk";
          case INVMOVE: return "InventoryMove";
+         case BADPACKETS: return "BadPackets";
+         case PACKETORDER: return "PacketOrder";
+         case PACKETSPAM: return "Crash";
+         case SPRINT: return "Sprint";
          default: return this.display;
       }
    }

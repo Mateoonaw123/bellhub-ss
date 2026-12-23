@@ -109,7 +109,9 @@ public final class ViolationManager {
             // 1.7.110: liczy go Spust, stary sposob (CombatExtraCheck) tylko zgadywal
             CheckType.TRIGGERBOT,
             // 1.7.112: liczy go klasa Skrzynie; stary sposob patrzyl tylko na pierwsze klikniecie w co drugiej skrzyni
-            CheckType.CHESTSTEALER});
+            CheckType.CHESTSTEALER,
+            // 1.7.114: liczy je klasa Zasady
+            CheckType.NOSWING, CheckType.SPRINT, CheckType.BOATFLY, CheckType.BADPACKETS, CheckType.PACKETORDER, CheckType.PACKETSPAM});
     /** Wykrycia, ktore porownuja gracza z miejscem celu, a to zalezy od lacza. */
     private static final Set<CheckType> ZALEZNE_OD_LACZA = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT);
     /** Starsze checki, ktore licza czynnosci na tick albo na sekunde: lag dowozi je naraz i kazdy wyglada wtedy jak cheat. */
@@ -534,7 +536,9 @@ public final class ViolationManager {
         }
         Bukkit.getConsoleSender().sendMessage(Kolory.tekst(this.mm.escapeTags(linia)));
         Webhook wh = this.plugin.webhook();
-        if (wh != null) wh.wykrycie(player, nazwa, x, prog, powod, x >= prog);
+        // ostatnie wykrycie przed banem idzie na Discorda juz jako ban (z zbanuj), zeby nie bylo dwoch wiadomosci
+        boolean zarazBan = x >= prog && kf != null && kf.banujeFor(checkType) && !player.hasPermission("vexorac.noban");
+        if (wh != null && !zarazBan) wh.wykrycie(player, nazwa, x, prog, powod, false);
     }
 
     /** Zbuduj komende bana z anticheat.yml (kazdy serwer ma inny plugin). Placeholdery:
@@ -668,6 +672,11 @@ public final class ViolationManager {
         this.historia(player, checkType, opis, prog, true, false);
         this.historiaDetal(player, checkType, powod, prog, true, true);
         this.tytulBan(player, checkType);
+        Webhook wh = this.plugin.webhook();
+        if (wh != null) {
+            KonfigAC kn = this.plugin.konfigAC();
+            wh.wykrycie(player, kn != null ? kn.nazwaBezpieczna(checkType) : checkType.display(), prog, prog, powod, true);
+        }
         this.vlBan.remove(id);
         this.naruszeniaDirty = true;
         KonfigAC k = this.plugin.konfigAC();
@@ -900,12 +909,12 @@ public final class ViolationManager {
         this.punish(player, playerData, checkType, checkSettings, d);
     }
 
+    /** Zalewa serwer pakietami: nadmiar jest juz wyrzucony, tu zostaje alert i licznik do bana. */
     public void spam(Player player, PlayerData playerData, String string, boolean bl) {
-        this.flag(player, playerData, CheckType.PACKETSPAM, string, true);
-        Settings settings = this.plugin.settings();
-        if (bl && settings.banEnabled && !playerData.banned && settings.check((CheckType)CheckType.PACKETSPAM).enabled && !Vexorac.bypass((Permissible)player)) {
-            this.ban(player, playerData, CheckType.PACKETSPAM, settings);
-        }
+        if (playerData.banned || !this.plugin.panelAktywny(CheckType.PACKETSPAM)) return;
+        String powod = "zalewa serwer pakietami: " + string;
+        if (bl) this.alertRuchBan(player, playerData, CheckType.PACKETSPAM, powod);
+        else this.blokada(player, playerData, CheckType.PACKETSPAM, powod);
     }
 
     private void blockHits(Player player, PlayerData playerData, Settings.CheckSettings checkSettings, double d) {

@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 7;
+    static final int WERSJA = 8;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -52,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 7
+        wersja-configu: 8
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -136,6 +136,7 @@ final class Szablony {
             na-poziom-jumpboost: 0.75   # +tyle za kazdy poziom Jump Boost
             prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofniecie (20 = 1 sekunda)
             czas-lotu-sekund: 2.0       # tyle ciaglego latania = ban od razu
+            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej lapie lot na elytrze niezgodny z gra (najmniej 0.2)
             ban: { banowac: true }
           airwalk:
             wlaczony: true
@@ -240,7 +241,34 @@ final class Szablony {
             ban: { banowac: false }
           fastuse:
             wlaczony: true
+            rzuty-na-sekunde: 16        # butelki, sniezki i mikstury: kto rzuca szybciej, przez 2 sekundy nie rzuci nic
             ban: { banowac: true }
+          # ------------------ ZASADY GRY (jak w GrimAC, od 1.7.114) ------------------
+          # Zwykla gra nigdy tak nie robi. Wszystko jest blokowane i pokazywane, a bany sa na poczatek wylaczone:
+          # gdy zobaczysz, ze lapie tylko cheaterow, ustaw banowac: true (albo prawy klik w /ac gui).
+          packetorder:                  # bije albo stawia bloki juz po wyslaniu ruchu (aura i scaffold "post")
+            wlaczony: true
+            po-ilu-razach: 2            # za pierwszym razem tylko blokuje, a od tylu razy w minucie liczy jako wykrycie
+            ban: { banowac: false }
+          noswing:                      # uderza bez machniecia reka
+            wlaczony: true
+            po-ilu-razach: 2
+            ban: { banowac: false }
+          sprint:                       # sprint do tylu, na boki albo na glodniaka (OmniSprint)
+            wlaczony: true
+            ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
+            ban: { banowac: false }
+          boatfly:                      # lodka, ktora nie spada
+            wlaczony: true
+            ticki-w-powietrzu: 20       # tyle tickow w powietrzu, zanim sprawdzi, czy spada
+            ban: { banowac: false }
+          badpackets:                   # pakiety, ktorych zwykla gra nigdy nie wysyla
+            wlaczony: true
+            po-ilu-razach: 2
+            ban: { banowac: false }
+          packetspam:                   # proby zawieszenia serwera i zalewanie go pakietami
+            wlaczony: true
+            ban: { banowac: false }
         """;
 
     static final String MOZG = """
@@ -268,7 +296,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 7
+        wersja-configu: 8
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -371,6 +399,12 @@ final class Szablony {
           ghosthand: GhostHand
           cheststealer: ChestStealer
           fastuse: FastUse
+          packetorder: PacketOrder
+          noswing: NoSwing
+          sprint: Sprint
+          boatfly: BoatFly
+          badpackets: BadPackets
+          packetspam: Crash
 
         # --- PROGI CHECKOW ---
         # Do kazdego checka mozesz dopisac (tak samo jak w wykrywanie/checki.yml):
@@ -386,6 +420,7 @@ final class Szablony {
             na-poziom-jumpboost: 0.75   # +tyle za kazdy poziom Jump Boost
             prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofniecie
             czas-lotu-sekund: 2.0       # tyle ciaglego latania = ban od razu
+            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej lapie lot na elytrze niezgodny z gra (najmniej 0.2)
           speed:
             ziemia: 0.32                # ponizej tej predkosci nigdy nie ma alertu
             powietrze: 0.36
@@ -457,5 +492,17 @@ final class Szablony {
           nuker:
             bloki-naraz: 2              # tyle blokow kopanych w jednej chwili = cheat
             zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna kopac
+          fastuse:
+            rzuty-na-sekunde: 16        # butelki, sniezki i mikstury: kto rzuca szybciej, przez 2 sekundy nie rzuci nic
+          packetorder:                  # bije albo stawia bloki juz po wyslaniu ruchu
+            po-ilu-razach: 2            # za pierwszym razem tylko blokuje, a od tylu razy w minucie liczy jako wykrycie
+          noswing:                      # uderza bez machniecia reka
+            po-ilu-razach: 2
+          sprint:                       # sprint do tylu, na boki albo na glodniaka
+            ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
+          boatfly:
+            ticki-w-powietrzu: 20       # tyle tickow w powietrzu, zanim sprawdzi, czy lodka spada
+          badpackets:                   # pakiety, ktorych zwykla gra nigdy nie wysyla
+            po-ilu-razach: 2
         """;
 }

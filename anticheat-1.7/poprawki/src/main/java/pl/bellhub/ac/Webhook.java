@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.bukkit.Bukkit;
@@ -31,7 +31,8 @@ public final class Webhook {
     private static final int ZIELONY = 0x3BA55D, ZOLTY = 0xFAA61A, CZERWONY = 0xED4245;
 
     private final Vexorac plugin;
-    private final ConcurrentLinkedQueue<String> kolejka = new ConcurrentLinkedQueue<String>();
+    private final java.util.concurrent.atomic.AtomicBoolean wysyla = new java.util.concurrent.atomic.AtomicBoolean();
+    private final ConcurrentLinkedDeque<String> kolejka = new ConcurrentLinkedDeque<String>();
     private final AtomicInteger ile = new AtomicInteger();
     private volatile boolean ostrzezonoOBledzie;
     private HttpClient klient;
@@ -79,7 +80,7 @@ public final class Webhook {
                 pole("Powod", powod == null || powod.isBlank() ? "-" : powod, false),
                 pole("Launcher", launcher(p), true),
                 pole("Wersja gry", wersja(p), true),
-                pole("Miejsce", miejsce(p), true)));
+                pole("Miejsce", miejsce(p), true)), ban);     // ban idzie nawet przy pelnej kolejce
     }
 
     // ===================== LAUNCHER I WERSJA =====================
@@ -223,14 +224,21 @@ public final class Webhook {
 
     // ===================== WYSYLKA =====================
 
-    private void dodaj(String embed) {
-        if (this.ile.get() >= MAX_KOLEJKA) return;      // Discord nie nadaza: reszta idzie tylko na alerty i do historii
+    private void dodaj(String embed) { this.dodaj(embed, false); }
+
+    private void dodaj(String embed, boolean zawsze) {
+        if (!zawsze && this.ile.get() >= MAX_KOLEJKA) return;      // Discord nie nadaza: reszta idzie tylko na alerty i do historii
         this.ile.incrementAndGet();
         this.kolejka.add(embed);
     }
 
     /** Wolane co 2 sekundy z osobnego watku (nigdy z glownego - wysylka czeka na odpowiedz Discorda). */
     public void wyslijCzekajace() {
+        if (!this.wysyla.compareAndSet(false, true)) return;     // poprzednia paczka jeszcze czeka na Discorda: kolejnosc zostaje
+        try { this.wyslijPaczke(); } finally { this.wysyla.set(false); }
+    }
+
+    private void wyslijPaczke() {
         if (this.kolejka.isEmpty() || !this.wlaczony()) {
             if (!this.wlaczony()) { this.kolejka.clear(); this.ile.set(0); }
             return;
@@ -246,10 +254,14 @@ public final class Webhook {
         String nazwa = k.nazwaAC == null || k.nazwaAC.isBlank() ? "Vexorac" : k.nazwaAC;
         String tresc = "{\"username\":\"" + json(nazwa) + "\",\"allowed_mentions\":{\"parse\":[]},\"embeds\":["
                 + String.join(",", paczka) + "]}";
-        this.posli(k.webhookUrl, tresc);
+        if (this.posli(k.webhookUrl, tresc)) {      // limit Discorda: ta sama paczka jeszcze raz, na poczatek kolejki
+            for (int i = paczka.size() - 1; i >= 0; --i) this.kolejka.addFirst(paczka.get(i));
+            this.ile.addAndGet(paczka.size());
+        }
     }
 
-    private void posli(String url, String tresc) {
+    /** true = Discord kazal poczekac (kod 429), trzeba wyslac jeszcze raz. */
+    private boolean posli(String url, String tresc) {
         try {
             if (this.klient == null) {
                 this.klient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
@@ -262,18 +274,19 @@ public final class Webhook {
                     .build();
             HttpResponse<String> odp = this.klient.send(req, HttpResponse.BodyHandlers.ofString());
             int kod = odp.statusCode();
-            if (kod == 429) {        // limit Discorda: oddaj paczke i sprobuj za chwile
+            if (kod == 429) {        // limit Discorda: sprobuj za chwile
                 try { Thread.sleep(2000L); } catch (InterruptedException ignore) { Thread.currentThread().interrupt(); }
-                return;
+                return true;
             }
             if (kod >= 400) {
-                this.blad("Discord odrzucil wiadomosc (kod " + kod + "). Sprawdz link w ustawieniu webhook.url.");
-                return;
+                this.blad("Discord odrzucil wiadomosc (kod " + kod + "). Sprawdz link w ustawieniu discord.webhook-url w mozg.yml.");
+                return false;
             }
             this.ostrzezonoOBledzie = false;
         } catch (Exception ex) {
             this.blad("Nie moge wyslac na Discorda: " + ex);
         }
+        return false;
     }
 
     /** O bledzie mowimy raz, zeby nie zasypac konsoli przy wylaczonym internecie. */
