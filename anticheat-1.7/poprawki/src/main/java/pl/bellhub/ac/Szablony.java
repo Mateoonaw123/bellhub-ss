@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 6;
+    static final int WERSJA = 7;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -52,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 6
+        wersja-configu: 7
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -100,6 +100,9 @@ final class Szablony {
             wlaczony: true
             ile-skokow: 3               # tyle skokow celownika na cel i z powrotem w 10 s = cheat
             blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
+            ciosy-z-przelaczanym-sprintem: 2  # tyle razy wylaczyl i wlaczyl sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
+            kroki-w-inna-strone: 8      # tyle z 16 ostatnich krokow nie pasuje do kierunku patrzenia = cichy celownik aury
+            max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokladnoscia do tylu kratek = aura (ludzie: od 0.1 w gore)
             ban: { banowac: true }
           aim:                          # aim assist: celownik prowadzony przez program
             wlaczony: true
@@ -229,8 +232,11 @@ final class Szablony {
           ghosthand:                    # otwiera skrzynie przez sciane
             wlaczony: true
             ban: { banowac: true }
-          cheststealer:
+          cheststealer:                 # program oproznia skrzynie za gracza
             wlaczony: true
+            przedmioty-naraz: 3         # tyle przedmiotow zabranych w jednej chwili = cheat (zamyka skrzynie)
+            przedmioty-na-sekunde: 15   # szybciej nie da sie zabierac, nadmiar zostaje w skrzyni
+            min-reakcja-ms: 100         # pierwszy przedmiot zabrany szybciej po otwarciu (plus ping) = cheat
             ban: { banowac: false }
           fastuse:
             wlaczony: true
@@ -262,7 +268,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 6
+        wersja-configu: 7
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -421,6 +427,9 @@ final class Szablony {
           aimlock:
             ile-skokow: 3               # tyle skokow celownika na cel i z powrotem w 10 s = cheat
             blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
+            ciosy-z-przelaczanym-sprintem: 2  # tyle razy wylaczyl i wlaczyl sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
+            kroki-w-inna-strone: 8      # tyle z 16 ostatnich krokow nie pasuje do kierunku patrzenia = cichy celownik aury
+            max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokladnoscia do tylu kratek = aura (ludzie: od 0.1 w gore)
           aim:
             max-blad-stopni: 0.35       # celownik trzymany na graczu dokladniej niz tyle = cheat (ludzie: od 0.6 w gore)
             pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
@@ -433,6 +442,10 @@ final class Szablony {
           autototem:
             min-reakcja-ms: 90          # nowy totem szybciej niz ping + tyle po peknieciu = cheat (czlowiek: ok. 150)
             klikniecia-naraz: 2         # tyle klikniec w jednej chwili = cheat
+          cheststealer:
+            przedmioty-naraz: 3         # tyle przedmiotow zabranych w jednej chwili = cheat (zamyka skrzynie)
+            przedmioty-na-sekunde: 15   # szybciej nie da sie zabierac, nadmiar zostaje w skrzyni
+            min-reakcja-ms: 100         # pierwszy przedmiot zabrany szybciej po otwarciu (plus ping) = cheat
           autoarmor:
             klikniecia-naraz: 3         # tyle klikniec w jednej chwili = cheat
           webbypass:

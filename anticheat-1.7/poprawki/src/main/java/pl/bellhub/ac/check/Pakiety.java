@@ -56,6 +56,17 @@ public final class Pakiety implements Listener {
         public volatile boolean koniec;             // widzielismy koniec ticku, wiec klatka jest kompletna
         public volatile boolean slotWrocil;         // slot zmieniony i przywrocony w tym samym ticku
         public volatile boolean poprzedniaWalka;    // tick wczesniej jeszcze celowal albo bil (czyli nie mial otwartego ekwipunku)
+        /** Sloty okna, z ktorych w tej chwili cos zabieral albo przekladal (ChestStealer bierze wszystko naraz). */
+        public volatile List<Integer> przelozone = List.of();
+        /** Wszystkie sloty, z ktorych zabral cos w tym ticku. */
+        public final List<Integer> zabraneZ = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
+        private List<Integer> seria = new ArrayList<Integer>();
+        private long seriaMs;
+        // Gra wysyla zmiane sprintu najwyzej raz w ticku i dopiero PO ciosach, a w ticku, w ktorym gracz opuszcza tarcze,
+        // nie da sie juz uderzyc. Aura robi to wszystko dookola swojego ciosu.
+        public volatile boolean ciosPoSprincie, sprintWrocil, ciosPoTarczy, tarczaWrocila;
+        private long sprintMs, tarczaMs;
+        private int sprinty;
         int slotPrzed = -1, slotTeraz = -1;
         boolean naInnym;                            // zrobil cos, trzymajac przez chwile inny slot
         Akcja pierwszyBlok, pierwszyStart;
@@ -188,6 +199,8 @@ public final class Pakiety implements Listener {
 
         /** Celownik w walce (aim assist). */
         final Celownik celownik = new Celownik();
+        /** Czy idzie tam, dokad patrzy (cicha aura). */
+        final Krok krok = new Krok();
         private double xPrzed = Double.NaN, yPrzed, zPrzed, pongPrzed;
         private boolean ziemia, spadal, machal;     // stan po poprzednim ticku
 
@@ -357,6 +370,7 @@ public final class Pakiety implements Listener {
         /** Program liczy obrot z miejsca przed ruchem gracza albo tuz po nim, zawsze dla celu, ktorego widzi w tym ticku. */
         private void celuj(boolean ciagla) {
             if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.z, this.yaw, this.pitch, ciagla, this.spadal, razem(this.zalegle, this.czyn()));
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.krok.tick(this.x - this.xPrzed, this.z - this.zPrzed, this.yaw, this.ziemia, ciagla, this.ostMs);
             this.zalegle = Spust.NIC;
             this.spadal = !this.ziemia && this.y < this.yPrzed;
             this.machal = this.klatka.machniecia > 0;
@@ -436,9 +450,27 @@ public final class Pakiety implements Listener {
             this.dodaj(a);
         }
 
+        /** Czynnosci z jednego ticku przychodza razem; dalej od siebie to juz mogly byc dwa ticki starszego klienta. */
+        private static final long NARAZ_MS = 10L, SERIA_MS = 5L;
+
+        /** Klient mowi, ze zaczal albo skonczyl sprint. */
+        public void sprint(long ms) {
+            this.czas(ms);
+            Klatka k = this.klatka;
+            if (++k.sprinty == 1) k.sprintMs = ms;
+            else k.sprintWrocil |= k.ciosPoSprincie && ms - k.sprintMs <= NARAZ_MS;
+        }
+
+        /** Klient opuszcza tarcze (albo przestaje uzywac innego przedmiotu). */
+        public void puszcza(long ms) {
+            this.czas(ms);
+            this.klatka.tarczaMs = ms;
+        }
+
         public void uzycie(long ms) {
             this.czas(ms);
             ++this.klatka.uzycia;
+            this.klatka.tarczaWrocila |= this.klatka.ciosPoTarczy && ms - this.klatka.tarczaMs <= NARAZ_MS;
             this.dodaj(this.nowa(Typ.UZYCIE, ms));
         }
 
@@ -448,6 +480,9 @@ public final class Pakiety implements Listener {
             Akcja a = this.nowa(Typ.ATAK, ms);
             a.encja = encja;
             ++k.ataki;
+            k.ciosPoSprincie |= k.sprinty > 0;
+            k.sprintWrocil |= k.sprinty >= 2 && ms - k.sprintMs <= NARAZ_MS;
+            k.ciosPoTarczy |= k.tarczaMs != 0L;
             if (k.pierwszyAtak == Integer.MIN_VALUE) k.pierwszyAtak = encja;
             else if (k.pierwszyAtak != encja) k.atakiRozne = Math.max(2, k.atakiRozne + 1);
             if (this.atakKlatki == null) this.atakKlatki = a;
@@ -483,9 +518,20 @@ public final class Pakiety implements Listener {
             this.dodaj(this.nowa(Typ.SWAP, ms));
         }
 
-        public void klik(int slot, int przycisk, boolean zwykly, long ms) {
+        public void klik(int slot, int przycisk, boolean zwykly, long ms) { this.klik(slot, przycisk, zwykly, zwykly, ms); }
+
+        /** @param zabiera klikniecie, ktore cos zabiera ze slotu (nie: rozkladanie przeciaganiem i zbieranie dwuklikiem) */
+        public void klik(int slot, int przycisk, boolean zwykly, boolean zabiera, long ms) {
             this.czas(ms);
             Klatka k = this.klatka;
+            if (zabiera) {
+                if (!k.zabraneZ.contains(slot)) k.zabraneZ.add(slot);
+                // klikniecia z jednej klatki gry przychodza razem, a przy szybkim przeciaganiu myszka co kilka milisekund
+                if (ms - k.seriaMs > SERIA_MS) k.seria = new ArrayList<Integer>();
+                k.seriaMs = ms;
+                if (!k.seria.contains(slot)) k.seria.add(slot);
+                if (k.seria.size() > k.przelozone.size()) k.przelozone = List.copyOf(k.seria);
+            }
             Akcja a = this.nowa(Typ.KLIK, ms);
             a.slot = slot; a.przycisk = przycisk;
             ++k.kliki;
@@ -718,6 +764,14 @@ public final class Pakiety implements Listener {
                 kanal.eventLoop().execute(() -> { if (kanal.pipeline().get(NAZWA) != null) kanal.pipeline().remove(NAZWA); });
             } catch (ReflectiveOperationException | RuntimeException ignore) {}
         }
+    }
+
+    /** Gracz z telefonu przez Geysera (takze z polaczonym kontem Java): jego galka porusza go pod dowolnym katem. */
+    static boolean geyser(Player p) {
+        try {
+            String marka = p.getClientBrandName();
+            return marka != null && marka.toLowerCase(java.util.Locale.ROOT).contains("geyser");
+        } catch (Throwable stareApi) { return false; }
     }
 
     static boolean bedrock(Player p) { return p.getUniqueId().getMostSignificantBits() == 0L; }
@@ -1030,6 +1084,10 @@ public final class Pakiety implements Listener {
                     this.s.swap(ms);
                     return true;
                 }
+                if (a.equals("RELEASE_USE_ITEM")) {
+                    this.s.puszcza(ms);
+                    return false;
+                }
                 boolean start = a.equals("START_DESTROY_BLOCK");
                 if (!start && !a.equals("STOP_DESTROY_BLOCK")) return false;
                 Object b = this.k.kopPoz.invoke(o);
@@ -1040,13 +1098,15 @@ public final class Pakiety implements Listener {
             if (c == this.k.klik) {
                 String t = ((Enum<?>) this.k.klikTryb.invoke(o)).name();
                 this.s.klik(((Number) this.k.klikSlot.invoke(o)).intValue(), ((Number) this.k.klikPrzycisk.invoke(o)).intValue(),
-                        t.equals("PICKUP") || t.equals("SWAP"), ms);
+                        t.equals("PICKUP") || t.equals("SWAP"), t.equals("QUICK_MOVE") || t.equals("PICKUP") || t.equals("SWAP") || t.equals("THROW"), ms);
                 return true;
             }
             if (c == this.k.uzycie) { this.s.uzycie(ms); return true; }
             if (c == this.k.machniecie) { this.s.machniecie(ms); return false; }
             if (c == this.k.polecenie) {
-                if (((Enum<?>) this.k.polecenieAkcja.invoke(o)).name().equals("START_FALL_FLYING")) this.s.rozwija(ms);
+                String a = ((Enum<?>) this.k.polecenieAkcja.invoke(o)).name();
+                if (a.equals("START_FALL_FLYING")) this.s.rozwija(ms);
+                else if (a.endsWith("_SPRINTING")) this.s.sprint(ms);
                 return false;
             }
             if (c == this.k.slot) { this.s.slot((Integer) this.k.slotNr.invoke(o), ms); return false; }

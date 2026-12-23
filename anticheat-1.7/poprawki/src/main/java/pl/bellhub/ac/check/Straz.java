@@ -18,7 +18,9 @@ public final class Straz {
         this.bloki = new Bloki(plugin, this.zaufanie);
         this.ciosy = new Ciosy(plugin, this.zaufanie);
         Bukkit.getPluginManager().registerEvents(this.bloki, plugin);
-        Bukkit.getPluginManager().registerEvents(new Rece(plugin, this.zaufanie), plugin);
+        Rece rece = new Rece(plugin, this.zaufanie);
+        Bukkit.getPluginManager().registerEvents(rece, plugin);
+        Bukkit.getPluginManager().registerEvents(rece.skrzynie, plugin);
         Bukkit.getPluginManager().registerEvents(this.ciosy, plugin);
     }
 
@@ -33,6 +35,7 @@ public final class Straz {
             if (a.zrodlo.typ == Pakiety.Typ.ATAK) this.ciosy.powrot(p, a);
             else this.bloki.powrot(p, a);
         }
+        this.ciosy.krok(p, str);
         this.ciosy.celownik(p, str);
         GameMode g = p.getGameMode();
         boolean wolny = g == GameMode.CREATIVE || g == GameMode.SPECTATOR || Vexorac.bypass(p) || p.isDead();

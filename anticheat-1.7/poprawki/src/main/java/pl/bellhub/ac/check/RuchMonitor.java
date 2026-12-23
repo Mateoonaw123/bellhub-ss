@@ -100,7 +100,7 @@ public final class RuchMonitor implements Listener {
         long kbDo;
         double kbV, kbH;
         int tokV, tokH;
-        long wybuchOst;                 // ostatni wybuch obok (ze zdarzenia)
+        long wybuchLotDo, wybuchOst;                 // ostatni wybuch obok (ze zdarzenia)
         long pakKb;                     // ostatni odrzut z pakietu i predkosc, jaka klient moze od takich odrzutow miec
         double pakV, pakH;
 
@@ -1421,6 +1421,7 @@ public final class RuchMonitor implements Listener {
      * z pluginu (bomba z eventowki), ktory nie niszczy blokow, nie wywoluje zadnego zdarzenia - widac go tylko tutaj.
      */
     private void wybuchl(Player p, Stan s, Pakiety.Strumien.Odrzut o) {
+        if (o.vh > 0.5 && p.isGliding()) s.wybuchLotDo = o.ms + 4000L;
         if (o.vy < 0.0) s.abkDo = 0L;       // dociska do ziemi, wiec poprzedni odrzut moze nie poderwac gracza
         // zwykly wybuch (TNT, krysztal) dolicza juz odrzutWokol
         if (o.ms - s.wybuchOst < 250L && s.pakV <= s.kbV && s.pakH <= s.kbH) return;
@@ -1429,8 +1430,9 @@ public final class RuchMonitor implements Listener {
 
     /** Odrzuty z pakietow: wyjatek trwa, dopoki klient nie potwierdzi, ze go dostal, i jeszcze chwile potem. */
     private void odrzuty(Player p, Stan s) {
-        if (s.wDrodze.isEmpty()) return;
         long now = System.currentTimeMillis();
+        if (now < s.wybuchLotDo) this.plugin.data(p).glide.clear();     // rozpedzony wybuchem w locie: elytra wytraca to powoli
+        if (s.wDrodze.isEmpty()) return;
         for (java.util.Iterator<Pakiety.Strumien.Odrzut> i = s.wDrodze.iterator(); i.hasNext(); ) {
             Pakiety.Strumien.Odrzut o = i.next();
             long doKiedy = o.doszedl != 0L ? o.doszedl + 450L : now + 300L, zapas = this.plugin.konfigAC().kbZapasMs;

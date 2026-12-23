@@ -26,10 +26,10 @@ import pl.bellhub.ac.Vexorac;
  */
 public final class Ciosy implements Listener {
     private static final class Stan {
-        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs;
+        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs;
         int cel = -1;
         CheckType blokadaTyp = CheckType.AIMLOCK;
-        final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
+        final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), sprinty = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
     }
 
     private final Vexorac plugin;
@@ -87,6 +87,12 @@ public final class Ciosy implements Listener {
             } else if (k.koniec && k.atakiRozne >= this.plugin.konfigAC().auraCele) {
                 typ = CheckType.MULTIAURA;
                 zle = "bije " + k.atakiRozne + " cele w jednej chwili";
+            } else if (k.koniec ? k.ciosPoSprincie : k.sprintWrocil) {
+                typ = CheckType.AIMLOCK;
+                zle = this.wokolCiosu(s, k, str, "sprint-przy-ciosie", p, "wylacza i wlacza sprint w chwili ciosu, zwykla gra tak nie umie");
+            } else if (k.koniec ? k.ciosPoTarczy : k.tarczaWrocila) {
+                typ = CheckType.AIMLOCK;
+                zle = this.wokolCiosu(s, k, str, "tarcza-przy-ciosie", p, "opuszcza tarcze tylko na chwile ciosu, zwykla gra tak nie umie");
             } else if (k.slotWrocil) {
                 typ = CheckType.WEAPONSWAP;
                 zle = "podmienia bron tylko na chwile ciosu";
@@ -99,7 +105,20 @@ public final class Ciosy implements Listener {
         }
         if (zle == null || this.test(p, typ, zle)) return;
         e.setCancelled(true);
+        if (typ == CheckType.AIMLOCK && !zle.startsWith("?")) this.zablokuj(s, typ, (long) (this.plugin.konfigAC().skokBlokada * 1000.0));
         this.zglos(p, typ, zle);
+    }
+
+    /**
+     * Aura robi cos dookola swojego ciosu w jednym ticku. Klient 1.21.2+ sam mowi, gdzie konczy sie tick, wiec jeden raz
+     * wystarcza. U starszego "jedna chwila" to pakiety z tej samej milisekundy: cios blokujemy, a liczymy dopiero powtorke.
+     */
+    private String wokolCiosu(Stan s, Pakiety.Klatka k, Pakiety.Strumien str, String regula, Player p, String pw) {
+        long lag = str.lagMs(System.currentTimeMillis());
+        if (!k.koniec && (lag < 0L || lag >= 150L)) return null;
+        if (!this.zaufanie.zle(regula, p.getUniqueId())) return null;
+        int n = slad(s.sprinty, 60000L);
+        return (k.koniec || n >= this.plugin.konfigAC().sprintIle ? "" : "?") + pw;
     }
 
     /** Krysztal stoi nieruchomo, wiec klient i serwer widza go w tym samym miejscu: celownik musi w niego trafiac. */
@@ -190,6 +209,7 @@ public final class Ciosy implements Listener {
         c.spust.ladowanie = Spojrzenie.ladowanie(p);
         boolean licz = !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle() && !this.plugin.lagging();
         c.licz(t -> m[t & 63] != null && m[t & 63][0] == t ? java.util.Arrays.copyOfRange(m[t & 63], 1, 5) : null, licz);
+        if ((tick + p.getEntityId()) % 5 == 0) this.aura(p, s, str);
         if ((tick + p.getEntityId()) % 10 != 0) return;
         this.trigger(p, s, c.spust);
         if (!this.plugin.panelAktywny(CheckType.AIM)) return;
@@ -200,6 +220,54 @@ public final class Ciosy implements Listener {
         this.zablokuj(s, CheckType.AIM, (long) ((now - s.aimMs < 120000L ? kf.aimBlokada2 : kf.aimBlokada) * 1000.0));
         s.aimMs = now;
         this.zglos(p, CheckType.AIM, pw);
+    }
+
+    /** Aura z plynnym celownikiem (tryb Track): trzyma sie ciala, ktore przeskakuje, albo gracz idzie gdzie indziej, niz patrzy. */
+    private void aura(Player p, Stan s, Pakiety.Strumien str) {
+        if (!this.plugin.panelAktywny(CheckType.AIMLOCK) || Bloki.pomijaj(p) || p.isGliding() || p.isInsideVehicle()) return;
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        long now = System.currentTimeMillis(), ile = (long) (kf.skokBlokada * 1000.0);
+        // cheat dalej wlaczony: ciosy zostaja zablokowane, a do bana liczy sie to najwyzej raz na jedna blokade
+        boolean trwa = now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK;
+        String pw = null;
+        // po potwierdzonym wykryciu przez minute wystarcza slabszy slad, zeby ciosy zostaly zablokowane
+        double dryf = str.celownik.wyrokTrzymania(now - s.trzymaMs < 60000L ? kf.auraDryf * 1.35 : kf.auraDryf, 15);
+        if (dryf >= 0.0) {
+            // po pierwszych 15 probach tylko zabieramy ciosy, a liczymy dopiero, gdy potwierdzi to drugie tyle
+            boolean pewne = str.celownik.trzyma.nowych() >= 30 && str.celownik.wyrokTrzymania(kf.auraDryf, 30) >= 0.0;
+            if (!pewne && trwa) {
+                if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
+                return;
+            }
+            pw = String.format(Locale.US, "%scelownik przyklejony do ciala gracza (przesuwa sie o %.0f cm, czlowiek o 20 i wiecej)", pewne ? "" : "?", Math.max(1.0, dryf));
+            if (pewne) {
+                str.celownik.trzyma.policz();
+                s.trzymaMs = now;
+            }
+        } else if (s.cel != -1) {
+            int kroki = str.krok.wyrok(kf.krokIle, now);
+            if (kroki > 0 && trwa && now - s.krokiMs < ile) {
+                s.blokadaDo = now + ile;
+                return;
+            }
+            if (kroki > 0 && this.zaufanie.zle("krok-w-bok", p.getUniqueId())) pw = "patrzy na gracza, a idzie w inna strone (cichy celownik, " + kroki + " krokow)";
+        }
+        if (pw == null || this.test(p, CheckType.AIMLOCK, pw)) return;
+        s.krokiMs = now;
+        this.zablokuj(s, CheckType.AIMLOCK, ile);
+        this.zglos(p, CheckType.AIMLOCK, pw);
+    }
+
+    /** Przy kazdym ticku: predkosc gracza do liczenia krokow i to, czy w poblizu jest kogo bic. */
+    void krok(Player p, Pakiety.Strumien str) {
+        org.bukkit.attribute.AttributeInstance a = p.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED);
+        str.krok.predkosc = a == null || p.isInsideVehicle() || p.isGliding() || Pakiety.geyser(p) ? 0.0 : a.getValue();
+        if ((this.plugin.tickNow() + p.getEntityId()) % 10 != 0) return;
+        Location l = p.getLocation();
+        boolean sam = true;
+        for (Player q : p.getWorld().getPlayers()) sam &= q == p || q.getLocation().distanceSquared(l) > 144.0;
+        str.krok.sam = sam;
+        if (this.plugin.debugging(p)) this.plugin.debug(p, "[kroki] " + str.krok.stan());
     }
 
     /** TriggerBot: ciosy padaja za kazdym razem dokladnie wtedy, gdy staja sie mozliwe. */

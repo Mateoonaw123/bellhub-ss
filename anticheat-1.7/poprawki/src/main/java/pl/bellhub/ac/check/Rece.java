@@ -42,10 +42,12 @@ public final class Rece implements Listener {
     private final Vexorac plugin;
     private final Zaufanie zaufanie;
     private final Map<UUID, Stan> stany = new HashMap<UUID, Stan>();
+    final Skrzynie skrzynie;
 
     public Rece(Vexorac plugin, Zaufanie zaufanie) {
         this.plugin = plugin;
         this.zaufanie = zaufanie;
+        this.skrzynie = new Skrzynie(plugin);
     }
 
     private Stan stan(Player p) { return this.stany.computeIfAbsent(p.getUniqueId(), k -> new Stan()); }
@@ -73,6 +75,16 @@ public final class Rece implements Listener {
         final int slot = e.getRawSlot();
         Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.KLIK, q -> q.slot == slot);
         if (Bloki.pomijaj(p)) return;
+        if (this.plugin.panelAktywny(CheckType.CHESTSTEALER)) {
+            String zle = this.skrzynie.ocen(e, p, str, a);
+            if (zle != null && !this.test(p, CheckType.CHESTSTEALER, zle)) {
+                e.setCancelled(true);
+                if (this.skrzynie.cicho(p, zle)) return;
+                this.odswiez(p);
+                this.zglos(p, CheckType.CHESTSTEALER, zle);
+                return;
+            }
+        }
         CheckType typ = co(e, p);
         if (typ == null || !this.plugin.panelAktywny(typ)) return;
         Stan s = this.stan(p);

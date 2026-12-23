@@ -52,8 +52,10 @@ public final class Celownik {
     private int kroki;
     private Klatka poprz;
     private double pcx, pcz, ppcx = Double.NaN, ppcz;
+    private double stx = Double.NaN, stz;           // poprzednie miejsce celu prosto z serwera
     final Reakcja reakcja = new Reakcja();
     final Przyklejenie klej = new Przyklejenie();
+    final Trzymanie trzyma = new Trzymanie();
     final Spust spust = new Spust();
     /** Wysokosc oczu i zasieg ciosu gracza (ustawia serwer przed licz). */
     double oko = 1.62, zasieg = 3.0;
@@ -67,6 +69,8 @@ public final class Celownik {
         this.poprz = null;
         this.reakcja.przerwa();
         this.klej.przerwa();
+        this.trzyma.przerwa();
+        this.stx = Double.NaN;
         this.spust.przerwa();
     }
 
@@ -87,6 +91,8 @@ public final class Celownik {
                     this.cy = m.length > 2 ? m[2] : 0.0;
                     skok = true;
                 }
+                this.stx = skok ? Double.NaN : this.tx;
+                this.stz = this.tz;
                 this.tx = m[0];
                 this.tz = m[1];
                 if (m.length > 3) { this.ty = m[2]; this.wys = m[3]; }
@@ -104,6 +110,7 @@ public final class Celownik {
             if (!licz || skok || !k.ciagla || this.poprz == null || d < 1.0 || d > 6.5) {
                 this.reakcja.przerwa();
                 this.klej.przerwa();
+                this.trzyma.przerwa();
             } else {
                 double teraz = kat(this.cx, this.cz, k.x, k.z), bezCelu = kat(this.pcx, this.pcz, k.x, k.z), przed = kat(this.pcx, this.pcz, this.poprz.x, this.poprz.z);
                 this.reakcja.tick(k.yaw, teraz, bezCelu, przed);
@@ -112,6 +119,9 @@ public final class Celownik {
                 this.klej.tick(k.yaw, Sledzenie.wrap(teraz - bezCelu), teraz, bezCelu, trzeci ? kat(this.ppcx, this.ppcz, k.x, k.z) : bezCelu,
                         kat(this.cx, this.cz, k.px, k.pz), kat(this.pcx, this.pcz, k.px, k.pz),
                         kat(this.tx, this.tz, k.x, k.z), kat(this.tx, this.tz, k.px, k.pz));
+                boolean stare = !Double.isNaN(this.stx) && Math.hypot(this.stx - k.x, this.stz - k.z) <= Math.hypot(this.tx - k.x, this.tz - k.z);
+                this.trzyma.tick(k, this.tx, this.tz, Double.isNaN(this.stx) ? this.tx : this.stx, Double.isNaN(this.stx) ? this.tz : this.stz,
+                        stare ? this.stx : this.tx, stare ? this.stz : this.tz);
             }
             this.poprz = k;
             this.ppcx = this.pcx;
@@ -179,6 +189,17 @@ public final class Celownik {
         return "celownik rusza za graczem szybciej, niz czlowiek zdazy zareagowac";
     }
 
+    /**
+     * Aura, ktora trzyma celownik na ciele tam, gdzie przeciwnika postawil serwer. Na ekranie plynie on lagodnie, a z
+     * serwera przeskakuje co 2 ticki, wiec czlowiek nie moze skakac razem z nim.
+     *
+     * @return ile centymetrow plynie punkt na ciele przeciwnika albo -1, gdy celownik wyglada na ludzki
+     */
+    double wyrokTrzymania(double maxDryf, int prob) {
+        double q = this.trzyma.percentyl(0.85, prob);
+        if (q >= maxDryf) return -1.0;
+        return q * 100.0;
+    }
 
     private void reset() {
         this.klej.reset();
@@ -217,6 +238,60 @@ public final class Celownik {
             int n = this.ile();
             for (double[] b : this.blad) {
                 double[] s = java.util.Arrays.copyOf(b, n);
+                java.util.Arrays.sort(s);
+                naj = Math.min(naj, s[Math.min(n - 1, (int) (n * q))]);
+            }
+            return naj;
+        }
+    }
+
+    /**
+     * Celownik trzymany w jednym, najwyzej powoli plynacym miejscu na ciele przeciwnika, ktory szybko ucieka w bok. Program
+     * sam wybiera ten punkt (zwykle nie srodek) i przesuwa go po trochu, zeby wygladalo to na czlowieka. Czlowiek myli sie
+     * wtedy co tick o kilkanascie centymetrow, bo widzi przeciwnika z opoznieniem i dopiero go goni.
+     */
+    static final class Trzymanie {
+        private static final int N = 30, SPOSOBOW = 3;
+        private final double[][] zmiana = new double[SPOSOBOW][N];
+        private final int[] ile = new int[SPOSOBOW];
+        private final double[] pop = new double[SPOSOBOW];
+        private final double[] popX = new double[SPOSOBOW], popZ = new double[SPOSOBOW];
+        private int ciag;
+
+        private int policzone;
+
+        void przerwa() { this.ciag = 0; }
+        /** Ile prob przybylo od ostatniego policzonego wykrycia. */
+        int nowych() { return this.ile[0] - this.policzone; }
+        void policz() { this.policzone = this.ile[0]; }
+
+        /** @param cele pary (x, z): gdzie program mogl widziec przeciwnika w tym ticku */
+        void tick(Klatka k, double... cele) {
+            ++this.ciag;
+            for (int i = 0; i < SPOSOBOW; ++i) {
+                double cx = cele[2 * i], cz = cele[2 * i + 1], d = Math.hypot(cx - k.x, cz - k.z);
+                double blad = Sledzenie.wrap(k.yaw - kat(cx, cz, k.x, k.z));
+                double o = Math.abs(blad) < 60.0 ? Math.tan(Math.toRadians(blad)) * d : Double.NaN;      // ile kratek obok srodka celu
+                if (this.ciag > 4 && !Double.isNaN(o + this.pop[i])) {
+                    // o ile w bok przeskoczyl sam przeciwnik (wlasny ruch gracz zna od razu, wiec umie go wyrownac)
+                    double bok = Math.toRadians(Math.abs(Sledzenie.wrap(kat(cx, cz, k.x, k.z) - kat(this.popX[i], this.popZ[i], k.x, k.z)))) * d;
+                    if (bok >= MIN_BOK) this.zmiana[i][this.ile[i]++ % N] = Math.abs(o - this.pop[i]);
+                }
+                this.pop[i] = o;
+                this.popX[i] = cx;
+                this.popZ[i] = cz;
+            }
+        }
+
+        private static final double MIN_BOK = 0.2;
+
+        /** Percentyl przesuniecia (kratki na tick) dla najlepiej pasujacego sposobu, z co najmniej tylu prob. */
+        double percentyl(double q, int prob) {
+            double naj = 999.0;
+            for (int i = 0; i < SPOSOBOW; ++i) {
+                int n = Math.min(N, this.ile[i]);
+                if (n < prob) continue;
+                double[] s = java.util.Arrays.copyOf(this.zmiana[i], n);
                 java.util.Arrays.sort(s);
                 naj = Math.min(naj, s[Math.min(n - 1, (int) (n * q))]);
             }

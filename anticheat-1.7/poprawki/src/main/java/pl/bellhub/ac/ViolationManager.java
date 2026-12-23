@@ -107,7 +107,9 @@ public final class ViolationManager {
             CheckType.AUTOTOTEM, CheckType.CRITICALS, CheckType.AIMLOCK, CheckType.AUTOTRAP, CheckType.AUTOWEB,
             CheckType.SELFTRAP, CheckType.AUTOARMOR, CheckType.SPEEDMINE,
             // 1.7.110: liczy go Spust, stary sposob (CombatExtraCheck) tylko zgadywal
-            CheckType.TRIGGERBOT});
+            CheckType.TRIGGERBOT,
+            // 1.7.112: liczy go klasa Skrzynie; stary sposob patrzyl tylko na pierwsze klikniecie w co drugiej skrzyni
+            CheckType.CHESTSTEALER});
     /** Wykrycia, ktore porownuja gracza z miejscem celu, a to zalezy od lacza. */
     private static final Set<CheckType> ZALEZNE_OD_LACZA = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT);
     /** Starsze checki, ktore licza czynnosci na tick albo na sekunde: lag dowozi je naraz i kazdy wyglada wtedy jak cheat. */

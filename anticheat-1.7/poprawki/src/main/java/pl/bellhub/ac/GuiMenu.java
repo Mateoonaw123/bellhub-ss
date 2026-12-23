@@ -96,7 +96,7 @@ public class GuiMenu implements Listener {
         opis(CheckType.FASTPLACE, Kategoria.BLOKI, Material.DISPENSER, "Stawia bloki za szybko");
         opis(CheckType.AIRPLACE, Kategoria.BLOKI, Material.LIGHT_BLUE_STAINED_GLASS, "Stawia bloki w powietrzu");
         opis(CheckType.GHOSTHAND, Kategoria.BLOKI, Material.ENDER_CHEST, "Otwiera skrzynie przez sciane");
-        opis(CheckType.CHESTSTEALER, Kategoria.BLOKI, Material.HOPPER, "Oproznia skrzynie szybciej niz czlowiek");
+        opis(CheckType.CHESTSTEALER, Kategoria.BLOKI, Material.HOPPER, "Oproznia skrzynie za gracza: wszystko naraz albo szybciej niz czlowiek");
         opis(CheckType.FASTUSE, Kategoria.BLOKI, Material.HONEY_BOTTLE, "Je, pije albo strzela za szybko");
     }
 

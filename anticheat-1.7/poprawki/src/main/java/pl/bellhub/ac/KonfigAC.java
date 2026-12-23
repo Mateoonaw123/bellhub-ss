@@ -82,8 +82,8 @@ public final class KonfigAC {
     public volatile long scaffoldOknoMs;
 
     // odrzut, celownik, ekwipunek, stawianie i kopanie
-    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
-    public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki;
+    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja;
     public volatile long kbZapasMs;
     // gracze z lagiem
     public volatile boolean lagLagodniej;
@@ -124,6 +124,12 @@ public final class KonfigAC {
         new Prog("checki.crystal.zapas-zasiegu", 0.15, 0, 3, (k, v) -> k.krysztalZapas = v),
         new Prog("checki.aimlock.ile-skokow", 3, 2, 20, (k, v) -> k.skokIle = (int) v),
         new Prog("checki.aimlock.blokada-ciosow-sekund", 3.0, 0, 60, (k, v) -> k.skokBlokada = v),
+        new Prog("checki.aimlock.ciosy-z-przelaczanym-sprintem", 2, 1, 20, (k, v) -> k.sprintIle = (int) v),
+        new Prog("checki.aimlock.kroki-w-inna-strone", 8, 5, 16, (k, v) -> k.krokIle = (int) v),
+        new Prog("checki.aimlock.max-dryf-celownika", 0.075, 0.02, 0.09, (k, v) -> k.auraDryf = v),
+        new Prog("checki.cheststealer.przedmioty-naraz", 3, 2, 54, (k, v) -> k.skrzyniaNaraz = (int) v),
+        new Prog("checki.cheststealer.przedmioty-na-sekunde", 15, 5, 100, (k, v) -> k.skrzyniaNaSekunde = (int) v),
+        new Prog("checki.cheststealer.min-reakcja-ms", 100, 0, 120, (k, v) -> k.skrzyniaReakcja = (int) v),
         new Prog("checki.aim.max-blad-stopni", 0.35, 0.05, 1, (k, v) -> k.aimBlad = v),
         new Prog("checki.aim.pewnosc", 9.0, 7.2, 50, (k, v) -> k.aimPewnosc = v),
         new Prog("checki.aim.blokada-ciosow-sekund", 4.0, 0, 60, (k, v) -> k.aimBlokada = v),
