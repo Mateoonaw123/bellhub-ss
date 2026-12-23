@@ -206,8 +206,7 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
-            this.plugin.reloadConfig();
-            this.send(commandSender, "<green>Przeladowano konfiguracje (config + anticheat.yml).");
+            this.plugin.gui().raportReload(commandSender);
             return true;
         }
 
@@ -216,46 +215,21 @@ public final class AcCommand implements TabExecutor {
             boolean ok = commandSender.hasPermission("bellhubac.admin")
                     || this.can(commandSender, "reload") || !(commandSender instanceof Player);
             if (!ok) { this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144.")); return true; }
-            pl.bellhub.ac.Kalibracja kal = this.plugin.kalibracja();
-            String tryb = args.length >= 2 ? args[1].toLowerCase() : "";
-            if (tryb.equals("czysty") || tryb.equals("clean")) {
-                kal.wyczysc(true, false);
-                kal.ustawTryb(pl.bellhub.ac.Kalibracja.Tryb.CZYSTY);
-                this.send(commandSender, "<green><bold>TEST CZYSTY</bold></green> <gray>- lataj/biegaj BEZ cheatow. Potem: <white>/ac test cheat");
+            this.test(commandSender, args);
+            return true;
+        }
+
+        // /ac historia <nick> - co gracz robil (z historia.log)
+        if (sub.equals("historia") || sub.equals("history")) {
+            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "list")) {
+                this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
-            if (tryb.equals("cheat") || tryb.equals("cheaty")) {
-                kal.wyczysc(false, true);
-                kal.ustawTryb(pl.bellhub.ac.Kalibracja.Tryb.CHEAT);
-                this.send(commandSender, "<red><bold>TEST CHEAT</bold></red> <gray>- wlacz cheaty i uzywaj ich. Potem: <white>/ac test wynik");
+            if (args.length < 2) {
+                this.send(commandSender, "<gray>U\u017cycie: <white>/ac historia <nick>");
                 return true;
             }
-            if (tryb.equals("stop")) {
-                kal.ustawTryb(pl.bellhub.ac.Kalibracja.Tryb.WYLACZONY);
-                this.send(commandSender, "<gray>Test zatrzymany. <white>/ac test wynik</white> pokaze porownanie.");
-                return true;
-            }
-            if (tryb.equals("wynik") || tryb.equals("porownaj")) {
-                kal.ustawTryb(pl.bellhub.ac.Kalibracja.Tryb.WYLACZONY);
-                this.send(commandSender, "<gold><bold>── Kalibracja: czysty vs cheat ──");
-                for (String m : pl.bellhub.ac.Kalibracja.METRYKI) {
-                    if (kal.czysteProbki(m) <= 0 && kal.cheatProbki(m) <= 0) continue;
-                    boolean r = kal.rozroznialna(m);
-                    this.send(commandSender, (r ? "<green>[OK] " : "<red>[X] ") + "<white>" + m + "</white> <gray>czysty="
-                            + String.format("%.2f", kal.czystyMax(m)) + " cheat=" + String.format("%.2f", kal.cheatMax(m))
-                            + (r ? " <gray>-> prog <yellow>" + String.format("%.2f", kal.proponowanyProg(m)) : " <red>(nierozroznialne)"));
-                }
-                this.send(commandSender, "<gray>Zastosuj progi: <white>/ac test zastosuj");
-                return true;
-            }
-            if (tryb.equals("zastosuj") || tryb.equals("apply")) {
-                kal.ustawTryb(pl.bellhub.ac.Kalibracja.Tryb.WYLACZONY);
-                java.util.List<String> rap = this.plugin.konfigAC().zastosujKalibracje(kal);
-                this.send(commandSender, "<green><bold>Zastosowano kalibracje:");
-                for (String l : rap) this.send(commandSender, "<gray>- " + l);
-                return true;
-            }
-            this.send(commandSender, "<gold>Kalibracja:</gold> <white>/ac test czysty</white> -> <white>/ac test cheat</white> -> <white>/ac test wynik</white> -> <white>/ac test zastosuj");
+            if (this.plugin.banLista() != null) this.plugin.banLista().pokazHistorie(commandSender, args[1]);
             return true;
         }
 
@@ -285,10 +259,60 @@ public final class AcCommand implements TabExecutor {
         return true;
     }
 
+    /** /ac test czysty|cheat [nick], stop, wynik, zastosuj - kalibracja progow na jednym graczu. */
+    private void test(CommandSender s, String[] args) {
+        Kalibracja kal = this.plugin.kalibracja();
+        String co = args.length >= 2 ? args[1].toLowerCase() : "";
+        switch (co) {
+            case "czysty", "cheat" -> {
+                Player kto = args.length >= 3 ? org.bukkit.Bukkit.getPlayerExact(args[2]) : (s instanceof Player p ? p : null);
+                if (kto == null) {
+                    this.send(s, args.length >= 3 ? "<red>Nie ma online gracza: <white>" + args[2] : "<gray>Z konsoli podaj nick: <white>/ac test " + co + " <nick>");
+                    return;
+                }
+                if (this.plugin.ruch() == null) {
+                    this.send(s, "<red>Antycheat nie jest aktywny, wi\u0119c nie ma czego mierzy\u0107.");
+                    return;
+                }
+                boolean czysty = co.equals("czysty");
+                kal.start(czysty ? Kalibracja.Tryb.CZYSTY : Kalibracja.Tryb.CHEAT, kto);
+                String opis = czysty
+                        ? "<green><bold>TEST CZYSTY</bold></green> <gray>- przez 1-2 minuty biegaj, skacz i walcz <white>BEZ cheat\u00f3w</white>. Potem <white>/ac test cheat"
+                        : "<red><bold>TEST CHEAT</bold></red> <gray>- w\u0142\u0105cz cheaty i u\u017cywaj ich. Teraz nie cofam i nie banuj\u0119. Potem <white>/ac test wynik";
+                this.send(kto, opis);
+                if (kto != s) this.send(s, "<gray>Test (" + co + ") zacz\u0119ty dla <white>" + kto.getName());
+            }
+            case "stop" -> {
+                kal.stop();
+                this.send(s, "<gray>Test zatrzymany. Por\u00f3wnanie: <white>/ac test wynik");
+            }
+            case "wynik" -> {
+                kal.stop();
+                this.send(s, "<gold><bold>Czysty kontra cheat</bold></gold> <gray>(" + kal.testerNick() + ")");
+                boolean cos = false;
+                for (String m : Kalibracja.METRYKI) {
+                    if (kal.czysteProbki(m) <= 0 && kal.cheatProbki(m) <= 0) continue;
+                    cos = true;
+                    boolean r = kal.rozroznialna(m);
+                    this.send(s, (r ? "<green>[OK] " : "<red>[X] ") + "<white>" + m + "</white> <gray>czysty "
+                            + String.format(java.util.Locale.US, "%.3f", kal.czystyMax(m)) + ", cheat " + String.format(java.util.Locale.US, "%.3f", kal.cheatMax(m))
+                            + (r ? ", nowy pr\u00f3g <yellow>" + String.format(java.util.Locale.US, "%.3f", kal.proponowanyProg(m)) : " <red>(nie wida\u0107 r\u00f3\u017cnicy)"));
+                }
+                this.send(s, cos ? "<gray>Zapisz progi: <white>/ac test zastosuj" : "<gray>Brak danych. Zacznij od <white>/ac test czysty");
+            }
+            case "zastosuj" -> {
+                kal.stop();
+                this.send(s, "<green><bold>Kalibracja zapisana:");
+                for (String l : this.plugin.konfigAC().zastosujKalibracje(kal)) this.send(s, "<gray>- " + l);
+            }
+            default -> this.send(s, "<gold>Kalibracja:</gold> <white>/ac test czysty</white>, potem <white>/ac test cheat</white>, <white>/ac test wynik</white> i <white>/ac test zastosuj");
+        }
+    }
+
     public List<String> onTabComplete(CommandSender commandSender, Command command, String label, String[] args) {
         ArrayList<String> lista = new ArrayList<String>();
         if (args.length == 1) {
-            for (String s : List.of("id", "gui", "list", "nazwa", "alerts", "bossbar", "test", "reload")) {
+            for (String s : List.of("id", "gui", "list", "historia", "nazwa", "alerts", "bossbar", "test", "reload")) {
                 if (s.startsWith(args[0].toLowerCase())) lista.add(s);
             }
         } else if (args.length == 2) {
@@ -297,7 +321,11 @@ public final class AcCommand implements TabExecutor {
                 for (String s : List.of("on", "off")) if (s.startsWith(args[1].toLowerCase())) lista.add(s);
             } else if (s0.equals("test") || s0.equals("kalibracja")) {
                 for (String s : List.of("czysty", "cheat", "stop", "wynik", "zastosuj")) if (s.startsWith(args[1].toLowerCase())) lista.add(s);
+            } else if (s0.equals("historia") || s0.equals("debug")) {
+                return null;    // nicki graczy online
             }
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("test")) {
+            return null;
         }
         return lista;
     }

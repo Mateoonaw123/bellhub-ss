@@ -65,7 +65,6 @@ import pl.bellhub.ac.check.ClickCheck;
 import pl.bellhub.ac.check.CombatCheck;
 import pl.bellhub.ac.check.CombatExtraCheck;
 import pl.bellhub.ac.check.ElytraCheck;
-import pl.bellhub.ac.check.FlyCheck;
 import pl.bellhub.ac.check.InventoryCheck;
 import pl.bellhub.ac.check.MovementCheck;
 import pl.bellhub.ac.check.NoSlowCheck;
@@ -132,8 +131,19 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB,
         // 1.7.64: NoFall / Air Movement (strafe) / Invalid Movement
         pl.bellhub.ac.check.CheckType.NOFALL, pl.bellhub.ac.check.CheckType.STRAFE,
-        pl.bellhub.ac.check.CheckType.INVMOVE, pl.bellhub.ac.check.CheckType.AIRWALK
+        pl.bellhub.ac.check.CheckType.INVMOVE, pl.bellhub.ac.check.CheckType.AIRWALK,
+        // 1.7.105: te checki blokowaly juz wczesniej, ale po cichu i nie dalo sie ich wylaczyc
+        pl.bellhub.ac.check.CheckType.VELOCITY, pl.bellhub.ac.check.CheckType.WALLHIT,
+        pl.bellhub.ac.check.CheckType.MULTITASK, pl.bellhub.ac.check.CheckType.WEAPONSWAP,
+        pl.bellhub.ac.check.CheckType.CRYSTAL, pl.bellhub.ac.check.CheckType.ANCHOR,
+        pl.bellhub.ac.check.CheckType.NUKER, pl.bellhub.ac.check.CheckType.FASTPLACE,
+        pl.bellhub.ac.check.CheckType.AIRPLACE, pl.bellhub.ac.check.CheckType.GHOSTHAND,
+        pl.bellhub.ac.check.CheckType.CHESTSTEALER, pl.bellhub.ac.check.CheckType.FASTUSE
     };
+    private static final Set<pl.bellhub.ac.check.CheckType> W_PANELU = Set.of(PANEL_CHECKI);
+    private pl.bellhub.ac.check.RuchMonitor ruch;
+    /** Silnik ruchu (null, dopoki plugin nie jest aktywny). */
+    public pl.bellhub.ac.check.RuchMonitor ruch() { return this.ruch; }
     private static final pl.bellhub.ac.check.CheckType[] PANEL_DOMYSLNE = {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
         pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA,
@@ -227,12 +237,11 @@ implements Listener {
         Bukkit.getPluginManager().registerEvents((Listener)this.combatExtra, (Plugin)this);
         this.cheats = new CheatCheck(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.cheats, (Plugin)this);
-        Bukkit.getPluginManager().registerEvents((Listener)new FlyCheck(this), (Plugin)this);
-        Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.WebCheck(this), (Plugin)this);
         Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.EventowkaCheck(this), (Plugin)this);
-        Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.FlyMonitor(this), (Plugin)this);
-        Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.SpeedTimerMonitor(this), (Plugin)this);
-        Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.MovementMonitor(this), (Plugin)this);
+        // zamrozenie przed silnikiem ruchu; caly ruch (fly, speed, timer, jesus, most...) liczy jeden RuchMonitor
+        Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.Zamrozenie(this), (Plugin)this);
+        this.ruch = new pl.bellhub.ac.check.RuchMonitor(this);
+        Bukkit.getPluginManager().registerEvents((Listener)this.ruch, (Plugin)this);
         this.packets = new PacketCheck(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.packets, (Plugin)this);
         Bukkit.getOnlinePlayers().forEach(this.packets::add);
@@ -250,8 +259,8 @@ implements Listener {
         this.getLogger().info("Vexorac aktywny (licencja OK).");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
         this.loadPanel();
-        // nakladamy "wlaczony" z plikow per-check (wykrywanie/<check>.yml) na panel
-        if (this.konfigAC != null) this.konfigAC.zastosujPanel(this);
+        // "wlaczony" z mozg.yml / wykrywanie/checki.yml nakladamy na panel
+        this.konfigAC.zastosujPanel(this);
         this.api = new ApiServer(this, this.panelPort, this.panelToken);
         this.api.start();
         this.getLogger().info("==================================================");
@@ -293,9 +302,7 @@ implements Listener {
     }
 
     public void reloadConfig() {
-        this.konfig.wczytaj();
-        if (this.konfigAC != null) { this.konfigAC.wczytaj(); this.konfigAC.zastosujPanel(this); }
-        this.zastosujNazwe();
+        this.reload();
     }
 
     /** Nazwa antycheata (nazwaAC) jest zrodlem prawdy: nadpisuje settings.name (= %name% na
@@ -352,12 +359,19 @@ implements Listener {
         this.remembered.clear();
     }
 
-    public void reload() {
-        this.reloadConfig();
+    /** Pelne przeladowanie wszystkich plikow (/ac reload i przycisk w GUI). Zwraca pliki z bledem. */
+    public List<String> reload() {
+        this.konfig.wczytaj();
+        List<String> bledy = new ArrayList<String>(this.konfig.bledy());
+        bledy.addAll(this.konfigAC.wczytaj());
         this.settings = new Settings(this.getConfig());
         this.zastosujNazwe();
-        this.scheduleDecay();
-        this.bossBar.start();
+        if (this.zarejestrowano) {
+            this.konfigAC.zastosujPanel(this);
+            this.scheduleDecay();
+            this.bossBar.start();
+        }
+        return bledy;
     }
 
     // ================= PANEL ZDALNY (API) =================
@@ -378,19 +392,41 @@ implements Listener {
     public java.util.Set<pl.bellhub.ac.check.CheckType> panelAktywne() { return this.panelAktywne; }
 
     public void setCheckAktywny(pl.bellhub.ac.check.CheckType ct, boolean on) {
-        if (on) this.panelAktywne.add(ct); else this.panelAktywne.remove(ct);
-        this.savePanel();
-        // trwale zapisz tez do pliku per-check (wykrywanie/<check>.yml), by toggle GUI przetrwal restart
-        if (this.konfigAC != null) this.konfigAC.ustawWlaczony(ct, on);
+        this.przelacz(java.util.Collections.singletonMap(ct, on));
     }
 
     public void setWszystkieAktywne(boolean on) {
-        if (on) {
-            for (pl.bellhub.ac.check.CheckType ct : PANEL_CHECKI) this.panelAktywne.add(ct);
-        } else {
-            this.panelAktywne.clear();
+        Map<pl.bellhub.ac.check.CheckType, Boolean> stany = new java.util.EnumMap<pl.bellhub.ac.check.CheckType, Boolean>(pl.bellhub.ac.check.CheckType.class);
+        for (pl.bellhub.ac.check.CheckType ct : PANEL_CHECKI) stany.put(ct, on);
+        this.przelacz(stany);
+    }
+
+    /** Przelaczenie z GUI/panelu zdalnego: od razu dziala i zostaje po restarcie oraz /ac reload. */
+    private void przelacz(Map<pl.bellhub.ac.check.CheckType, Boolean> stany) {
+        this.ustawPanel(stany);
+        this.konfigAC.ustawWlaczone(stany);
+    }
+
+    /** Ustaw stan checkow i jednym zapisem zachowaj panel.yml. */
+    void ustawPanel(Map<pl.bellhub.ac.check.CheckType, Boolean> stany) {
+        for (Map.Entry<pl.bellhub.ac.check.CheckType, Boolean> e : stany.entrySet()) {
+            if (e.getValue()) this.panelAktywne.add(e.getKey()); else this.panelAktywne.remove(e.getKey());
         }
+        this.wylaczNieaktywne();
         this.savePanel();
+    }
+
+    /**
+     * Stare checki patrza na settings.enabled, a nie na panel - dlatego wylaczony w GUI Reach dalej blokowal ciosy.
+     * Tu panel staje sie jedynym wlacznikiem, a stare checki ruchu sa zgaszone na stale (liczy je RuchMonitor).
+     */
+    private void wylaczNieaktywne() {
+        for (pl.bellhub.ac.check.CheckType ct : pl.bellhub.ac.check.CheckType.values()) {
+            Settings.CheckSettings cs = this.settings.check(ct);
+            if (cs == null) continue;
+            if (ViolationManager.SILNIK_RUCHU.contains(ct)) cs.enabled = false;
+            else if (W_PANELU.contains(ct)) cs.enabled = this.panelAktywne.contains(ct);
+        }
     }
 
     private java.io.File panelPlik() {
@@ -409,7 +445,7 @@ implements Listener {
             }
             this.panelAktywne.clear();
             java.util.List<String> lista = y.getStringList("aktywne");
-            if (nowy || lista == null || lista.isEmpty()) {
+            if (nowy || !y.isSet("aktywne")) {
                 for (pl.bellhub.ac.check.CheckType ct : PANEL_DOMYSLNE) this.panelAktywne.add(ct);
             } else {
                 for (String s : lista) {

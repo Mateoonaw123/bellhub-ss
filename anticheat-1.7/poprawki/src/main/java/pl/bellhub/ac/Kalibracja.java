@@ -1,71 +1,102 @@
 package pl.bellhub.ac;
 
+import java.util.Arrays;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.entity.Player;
 
 /**
- * KALIBRACJA: labeled uczenie z dwoch testow.
- *  1) /ac test czysty  -> admin lata/biega BEZ cheatow, zbieramy "czyste" metryki.
- *  2) /ac test cheat   -> admin wlacza cheaty, zbieramy "cheat" metryki.
- *  3) /ac test wynik   -> porownanie: dla kazdej metryki prog = czysty_szczyt * margines,
- *     o ile cheat realnie przebija ten prog (czyli da sie rozroznic).
- *  4) /ac test zastosuj-> zapisuje policzone progi do configu (blokuje cheaty, nie czystych).
+ * KALIBRACJA: porownanie dwoch testow JEDNEGO gracza (testera), a nie calego serwera.
+ *  1) /ac test czysty   - tester biega i skacze BEZ cheatow,
+ *  2) /ac test cheat    - ten sam tester wlacza cheaty (w tym czasie nie jest cofany ani karany),
+ *  3) /ac test wynik    - porownanie obu testow,
+ *  4) /ac test zastosuj - progi trafiaja do mozg.yml i wykrywanie/checki.yml.
  *
- * Zbieramy max dla kazdej metryki osobno w kubelku CZYSTY i CHEAT. To daje twarde, mierzalne
- * progi "co blokowac na TYM serwerze" - dokladnie o to prosil Mateusz.
+ * Bierzemy wartosc, ktorej 99,5% probek nie przekracza, a nie pojedynczy rekord - jeden lag albo
+ * teleport nie moze rozregulowac progu.
  */
 public final class Kalibracja {
     public enum Tryb { WYLACZONY, CZYSTY, CHEAT }
 
-    private volatile Tryb tryb = Tryb.WYLACZONY;
-    // metryka -> [max, liczba_probek]
-    private final Map<String, double[]> czysty = new ConcurrentHashMap<String, double[]>();
-    private final Map<String, double[]> cheat = new ConcurrentHashMap<String, double[]>();
-
-    // margines nad czystym szczytem (zapas anty-falszywka). Prog = czysty_max * MARGINES.
+    /** Zapas nad czystym wynikiem. Prog = czysty * MARGINES. */
     public static final double MARGINES = 1.08;
+    /** Tester sam wraca pod kontrole po tylu minutach, nawet gdy zapomni wylaczyc testu. */
+    public static final long MAKS_CZAS_MS = 10L * 60_000L;
 
-    // metryki ktore kalibrujemy i ich czytelne nazwy
     public static final String[] METRYKI = {
-        "speed-ziemia", "speed-powietrze", "skok-wysokosc", "timer-ratio"
+        "speed-ziemia", "speed-powietrze", "speed-nadmiar", "skok-wysokosc", "timer-ratio"
     };
 
-    public Tryb tryb() { return this.tryb; }
+    private static final int MAKS_PROBEK = 12000;
 
-    public void ustawTryb(Tryb t) { this.tryb = t == null ? Tryb.WYLACZONY : t; }
+    private static final class Probki {
+        private final double[] t = new double[MAKS_PROBEK];
+        private long ile;
 
-    public void wyczysc(boolean czysteTez, boolean cheatTez) {
-        if (czysteTez) this.czysty.clear();
-        if (cheatTez) this.cheat.clear();
+        synchronized void dodaj(double v) { this.t[(int) (this.ile++ % MAKS_PROBEK)] = v; }
+
+        synchronized long ile() { return this.ile; }
+
+        /** Wartosc, ktorej nie przekracza dany ulamek probek. */
+        synchronized double percentyl(double q) {
+            int n = (int) Math.min(this.ile, MAKS_PROBEK);
+            if (n == 0) return 0.0;
+            double[] k = Arrays.copyOf(this.t, n);
+            Arrays.sort(k);
+            return k[Math.max(0, Math.min(n - 1, (int) Math.ceil(q * n) - 1))];
+        }
     }
 
-    /** Wrzuc probke metryki do aktywnego kubelka (nic nie robi gdy tryb WYLACZONY). */
-    public void probka(String metryka, double wartosc) {
-        if (this.tryb == Tryb.WYLACZONY) return;
-        if (Double.isNaN(wartosc) || Double.isInfinite(wartosc) || wartosc <= 0.0) return;
-        Map<String, double[]> cel = this.tryb == Tryb.CZYSTY ? this.czysty : this.cheat;
-        double[] d = cel.get(metryka);
-        if (d == null) { d = new double[]{0.0, 0.0}; cel.put(metryka, d); }
-        if (wartosc > d[0]) d[0] = wartosc;
-        d[1] = d[1] + 1.0;
+    private volatile Tryb tryb = Tryb.WYLACZONY;
+    private volatile UUID tester;
+    private volatile String testerNick = "";
+    private volatile long koniec;
+    private final Map<String, Probki> czysty = new ConcurrentHashMap<String, Probki>();
+    private final Map<String, Probki> cheat = new ConcurrentHashMap<String, Probki>();
+
+    public Tryb tryb() {
+        if (this.tryb != Tryb.WYLACZONY && System.currentTimeMillis() > this.koniec) this.stop();
+        return this.tryb;
     }
 
-    public double czystyMax(String m) { double[] d = this.czysty.get(m); return d == null ? 0.0 : d[0]; }
-    public double cheatMax(String m)  { double[] d = this.cheat.get(m);  return d == null ? 0.0 : d[0]; }
-    public long czysteProbki(String m){ double[] d = this.czysty.get(m); return d == null ? 0L : (long) d[1]; }
-    public long cheatProbki(String m) { double[] d = this.cheat.get(m);  return d == null ? 0L : (long) d[1]; }
+    public String testerNick() { return this.testerNick; }
 
-    /** Proponowany prog dla metryki: czysty_szczyt * margines. 0 gdy brak danych czystych. */
-    public double proponowanyProg(String m) {
-        double cz = czystyMax(m);
-        if (cz <= 0.0) return 0.0;
-        return cz * MARGINES;
+    public void start(Tryb t, Player kto) {
+        (t == Tryb.CZYSTY ? this.czysty : this.cheat).clear();
+        this.tester = kto.getUniqueId();
+        this.testerNick = kto.getName();
+        this.koniec = System.currentTimeMillis() + MAKS_CZAS_MS;
+        this.tryb = t;
     }
 
-    /** Czy metryka pozwala rozroznic cheat od czystego (cheat przebija proponowany prog). */
+    public void stop() { this.tryb = Tryb.WYLACZONY; }
+
+    /** Czy ten gracz wlasnie robi test (mierzymy go, ale nie cofamy i nie karzemy). */
+    public boolean testuje(Player p) {
+        return p != null && this.tryb != Tryb.WYLACZONY && p.getUniqueId().equals(this.tester) && this.tryb() != Tryb.WYLACZONY;
+    }
+
+    public void probka(Player p, String metryka, double wartosc) {
+        if (!this.testuje(p) || Double.isNaN(wartosc) || Double.isInfinite(wartosc) || wartosc <= 0.0) return;
+        (this.tryb == Tryb.CZYSTY ? this.czysty : this.cheat).computeIfAbsent(metryka, k -> new Probki()).dodaj(wartosc);
+    }
+
+    private static double wynik(Map<String, Probki> m, String metryka, double q) {
+        Probki p = m.get(metryka);
+        return p == null ? 0.0 : p.percentyl(q);
+    }
+
+    public double czystyMax(String m) { return wynik(this.czysty, m, 0.995); }
+    public double cheatMax(String m) { return wynik(this.cheat, m, 0.98); }
+    public long czysteProbki(String m) { Probki p = this.czysty.get(m); return p == null ? 0L : p.ile(); }
+    public long cheatProbki(String m) { Probki p = this.cheat.get(m); return p == null ? 0L : p.ile(); }
+
+    public double proponowanyProg(String m) { return this.czystyMax(m) * MARGINES; }
+
+    /** Czy ta miara odroznia cheat od czystej gry. Za krotki test (ponizej 100 probek) niczego nie dowodzi. */
     public boolean rozroznialna(String m) {
-        double prog = proponowanyProg(m);
-        double ch = cheatMax(m);
-        return prog > 0.0 && ch > prog;
+        double prog = this.proponowanyProg(m);
+        return prog > 0.0 && this.czysteProbki(m) >= 100L && this.cheatProbki(m) >= 20L && this.cheatMax(m) > prog;
     }
 }

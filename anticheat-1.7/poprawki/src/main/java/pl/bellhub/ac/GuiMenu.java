@@ -1,159 +1,402 @@
 package pl.bellhub.ac;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import pl.bellhub.ac.ViolationManager;
 import pl.bellhub.ac.check.CheckType;
+import pl.bellhub.ac.util.Kolory;
 
 /**
- * Jedno GUI do sterowania antycheatem (zamiast komend). Otwierane przez /bellhubac gui.
- * Strona glowna: wlacz/wylacz kazdy check + przyciski (wszystko on/off, tryb nauki, reload,
- * alerty, bossbar, gracze). Strona graczy: debug/nagrywanie i zerowanie punktow per gracz.
+ * Panel antycheata (/ac gui). Strona glowna to kategorie i przyciski, a w kazdej kategorii sa jej checki
+ * z opisem, progiem i informacja o banie. Lewy klik wlacza/wylacza check, prawy wlacza/wylacza bany za niego.
+ * Wszystko zapisuje sie do plikow, wiec zostaje po restarcie i /ac reload.
  */
 public class GuiMenu implements Listener {
-    private final BellHubAC plugin;
 
-    // sloty przyciskow na stronie glownej
-    private static final int SLOT_ALL_ON = 45;
-    private static final int SLOT_ALL_OFF = 46;
-    private static final int SLOT_NAUKA = 48;
-    private static final int SLOT_RELOAD = 49;
-    private static final int SLOT_ALERTY = 50;
-    private static final int SLOT_BOSSBAR = 51;
+    private enum Kategoria {
+        WALKA("Walka", Material.NETHERITE_SWORD, "#ff5f6d", "Zasieg, hitboxy, KillAura, AntiKB, krysztaly"),
+        RUCH("Ruch", Material.FEATHER, "#4facfe", "Fly, Speed, Timer, NoFall, Jesus, Spider"),
+        BLOKI("Bloki i ekwipunek", Material.GRASS_BLOCK, "#7bd88f", "Scaffold, Nuker, FastPlace, ChestStealer");
+
+        final String nazwa, kolor, opis;
+        final Material ikona;
+
+        Kategoria(String nazwa, Material ikona, String kolor, String opis) {
+            this.nazwa = nazwa;
+            this.ikona = ikona;
+            this.kolor = kolor;
+            this.opis = opis;
+        }
+    }
+
+    private record Opis(Kategoria kat, Material ikona, String tekst) {}
+
+    private static final Map<CheckType, Opis> OPISY = new EnumMap<CheckType, Opis>(CheckType.class);
+
+    static {
+        opis(CheckType.REACH, Kategoria.WALKA, Material.FISHING_ROD, "Bije z wiekszej odleglosci niz pozwala gra");
+        opis(CheckType.HITBOX, Kategoria.WALKA, Material.TARGET, "Trafia, choc nie celuje w gracza");
+        opis(CheckType.MULTIAURA, Kategoria.WALKA, Material.IRON_SWORD, "Bije kilku graczy naraz");
+        opis(CheckType.ELYTRA, Kategoria.WALKA, Material.ELYTRA, "AntyKomar: niemozliwe ciosy w locie na elytrze");
+        opis(CheckType.AUTOCLICKER, Kategoria.WALKA, Material.STONE_BUTTON, "Klika za szybko albo za rowno");
+        opis(CheckType.VELOCITY, Kategoria.WALKA, Material.SHIELD, "AntiKB: odrzut na niego nie dziala");
+        opis(CheckType.WALLHIT, Kategoria.WALKA, Material.BRICKS, "Bije przez sciane");
+        opis(CheckType.MULTITASK, Kategoria.WALKA, Material.GOLDEN_APPLE, "Bije w trakcie jedzenia albo z otwarta skrzynia");
+        opis(CheckType.WEAPONSWAP, Kategoria.WALKA, Material.MACE, "Zmienia bron w tym samym momencie, w ktorym bije");
+        opis(CheckType.CRYSTAL, Kategoria.WALKA, Material.END_CRYSTAL, "Stawia i wybucha krysztaly szybciej niz czlowiek");
+        opis(CheckType.ANCHOR, Kategoria.WALKA, Material.RESPAWN_ANCHOR, "Automatyczne kotwice odrodzenia");
+
+        opis(CheckType.FLY, Kategoria.RUCH, Material.FEATHER, "Lata, wisi w powietrzu albo opada za wolno");
+        opis(CheckType.AIRWALK, Kategoria.RUCH, Material.WHITE_WOOL, "Chodzi po powietrzu na stalej wysokosci");
+        opis(CheckType.SPEED, Kategoria.RUCH, Material.SUGAR, "Biega szybciej, niz pozwala gra");
+        opis(CheckType.TIMER, Kategoria.RUCH, Material.CLOCK, "Przyspiesza cala swoja gre");
+        opis(CheckType.HIGHJUMP, Kategoria.RUCH, Material.RABBIT_FOOT, "Skacze za wysoko");
+        opis(CheckType.STEP, Kategoria.RUCH, Material.STONE_STAIRS, "Wchodzi na caly blok bez skoku");
+        opis(CheckType.SPIDER, Kategoria.RUCH, Material.COBWEB, "Wspina sie po zwyklej scianie");
+        opis(CheckType.PHASE, Kategoria.RUCH, Material.GLASS, "Przechodzi przez bloki");
+        opis(CheckType.WATERWALK, Kategoria.RUCH, Material.LILY_PAD, "Jesus: chodzi po wodzie albo lawie");
+        opis(CheckType.FASTCLIMB, Kategoria.RUCH, Material.LADDER, "Wchodzi po drabinie za szybko");
+        opis(CheckType.NOFALL, Kategoria.RUCH, Material.HAY_BLOCK, "Nie dostaje obrazen od upadku");
+        opis(CheckType.STRAFE, Kategoria.RUCH, Material.COMPASS, "Skreca w powietrzu, jakby stal na ziemi");
+        opis(CheckType.INVMOVE, Kategoria.RUCH, Material.CHEST, "Biega z otwarta skrzynia");
+        opis(CheckType.WEBBYPASS, Kategoria.RUCH, Material.STRING, "Szybki w pajeczynie albo biegnie podczas jedzenia");
+
+        opis(CheckType.SCAFFOLD, Kategoria.BLOKI, Material.SCAFFOLDING, "Automatycznie buduje most pod nogami");
+        opis(CheckType.NUKER, Kategoria.BLOKI, Material.TNT, "Niszczy wiele blokow naraz");
+        opis(CheckType.FASTPLACE, Kategoria.BLOKI, Material.DISPENSER, "Stawia bloki za szybko");
+        opis(CheckType.AIRPLACE, Kategoria.BLOKI, Material.LIGHT_BLUE_STAINED_GLASS, "Stawia bloki w powietrzu");
+        opis(CheckType.GHOSTHAND, Kategoria.BLOKI, Material.ENDER_CHEST, "Otwiera skrzynie przez sciane");
+        opis(CheckType.CHESTSTEALER, Kategoria.BLOKI, Material.HOPPER, "Oproznia skrzynie szybciej niz czlowiek");
+        opis(CheckType.FASTUSE, Kategoria.BLOKI, Material.HONEY_BOTTLE, "Je, pije albo strzela za szybko");
+    }
+
+    private static void opis(CheckType t, Kategoria k, Material m, String tekst) { OPISY.put(t, new Opis(k, m, tekst)); }
+
+    private static Opis opisOf(CheckType t) {
+        return OPISY.getOrDefault(t, new Opis(Kategoria.BLOKI, Material.PAPER, t.display()));
+    }
+
+    private static final int ROZMIAR = 54;
+    /** Miejsca na checki w kategorii: srodek trzech wierszy (21 sztuk), ramka zostaje wolna. */
+    private static final int[] MIEJSCA = {
+        10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34
+    };
+    private static final int S_INFO = 4, S_WALKA = 20, S_RUCH = 22, S_BLOKI = 24;
+    private static final int S_ON = 37, S_OFF = 38, S_NAUKA = 39, S_RELOAD = 40, S_ALERTY = 41, S_BOSSBAR = 42, S_BANY = 43;
+    private static final int S_POWROT = 49;
+
+    private final BellHubAC plugin;
 
     public GuiMenu(BellHubAC plugin) {
         this.plugin = plugin;
     }
 
     private static final class Holder implements InventoryHolder {
-        String strona;
+        final Kategoria kat;          // null = strona glowna
+        final CheckType[] sloty = new CheckType[ROZMIAR];
         Inventory inv;
+        boolean potwierdzOff;
+
+        Holder(Kategoria kat) { this.kat = kat; }
+
+        @Override
         public Inventory getInventory() { return this.inv; }
     }
 
-    private int slotChecka(int i) {
-        return 10 + (i / 7) * 9 + (i % 7);
+    private static boolean mozeZmieniac(Player p) {
+        return p.hasPermission("bellhubac.admin") || p.hasPermission("bellhubac.command.reload");
     }
 
-    public void otworz(Player p) {
-        Holder h = new Holder();
-        h.strona = "main";
-        Inventory inv = Bukkit.createInventory((InventoryHolder)h, 54, Component.text("Vexorac - panel"));
-        h.inv = inv;
-        this.wypelnijMain(inv);
-        p.openInventory(inv);
+    private String nazwaAC() { return this.plugin.konfigAC().nazwaAC; }
+
+    public void otworz(Player p) { this.otworz(p, null); }
+
+    private void otworz(Player p, Kategoria kat) {
+        Holder h = new Holder(kat);
+        String tytul = "<gradient:#ff5f6d:#ffc371><bold>" + esc(this.nazwaAC()) + "</bold></gradient> <dark_gray>»</dark_gray> "
+                + (kat == null ? "<dark_gray>panel" : "<" + kat.kolor + ">" + kat.nazwa);
+        h.inv = Bukkit.createInventory(h, ROZMIAR, Kolory.tekst(tytul));
+        this.rysuj(h, p);
+        p.openInventory(h.inv);
     }
 
-    private void wypelnijMain(Inventory inv) {
-        inv.clear();
-        CheckType[] checki = this.plugin.panelChecki();
-        for (int i = 0; i < checki.length; ++i) {
-            CheckType ct = checki[i];
-            boolean on = this.plugin.panelAktywny(ct);
-            ItemStack it = this.item(on ? Material.LIME_WOOL : Material.RED_WOOL,
-                    (on ? "<green>" : "<red>") + ct.display(),
-                    List.of(on ? "<green>WLACZONY (serwer wykrywa)" : "<red>WYLACZONY (pomijany)",
-                            "<gray>Kliknij, aby " + (on ? "wylaczyc" : "wlaczyc")));
-            inv.setItem(this.slotChecka(i), it);
+    // ===================== RYSOWANIE =====================
+
+    private void rysuj(Holder h, Player p) {
+        ItemStack tlo = item(Material.BLACK_STAINED_GLASS_PANE, " ", List.of(), false);
+        ItemStack ramka = item(h.kat == null ? Material.ORANGE_STAINED_GLASS_PANE : switch (h.kat) {
+            case WALKA -> Material.RED_STAINED_GLASS_PANE;
+            case RUCH -> Material.LIGHT_BLUE_STAINED_GLASS_PANE;
+            case BLOKI -> Material.LIME_STAINED_GLASS_PANE;
+        }, " ", List.of(), false);
+        for (int i = 0; i < ROZMIAR; ++i) {
+            boolean brzeg = i < 9 || i >= ROZMIAR - 9 || i % 9 == 0 || i % 9 == 8;
+            h.inv.setItem(i, brzeg ? ramka : (h.kat == null ? tlo : null));
         }
-        inv.setItem(SLOT_ALL_ON, this.item(Material.EMERALD_BLOCK, "<green>Wlacz wszystkie",
-                List.of("<gray>Wszystkie checki ON")));
-        inv.setItem(SLOT_ALL_OFF, this.item(Material.REDSTONE_BLOCK, "<red>Wylacz wszystkie",
-                List.of("<gray>Wszystkie checki OFF")));
-        inv.setItem(SLOT_NAUKA, this.item(ViolationManager.trybNauki ? Material.WRITABLE_BOOK : Material.BOOK,
-                (ViolationManager.trybNauki ? "<green>" : "<gray>") + "Tryb nauki",
-                List.of(ViolationManager.trybNauki ? "<green>WLACZONY - nikt nie dostaje bana," : "<gray>WYLACZONY",
-                        "<gray>antycheat uczy sie poprawnego ruchu.", "<gray>Kliknij, aby przelaczyc")));
-        inv.setItem(SLOT_RELOAD, this.item(Material.SUNFLOWER, "<yellow>Przeladuj config",
-                List.of("<gray>Kliknij, aby zrobic reload")));
-        inv.setItem(SLOT_ALERTY, this.item(Material.BELL, "<gold>Alerty (dla Ciebie)",
-                List.of("<gray>Kliknij, aby wlaczyc/wylaczyc", "<gray>pokazywanie alertow Tobie")));
-        inv.setItem(SLOT_BOSSBAR, this.item(Material.PAINTING, "<aqua>BossBar (dla Ciebie)",
-                List.of("<gray>Kliknij, aby pokazac/ukryc pasek")));
+        java.util.Arrays.fill(h.sloty, null);
+        if (h.kat == null) this.rysujGlowna(h, p); else this.rysujKategorie(h, p);
     }
+
+    private void rysujGlowna(Holder h, Player p) {
+        Inventory inv = h.inv;
+        CheckType[] checki = this.plugin.panelChecki();
+        int on = 0;
+        for (CheckType t : checki) if (this.plugin.panelAktywny(t)) ++on;
+        KonfigAC k = this.plugin.konfigAC();
+        inv.setItem(S_INFO, item(Material.NETHER_STAR, "<gradient:#ff5f6d:#ffc371><bold>" + esc(this.nazwaAC()), List.of(
+                "<gray>Wersja: <white>" + this.plugin.getPluginMeta().getVersion(),
+                "<gray>Wlaczone checki: <white>" + on + "</white>/" + checki.length,
+                "<gray>TPS serwera: <white>" + String.format(Locale.US, "%.1f", Math.min(20.0, Bukkit.getTPS()[0])),
+                "",
+                "<gray>Ban po <white>" + k.progBan + "</white> wykryciach, na <white>" + dni(k.dniBana),
+                "<gray>Zamrozenie cheatera: " + (k.zamrozenieWlaczone ? "<green>tak</green> <gray>(od " + k.zamrozenieOdVl + " wykrycia)" : "<red>nie")), true));
+        inv.setItem(S_WALKA, this.kafelek(Kategoria.WALKA));
+        inv.setItem(S_RUCH, this.kafelek(Kategoria.RUCH));
+        inv.setItem(S_BLOKI, this.kafelek(Kategoria.BLOKI));
+
+        inv.setItem(S_ON, item(Material.LIME_DYE, "<green><bold>Wlacz wszystkie", List.of("<gray>Wlacza kazdy check w panelu"), false));
+        inv.setItem(S_OFF, h.potwierdzOff
+                ? item(Material.REDSTONE_BLOCK, "<red><bold>Na pewno?", List.of("<gray>Kliknij jeszcze raz, a antycheat", "<gray>przestanie pilnowac graczy"), true)
+                : item(Material.RED_DYE, "<red><bold>Wylacz wszystkie", List.of("<gray>Wylacza kazdy check w panelu"), false));
+        boolean nauka = ViolationManager.trybNauki;
+        inv.setItem(S_NAUKA, item(nauka ? Material.WRITABLE_BOOK : Material.BOOK, "<yellow><bold>Tryb nauki", List.of(
+                nauka ? "<green>● WLACZONY</green> <gray>- nikt nie dostaje bana" : "<red>● WYLACZONY",
+                "<gray>Antycheat tylko patrzy i pokazuje alerty.",
+                "",
+                "<yellow>Kliknij, aby przelaczyc"), nauka));
+        inv.setItem(S_RELOAD, item(Material.SUNFLOWER, "<gold><bold>Przeladuj ustawienia", List.of(
+                "<gray>Wczytuje mozg.yml, checki.yml", "<gray>i anticheat.yml bez restartu serwera"), false));
+        boolean alerty = !this.plugin.violations().alertsDisabled.contains(p.getUniqueId());
+        inv.setItem(S_ALERTY, item(Material.BELL, "<aqua><bold>Twoje alerty", List.of(
+                alerty ? "<green>● WLACZONE" : "<red>● WYLACZONE", "<gray>Dotyczy tylko Ciebie", "", "<yellow>Kliknij, aby przelaczyc"), alerty));
+        inv.setItem(S_BOSSBAR, item(Material.PAINTING, "<aqua><bold>Twoj BossBar", List.of(
+                "<gray>Pasek z ostatnimi wykryciami,", "<gray>dotyczy tylko Ciebie", "", "<yellow>Kliknij, aby pokazac/ukryc"), false));
+        inv.setItem(S_BANY, item(Material.PLAYER_HEAD, "<red><bold>Zbanowani gracze", List.of(
+                "<gray>Kto, za co i kiedy.", "<gray>Tam tez odbanujesz niewinnego.", "", "<yellow>Kliknij, aby otworzyc"), false));
+    }
+
+    private ItemStack kafelek(Kategoria k) {
+        int ile = 0, on = 0;
+        StringBuilder off = new StringBuilder();
+        for (CheckType t : this.plugin.panelChecki()) {
+            if (opisOf(t).kat() != k) continue;
+            ++ile;
+            if (this.plugin.panelAktywny(t)) ++on;
+            else off.append(off.length() == 0 ? "" : ", ").append(t.nazwaAlert());
+        }
+        List<String> lore = new ArrayList<String>();
+        lore.add("<gray>" + k.opis);
+        lore.add("");
+        lore.add("<gray>Wlaczone: " + (on == ile ? "<green>" : (on == 0 ? "<red>" : "<yellow>")) + on + "/" + ile + "  " + pasek(on, ile));
+        if (off.length() > 0) lore.add("<gray>Wylaczone: <red>" + skroc(off.toString(), 60));
+        lore.add("");
+        lore.add("<yellow>Kliknij, aby otworzyc");
+        return item(k.ikona, "<" + k.kolor + "><bold>" + k.nazwa, lore, on > 0);
+    }
+
+    private void rysujKategorie(Holder h, Player p) {
+        int i = 0;
+        for (CheckType t : this.plugin.panelChecki()) {
+            if (opisOf(t).kat() != h.kat || i >= MIEJSCA.length) continue;
+            int slot = MIEJSCA[i++];
+            h.sloty[slot] = t;
+            h.inv.setItem(slot, this.kafelek(t, h.kat));
+        }
+        h.inv.setItem(S_POWROT, item(Material.ARROW, "<white><bold>Powrot", List.of("<gray>Do strony glownej"), false));
+    }
+
+    private ItemStack kafelek(CheckType t, Kategoria kat) {
+        KonfigAC k = this.plugin.konfigAC();
+        Opis o = opisOf(t);
+        boolean on = this.plugin.panelAktywny(t), ban = k.banujeFor(t);
+        List<String> lore = new ArrayList<String>();
+        lore.add(on ? "<green>● WLACZONY" : "<red>● WYLACZONY");
+        lore.add("<gray>" + o.tekst());
+        String prog = this.prog(t, k);
+        if (prog != null) lore.add("<gray>Granica: <white>" + prog);
+        lore.add(ban ? "<gray>Ban: <red>po " + k.progFor(t) + " wykryciach</red>, na <white>" + dni(k.dniFor(t))
+                : "<gray>Ban: <yellow>nie, tylko blokada i alert");
+        lore.add("");
+        lore.add("<yellow>Lewy klik:</yellow> <gray>" + (on ? "wylacz check" : "wlacz check"));
+        lore.add("<yellow>Prawy klik:</yellow> <gray>" + (ban ? "nie banuj za to" : "banuj za to"));
+        return item(on ? o.ikona() : Material.GRAY_DYE, (on ? "<" + kat.kolor + ">" : "<gray>") + "<bold>" + t.display(), lore, on);
+    }
+
+    /** Najwazniejsza granica checka po ludzku (z pliku mozg.yml / checki.yml). */
+    private String prog(CheckType t, KonfigAC k) {
+        return switch (t) {
+            case REACH -> l(k.reachMax) + " kratki";
+            case FLY -> l(k.flyMaxWzniesienie) + " kratki w gore, " + l(k.flyCzasSek) + " s lotu = ban";
+            case SPEED -> l(k.speedNadmiar) + " kratki ponad to, co pozwala gra";
+            case TIMER -> "x" + l(k.timerDeny) + " cofa, x" + l(k.timerBan) + " liczy do bana";
+            case STEP -> l(k.stepMax) + " kratki bez skoku";
+            case PHASE -> k.phasePod + " ticki w bloku";
+            case WATERWALK -> k.waterPod + " tickow na wodzie";
+            case FASTCLIMB -> l(k.climbMax) + " kratki na tick";
+            case NOFALL -> "upadek od " + l(k.nofallMin) + " kratek";
+            case SCAFFOLD -> k.scaffoldMin + " bloki w " + k.scaffoldOknoMs + " ms";
+            default -> null;
+        };
+    }
+
+    private static String l(double v) {
+        String s = String.format(Locale.US, "%.2f", v);
+        return s.endsWith("0") ? s.substring(0, s.length() - 1) : s;
+    }
+
+    private static String dni(int d) { return d <= 0 ? "zawsze" : (d == 1 ? "1 dzien" : d + " dni"); }
+
+    private static String skroc(String s, int max) { return s.length() <= max ? s : s.substring(0, max - 3) + "..."; }
+
+    private static String pasek(int on, int ile) {
+        int pelne = ile == 0 ? 0 : (int) Math.round(10.0 * on / ile);
+        return "<green>" + "|".repeat(pelne) + "</green><dark_gray>" + "|".repeat(10 - pelne) + "</dark_gray>";
+    }
+
+    // ===================== KLIKNIECIA =====================
 
     @EventHandler
-    public void onJoin(PlayerJoinEvent e) {
-        Player p = e.getPlayer();
-        if (this.plugin.aktywowany()) return;
-        if (!(p.hasPermission("bellhubac.admin") || p.isOp())) return;
-        p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(
-                "<red><bold>Vexorac: BRAK LICENCJI!</bold></red> <white>Plugin jest WYLACZONY - nikt nie jest sprawdzany."));
-        p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(
-                "<gray>Aktywuj: <white>/ac id</white> (pokaz ID serwera) -> wyslij wlascicielowi -> <white>/ac acces <klucz>"));
+    public void onDrag(InventoryDragEvent e) {
+        if (e.getView().getTopInventory().getHolder(false) instanceof Holder) e.setCancelled(true);
     }
 
     @EventHandler
     public void onClick(InventoryClickEvent e) {
         Inventory top = e.getView().getTopInventory();
-        InventoryHolder h = top.getHolder();
-        if (!(h instanceof Holder)) return;
+        if (!(top.getHolder(false) instanceof Holder h)) return;
         e.setCancelled(true);
-        if (!(e.getWhoClicked() instanceof Player)) return;
-        Player p = (Player)e.getWhoClicked();
-        if (e.getClickedInventory() == null || !e.getClickedInventory().equals(top)) return;
-        Holder holder = (Holder)h;
+        if (!(e.getWhoClicked() instanceof Player p) || e.getClickedInventory() != null && !e.getClickedInventory().equals(top)) return;
         int slot = e.getRawSlot();
-        if ("main".equals(holder.strona)) {
-            this.klikMain(p, top, slot);
+        if (slot < 0 || slot >= ROZMIAR) return;
+        if (h.kat == null) {
+            this.klikGlowna(h, p, slot);
+        } else if (slot == S_POWROT) {
+            this.klik(p);
+            this.otworz(p, null);
+        } else if (h.sloty[slot] != null) {
+            if (!this.wolno(p)) return;
+            CheckType t = h.sloty[slot];
+            if (e.isRightClick()) this.plugin.konfigAC().ustawBanowanie(t, !this.plugin.konfigAC().banujeFor(t));
+            else if (e.isLeftClick()) this.plugin.setCheckAktywny(t, !this.plugin.panelAktywny(t));
+            else return;
+            this.klik(p);
+            this.rysuj(h, p);
         }
     }
 
-    private void klikMain(Player p, Inventory inv, int slot) {
-        CheckType[] checki = this.plugin.panelChecki();
-        for (int i = 0; i < checki.length; ++i) {
-            if (this.slotChecka(i) == slot) {
-                boolean on = !this.plugin.panelAktywny(checki[i]);
-                this.plugin.setCheckAktywny(checki[i], on);
-                this.wypelnijMain(inv);
+    private void klikGlowna(Holder h, Player p, int slot) {
+        boolean pewny = h.potwierdzOff;
+        h.potwierdzOff = false;
+        switch (slot) {
+            case S_WALKA -> { this.klik(p); this.otworz(p, Kategoria.WALKA); return; }
+            case S_RUCH -> { this.klik(p); this.otworz(p, Kategoria.RUCH); return; }
+            case S_BLOKI -> { this.klik(p); this.otworz(p, Kategoria.BLOKI); return; }
+            case S_ALERTY -> {
+                UUID u = p.getUniqueId();
+                if (!this.plugin.violations().alertsDisabled.remove(u)) this.plugin.violations().alertsDisabled.add(u);
+            }
+            case S_BOSSBAR -> this.plugin.bossBar().toggle(p, null);
+            case S_ON -> {
+                if (!this.wolno(p)) return;
+                this.plugin.setWszystkieAktywne(true);
+            }
+            case S_OFF -> {
+                if (!this.wolno(p)) return;
+                if (pewny) this.plugin.setWszystkieAktywne(false); else h.potwierdzOff = true;
+            }
+            case S_NAUKA -> {
+                if (!this.wolno(p)) return;
+                ViolationManager.trybNauki = !ViolationManager.trybNauki;
+            }
+            case S_RELOAD -> {
+                if (!this.wolno(p)) return;
+                this.raportReload(p);
+            }
+            case S_BANY -> {
+                if (!p.hasPermission("bellhubac.admin") && !p.hasPermission("bellhubac.command.list")) { this.brakPraw(p); return; }
+                this.klik(p);
+                this.plugin.banLista().otworz(p);
                 return;
             }
+            default -> { if (pewny) this.rysuj(h, p); return; }
         }
-        switch (slot) {
-            case SLOT_ALL_ON: this.plugin.setWszystkieAktywne(true); this.wypelnijMain(inv); break;
-            case SLOT_ALL_OFF: this.plugin.setWszystkieAktywne(false); this.wypelnijMain(inv); break;
-            case SLOT_NAUKA: ViolationManager.trybNauki = !ViolationManager.trybNauki; this.wypelnijMain(inv); break;
-            case SLOT_RELOAD: this.plugin.reload(); p.sendMessage(Component.text("Vexorac: config przeladowany.", NamedTextColor.GREEN)); break;
-            case SLOT_ALERTY: {
-                UUID u = p.getUniqueId();
-                if (this.plugin.violations().alertsDisabled.remove(u)) {
-                    p.sendMessage(Component.text("Alerty wlaczone.", NamedTextColor.GREEN));
-                } else {
-                    this.plugin.violations().alertsDisabled.add(u);
-                    p.sendMessage(Component.text("Alerty wylaczone.", NamedTextColor.RED));
-                }
-                break;
-            }
-            case SLOT_BOSSBAR: this.plugin.bossBar().toggle(p, null); break;
+        this.klik(p);
+        this.rysuj(h, p);
+    }
+
+    /** Przeladowanie z czytelna odpowiedzia (GUI i /ac reload). */
+    void raportReload(org.bukkit.command.CommandSender s) {
+        List<String> bledy = this.plugin.reload();
+        String prefix = this.plugin.settings().prefix;
+        if (bledy.isEmpty()) {
+            s.sendMessage(Kolory.tekst(prefix + "<green>Ustawienia przeladowane."));
+        } else {
+            s.sendMessage(Kolory.tekst(prefix + "<red>Blad w pliku: <white>" + esc(String.join(", ", bledy))
+                    + "</white>. Dzialaja poprzednie ustawienia, a dokladna linia z bledem jest w konsoli."));
         }
     }
 
-    private ItemStack item(Material m, String nazwa, List<String> lore) {
+    private boolean wolno(Player p) {
+        if (mozeZmieniac(p)) return true;
+        this.brakPraw(p);
+        return false;
+    }
+
+    private void brakPraw(Player p) {
+        p.sendMessage(Kolory.tekst(this.plugin.settings().prefix + "<red>Mozesz ogladac panel, ale nie masz uprawnien do zmian."));
+        p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1.0f);
+    }
+
+    private void klik(Player p) { p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.3f); }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        if (this.plugin.aktywowany() || !p.hasPermission("bellhubac.admin")) return;
+        p.sendMessage(Kolory.tekst(
+                "<red><bold>Vexorac: BRAK LICENCJI!</bold></red> <white>Plugin jest WYLACZONY - nikt nie jest sprawdzany."));
+        p.sendMessage(Kolory.tekst(
+                "<gray>Aktywuj: <white>/ac id</white> (pokaz ID serwera), wyslij je wlascicielowi, a potem <white>/ac acces <klucz>"));
+    }
+
+    // ===================== PRZEDMIOTY =====================
+
+    static ItemStack item(Material m, String nazwa, List<String> lore, boolean blask) {
         ItemStack it = new ItemStack(m);
         ItemMeta meta = it.getItemMeta();
-        if (meta != null) {
-            meta.displayName(pl.bellhub.ac.util.Kolory.tekst(nazwa).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
-            if (lore != null) {
-                List<Component> l = new ArrayList<Component>();
-                for (String s : lore) l.add(pl.bellhub.ac.util.Kolory.tekst(s).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
-                meta.lore(l);
-            }
-            it.setItemMeta(meta);
-        }
+        if (meta == null) return it;
+        meta.displayName(tekst(nazwa));
+        List<Component> l = new ArrayList<Component>();
+        for (String s : lore) l.add(tekst(s));
+        meta.lore(l);
+        if (blask) meta.setEnchantmentGlintOverride(true);
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
+        it.setItemMeta(meta);
         return it;
+    }
+
+    static String esc(String s) { return net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().escapeTags(s); }
+
+    static Component tekst(String s) {
+        return Kolory.tekst(s).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 }

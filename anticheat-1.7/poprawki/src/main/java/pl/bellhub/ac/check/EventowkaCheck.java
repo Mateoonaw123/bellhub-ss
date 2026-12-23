@@ -17,14 +17,17 @@ import pl.bellhub.ac.BellHubAC;
 /**
  * Wykrywa uzycie EVENTOWKI z BellCore (np. lod na patyku / popsicle, hak, bomba, granaty...).
  * Eventowki to itemy z tagiem PersistentData "bellcore:event_item" (albo "bellcore:event_projectile").
- * Gdy gracz uzyje takiego itemu, on ORAZ gracze w poblizu (bo ich moze wyrzucic/zamrozic) sa
- * przez chwile wylaczeni ze wszystkich wykryc - to poprawne, zamierzone zachowanie serwera.
+ * Gdy gracz uzyje takiego itemu, on ORAZ gracze w poblizu (bo ich moze wyrzucic/zamrozic) dostaja luz
+ * na jeden mocny rzut, a wykrycia walki sa na chwile pomijane. Dawniej kazdy klik wylaczal cale
+ * wykrywanie na 8 sekund w promieniu 10 kratek, wiec wystarczylo klikac eventowka, zeby latac bezkarnie.
  */
 public final class EventowkaCheck implements Listener {
     private final BellHubAC plugin;
     private final NamespacedKey eventItem = new NamespacedKey("bellcore", "event_item");
     private final NamespacedKey eventProjectile = new NamespacedKey("bellcore", "event_projectile");
     private static final double PROMIEN = 10.0;
+    private static final long PRZERWA_MS = 5000L;      // najwyzej jeden luz na 5 s, chocby klikal bez przerwy
+    private final java.util.Map<java.util.UUID, Long> ostatnio = new java.util.HashMap<java.util.UUID, Long>();
 
     public EventowkaCheck(BellHubAC plugin) {
         this.plugin = plugin;
@@ -42,14 +45,23 @@ public final class EventowkaCheck implements Listener {
         return pdc.has(this.eventItem, PersistentDataType.STRING) || pdc.has(this.eventProjectile, PersistentDataType.STRING);
     }
 
-    private void oznacz(Player uzytkownik) {
-        this.plugin.violations().markEventowka(this.plugin.data(uzytkownik));
+    private void luz(Player p) {
+        this.plugin.violations().markEventowka(this.plugin.data(p));
+        if (this.plugin.ruch() != null) this.plugin.ruch().rzut(p);
+    }
+
+    private void oznacz(Player uzytkownik, ItemStack item) {
+        long now = System.currentTimeMillis();
+        Long ost = this.ostatnio.get(uzytkownik.getUniqueId());
+        if (ost != null && now - ost < PRZERWA_MS || uzytkownik.hasCooldown(item.getType())) return;
+        this.ostatnio.put(uzytkownik.getUniqueId(), now);
+        this.luz(uzytkownik);
         double r2 = PROMIEN * PROMIEN;
         for (Player p : uzytkownik.getWorld().getPlayers()) {
             if (p == uzytkownik || p.getLocation().distanceSquared(uzytkownik.getLocation()) > r2) {
                 continue;
             }
-            this.plugin.violations().markEventowka(this.plugin.data(p));
+            this.luz(p);
         }
     }
 
@@ -59,15 +71,20 @@ public final class EventowkaCheck implements Listener {
             return;
         }
         if (this.jestEventowka(e.getItem())) {
-            this.oznacz(e.getPlayer());
+            this.oznacz(e.getPlayer(), e.getItem());
         }
+    }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent e) {
+        this.ostatnio.remove(e.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     public void onInteractEntity(PlayerInteractEntityEvent e) {
         ItemStack inHand = e.getPlayer().getInventory().getItem(e.getHand());
         if (this.jestEventowka(inHand)) {
-            this.oznacz(e.getPlayer());
+            this.oznacz(e.getPlayer(), inHand);
         }
     }
 }
