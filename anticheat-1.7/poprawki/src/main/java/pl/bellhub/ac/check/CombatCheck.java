@@ -89,7 +89,7 @@ public final class CombatCheck implements Listener {
                      }
 
                      if (this.plugin.settings().check(CheckType.NOSWING).enabled) {
-                        var27.pendingSwings.add(var5 + 3 + var2.getPing() / 100);
+                        var27.pendingSwings.add(var5 + 3 + this.plugin.ping(var2) / 100);
                      }
 
                      if (!(var26 instanceof Player)) {
@@ -482,7 +482,7 @@ public final class CombatCheck implements Listener {
    private List<BoundingBox> candidateBoxes(Player var1, LivingEntity var2) {
       ArrayList var3 = new ArrayList();
       long var4 = System.currentTimeMillis();
-      long var6 = (long)Math.min(400, var1.getPing());
+      long var6 = (long)Math.min(400, this.plugin.ping(var1));
       long var8 = var6 + 250L;
       long var10 = var2 instanceof Player ? Math.max(0L, var6 / 2L - 50L) : 0L;
       ArrayDeque var12 = var2 instanceof Player var13 ? this.plugin.data(var13).history : this.plugin.mobHistory(var2.getEntityId());
@@ -499,11 +499,42 @@ public final class CombatCheck implements Listener {
          var3.add(var2.getBoundingBox());
       }
 
+      // przy zacieciu lacza gracz widzi cel w miejscu, ktorego w tym oknie czasu moze juz nie byc
+      BoundingBox widziany = var2 instanceof Player cel ? this.widziany(var1, cel) : null;
+      if (widziany != null) {
+         var3.add(widziany);
+      }
+
       if (!(var2 instanceof Player) && var12 == null) {
          var3.add(var2.getBoundingBox().expand(0.6, 0.3, 0.6));
       }
 
       return var3;
+   }
+
+   /** Miejsce, w ktorym bijacy naprawde widzial cel w chwili ciosu, wyliczone z potwierdzonych pakietow. */
+   private BoundingBox widziany(Player p, Player cel) {
+      Widok.Strzal strzal = this.plugin.data(p).strzal;
+      if (strzal == null || strzal.cel() != cel.getEntityId()) {
+         return null;
+      }
+
+      ArrayList<PlayerData.Snapshot> historia = new ArrayList<>(this.plugin.data(cel).history);
+      int teraz = this.plugin.tickNow();
+      double[] poz = Widok.pozycja(strzal, tick -> {
+         int i = historia.size() - 1 - (teraz - tick);
+         if (i < 0 || i >= historia.size()) {
+            return null;
+         }
+         BoundingBox b = historia.get(i).box();
+         return new double[]{b.getCenterX(), b.getMinY(), b.getCenterZ()};
+      }, teraz);
+      if (poz == null) {
+         return null;
+      }
+
+      double pol = cel.getWidth() / 2.0;
+      return new BoundingBox(poz[0] - pol, poz[1], poz[2] - pol, poz[0] + pol, poz[1] + cel.getHeight(), poz[2] + pol);
    }
 
    private List<BoundingBox> playerHitboxBoxes(Player var1, Player var2) {

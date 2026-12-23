@@ -23,7 +23,10 @@ final class Spojrzenie {
 
     /** @param po czy znamy obrot wyslany zaraz po czynnosci (wlasnie nim klient celowal) */
     static Spojrzenie z(Player p, float yaw1, float pitch1, boolean po, float yaw2, float pitch2) {
-        Location l = p.getLocation();
+        return z(p, p.getLocation(), yaw1, pitch1, po, yaw2, pitch2);
+    }
+
+    static Spojrzenie z(Player p, Location l, float yaw1, float pitch1, boolean po, float yaw2, float pitch2) {
         double skala = 1.0;
         try { skala = Math.max(0.05, p.getEyeHeight(true) / 1.62); } catch (Throwable stareApi) { }
         double[] e = new double[OCZY.length + 2];
@@ -94,14 +97,17 @@ final class Spojrzenie {
     }
 
     /** Czy miedzy oczami a punktem stoi pelny blok (inny niz ten klikniety). */
-    boolean zasloniete(World w, Block cel, double px, double py, double pz) {
+    boolean zasloniete(World w, Block cel, double px, double py, double pz) { return this.zasloniete(w, cel, java.util.Set.of(), px, py, pz); }
+
+    /** @param pomin bloki, ktorych u klienta juz nie ma (skopal je, a serwer jeszcze liczy) */
+    boolean zasloniete(World w, Block cel, java.util.Set<Block> pomin, double px, double py, double pz) {
         for (int i = 0; i < this.ileOczu(); ++i) {
-            if (!zasloniete(w, cel, this.x(), this.y(i), this.z(), px, py, pz)) return false;
+            if (!zasloniete(w, cel, pomin, this.x(), this.y(i), this.z(), px, py, pz)) return false;
         }
         return true;
     }
 
-    private static boolean zasloniete(World w, Block cel, double ax, double ay, double az, double bx, double by, double bz) {
+    private static boolean zasloniete(World w, Block cel, java.util.Set<Block> pomin, double ax, double ay, double az, double bx, double by, double bz) {
         double dx = bx - ax, dy = by - ay, dz = bz - az, dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (dl < 0.05) return false;
         int x = f(ax), y = f(ay), z = f(az), kx = f(bx), ky = f(by), kz = f(bz);
@@ -117,7 +123,7 @@ final class Spojrzenie {
             else { z += sz; tz += sz / dz; }
             kr = Math.min(1.0, Math.min(tx, Math.min(ty, tz))) - t;
             if (cel != null && cel.getX() == x && cel.getY() == y && cel.getZ() == z) return false;
-            if (kr * dl > 0.08 && w.getBlockAt(x, y, z).getType().isOccluding()) return true;
+            if (kr * dl > 0.08 && w.getBlockAt(x, y, z).getType().isOccluding() && !pomin.contains(w.getBlockAt(x, y, z))) return true;
         }
         return false;
     }

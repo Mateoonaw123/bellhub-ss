@@ -106,6 +106,12 @@ public final class ViolationManager {
             // 1.7.108: licza je Bloki, Rece i Ciosy (z kolejnosci pakietow klienta)
             CheckType.AUTOTOTEM, CheckType.CRITICALS, CheckType.AIMLOCK, CheckType.AUTOTRAP, CheckType.AUTOWEB,
             CheckType.SELFTRAP, CheckType.AUTOARMOR, CheckType.SPEEDMINE});
+    /** Wykrycia, ktore porownuja gracza z miejscem celu, a to zalezy od lacza. */
+    private static final Set<CheckType> ZALEZNE_OD_LACZA = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT);
+    /** Starsze checki, ktore licza czynnosci na tick albo na sekunde: lag dowozi je naraz i kazdy wyglada wtedy jak cheat. */
+    private static final Set<CheckType> LICZA_SZYBKOSC = EnumSet.of(CheckType.NUKER, new CheckType[]{CheckType.CRYSTAL, CheckType.ANCHOR,
+            CheckType.WEAPONSWAP, CheckType.FASTUSE, CheckType.FASTPLACE, CheckType.AIRPLACE, CheckType.CHESTSTEALER, CheckType.MULTIAURA,
+            CheckType.MULTITASK, CheckType.AUTOCLICKER, CheckType.GHOSTHAND});
     private static final Set<CheckType> TYLKO_BLOKADA = EnumSet.of(CheckType.CRYSTAL, new CheckType[]{CheckType.ANCHOR, CheckType.NUKER,
             CheckType.GHOSTHAND, CheckType.WEAPONSWAP, CheckType.FASTUSE});
     public static volatile boolean trybNauki = false;
@@ -794,6 +800,10 @@ public final class ViolationManager {
         if (!checkSettings.enabled || playerData.banned || Vexorac.bypass((Permissible)player)) {
             return;
         }
+        if (LICZA_SZYBKOSC.contains(checkType) && (this.plugin.zacina(player) || this.plugin.laguje(player))) {
+            this.plugin.debug(player, "<gray>[lag] pominiete: " + checkType.display() + " (" + object + ")");
+            return;
+        }
         // Stare checki krysztalow, kopania i skrzyn zgaduja po szybkosci. Blokuja i widac je na alertach, ale do bana
         // licza sie tylko pewne dowody z Bloki / Rece / Ciosy.
         if (TYLKO_BLOKADA.contains(checkType)) {
@@ -802,6 +812,11 @@ public final class ViolationManager {
             return;
         }
         long l = System.currentTimeMillis();
+        // przy zacinajacym sie laczu nie wiadomo, gdzie gracz widzial cel: cios jest zablokowany, ale do bana sie nie liczy
+        if (ZALEZNE_OD_LACZA.contains(checkType) && this.plugin.laguje(player)) {
+            this.blokada(player, playerData, checkType, object + this.przyLagu(player));
+            return;
+        }
         double wartosc = ViolationManager.zmierzona(checkType, (String)object);
         // CUSTOM KNOCK / LOD NA PATYKU: lod daje LEVITATION II na 4 s graczowi I trafionemu, wiec pozycje sa
         // nienaturalne i nie liczymy wtedy wykryc. Wyjatek: reach, ktorego zaden odrzut nie tlumaczy.
@@ -944,7 +959,8 @@ public final class ViolationManager {
         }
         long now = System.currentTimeMillis();
         Long la = playerData.lastAlert.get(checkType);
-        if (la != null && now - la <= NALICZ_COOLDOWN_MS) {
+        if (la != null && now - la <= NALICZ_COOLDOWN_MS || this.darowane(player, checkType)) {
+            if (this.plugin.laguje(player)) string += this.przyLagu(player);
             this.blokada(player, playerData, checkType, string);
             return;
         }
@@ -952,6 +968,17 @@ public final class ViolationManager {
         this.log(player, checkType, playerData.vl(checkType), string);
         this.plugin.bossBar().warning(player, checkType, string);
         this.naliczNaruszenie(player, playerData, checkType, string, true);
+    }
+
+    private final Map<UUID, EnumMap<CheckType, Integer>> wykryciaWLagu = new java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Integer>>();
+
+    private String przyLagu(Player p) { return " - przy duzym lagu (ping " + this.plugin.ping(p) + ")"; }
+
+    /** Gracz z lagiem: blokujemy i pokazujemy wszystko, ale do bana liczy sie tylko co ktores wykrycie. */
+    private boolean darowane(Player p, CheckType t) {
+        if (!this.plugin.laguje(p)) return false;
+        int co = this.plugin.konfigAC().lagCoKtore;
+        return co <= 0 || this.wykryciaWLagu.computeIfAbsent(p.getUniqueId(), k -> new EnumMap<CheckType, Integer>(CheckType.class)).merge(t, 1, Integer::sum) % co != 0;
     }
 
     private void ban(Player player, PlayerData playerData, CheckType checkType, Settings settings) {
@@ -1062,10 +1089,11 @@ public final class ViolationManager {
             Iterator<Map.Entry<CheckType, Double>> iterator = playerData.vl.entrySet().iterator();
             while (iterator.hasNext()) {
                 Map.Entry<CheckType, Double> entry = iterator.next();
-                double d2 = entry.getValue() - this.plugin.settings().check((CheckType)entry.getKey()).decay;
+                CheckType typ = entry.getKey();
+                double d2 = entry.getValue() - this.plugin.settings().check(typ).decay;
                 if (d2 <= 0.0) {
                     iterator.remove();
-                    playerData.punished.remove((Object)entry.getKey());
+                    playerData.punished.remove(typ);    // po remove() z EnumMap wpisu nie wolno juz czytac
                     continue;
                 }
                 entry.setValue(d2);

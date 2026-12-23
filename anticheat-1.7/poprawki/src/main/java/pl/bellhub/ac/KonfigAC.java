@@ -81,6 +81,15 @@ public final class KonfigAC {
     public volatile int scaffoldMin;
     public volatile long scaffoldOknoMs;
 
+    // odrzut, celownik, ekwipunek, stawianie i kopanie
+    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, webPredkosc, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki;
+    public volatile long kbZapasMs;
+    // gracze z lagiem
+    public volatile boolean lagLagodniej;
+    public volatile int lagPing, lagCoKtore;
+    public volatile long lagMs;
+
     /** Jeden prog liczbowy: gdzie jest w pliku, wartosc domyslna, rozsadny zakres i stare wartosci domyslne. */
     private record Prog(String sciezka, double domyslna, double min, double max, ObjDoubleConsumer<KonfigAC> ustaw, double... stare) {}
 
@@ -107,6 +116,29 @@ public final class KonfigAC {
         new Prog("checki.strafe.ticki", 3, 2, 100, (k, v) -> k.airPod = (int) v),
         new Prog("checki.scaffold.min-blokow", 4, 3, 100, (k, v) -> k.scaffoldMin = (int) v),
         new Prog("checki.scaffold.okno-ms", 1600, 200, 20000, (k, v) -> k.scaffoldOknoMs = (long) v),
+        new Prog("checki.velocity.min-odrzut", 0.25, 0.1, 2, (k, v) -> k.kbMin = v),
+        new Prog("checki.velocity.ile-musi-przyjac", 0.35, 0.05, 0.9, (k, v) -> k.kbCzesc = v),
+        new Prog("checki.velocity.po-ilu-odrzutach", 4, 2, 50, (k, v) -> k.kbIle = (int) v),
+        new Prog("checki.velocity.czas-na-reakcje-ms", 450, 250, 3000, (k, v) -> k.kbZapasMs = (long) v),
+        new Prog("checki.multiaura.cele-naraz", 2, 2, 20, (k, v) -> k.auraCele = (int) v),
+        new Prog("checki.crystal.zapas-zasiegu", 0.15, 0, 3, (k, v) -> k.krysztalZapas = v),
+        new Prog("checki.aimlock.ile-skokow", 3, 2, 20, (k, v) -> k.skokIle = (int) v),
+        new Prog("checki.aimlock.blokada-ciosow-sekund", 3.0, 0, 60, (k, v) -> k.skokBlokada = v),
+        new Prog("checki.aim.max-blad-stopni", 0.35, 0.05, 1, (k, v) -> k.aimBlad = v),
+        new Prog("checki.aim.pewnosc", 9.0, 7.2, 50, (k, v) -> k.aimPewnosc = v),
+        new Prog("checki.aim.blokada-ciosow-sekund", 4.0, 0, 60, (k, v) -> k.aimBlokada = v),
+        new Prog("checki.aim.kolejna-blokada-sekund", 15.0, 0, 300, (k, v) -> k.aimBlokada2 = v),
+        new Prog("checki.autototem.min-reakcja-ms", 90, 0, 150, (k, v) -> k.totemReakcja = (int) v),
+        new Prog("checki.autototem.klikniecia-naraz", 2, 2, 10, (k, v) -> k.totemKliki = (int) v),
+        new Prog("checki.autoarmor.klikniecia-naraz", 3, 2, 10, (k, v) -> k.zbrojaKliki = (int) v),
+        new Prog("checki.webbypass.max-predkosc", 0.13, 0.13, 2, (k, v) -> k.webPredkosc = v),
+        new Prog("checki.blink.max-ruchow-naraz", 16, 14, 100, (k, v) -> k.blinkPaczka = (int) v),
+        new Prog("checki.scaffold.zapas-zasiegu", 0.12, 0, 3, (k, v) -> k.blokZapas = v),
+        new Prog("checki.scaffold.max-chybienie", 0.08, 0.05, 1, (k, v) -> k.blokChybienie = v),
+        new Prog("checki.scaffold.blokada-stawiania-sekund", 3.0, 0, 60, (k, v) -> k.blokBlokada = v),
+        new Prog("checki.speedmine.min-czas-kopania", 0.92, 0.3, 0.97, (k, v) -> k.kopCzas = v),
+        new Prog("checki.nuker.bloki-naraz", 2, 2, 50, (k, v) -> k.nukerBloki = (int) v),
+        new Prog("checki.nuker.zapas-zasiegu", 0.15, 0, 3, (k, v) -> k.nukerZapas = v),
     };
 
     /** Ustawienia z anticheat.yml, ktore sa tez w mozg.yml. */
@@ -220,6 +252,10 @@ public final class KonfigAC {
         this.webhookOdVl = 1;
         this.hitboxTolGracz = 0.04;
         this.hitboxTolOgolna = 0.2;
+        this.lagLagodniej = true;
+        this.lagPing = 250;
+        this.lagMs = 400L;
+        this.lagCoKtore = 3;
         this.naukaWlaczona = true;
         this.naukaMargines = 1.12;
         this.naukaMinProbek = 3000;
@@ -363,6 +399,10 @@ public final class KonfigAC {
         this.webhookOdVl = Math.max(1, c.getInt("discord.od-ilu-naruszen", this.webhookOdVl));
         this.hitboxTolGracz = c.getDouble("hitbox.tolerancja-gracz", this.hitboxTolGracz);
         this.hitboxTolOgolna = c.getDouble("hitbox.tolerancja-ogolna", this.hitboxTolOgolna);
+        this.lagLagodniej = c.getBoolean("lag.lagodniej", this.lagLagodniej);
+        this.lagPing = Math.max(80, c.getInt("lag.od-pingu", this.lagPing));
+        this.lagMs = Math.max(200L, c.getLong("lag.od-zaciecia-ms", this.lagMs));
+        this.lagCoKtore = Math.max(0, c.getInt("lag.co-ktore-liczyc", this.lagCoKtore));
         this.naukaWlaczona = c.getBoolean("nauka.wlaczona", this.naukaWlaczona);
         this.naukaMargines = Math.max(1.02, c.getDouble("nauka.margines", this.naukaMargines));
         this.naukaMinProbek = Math.max(200, c.getInt("nauka.min-probek", this.naukaMinProbek));

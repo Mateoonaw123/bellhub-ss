@@ -154,6 +154,38 @@ implements Listener {
     /** Kolejnosc pakietow kazdego gracza (null, dopoki plugin nie jest aktywny). */
     public pl.bellhub.ac.check.Pakiety pakiety() { return this.pakiety; }
 
+    /**
+     * Ping do wyliczania wyjatkow. Ping z serwera rosnie po wejsciu dopiero po kilkudziesieciu sekundach (serwer mierzy
+     * go co 15 s i usrednia), a o zacieciach lacza nie mowi wcale, wiec bierzemy tez najgorszy pomiar z ostatnich 3 s.
+     */
+    public int ping(Player p) {
+        pl.bellhub.ac.check.Pakiety.Strumien s = this.pakiety == null ? null : this.pakiety.strumien(p);
+        return Math.max(0, Math.max(p.getPing(), s == null ? 0 : s.pingMax(System.currentTimeMillis())));
+    }
+
+    /** Gracz, ktorego antycheat traktuje lagodniej: wysoki ping albo zaciecie lacza w ostatnich 3 sekundach. */
+    public boolean laguje(Player p) {
+        KonfigAC k = this.konfigAC();
+        if (k == null || !k.lagLagodniej) return false;
+        pl.bellhub.ac.check.Pakiety.Strumien s = this.pakiety == null ? null : this.pakiety.strumien(p);
+        long t = System.currentTimeMillis();
+        return this.ping(p) >= k.lagPing || s != null && s.lagMs(t) >= k.lagMs;
+    }
+
+    /** Lacze tnie na tyle, ze kilka czynnosci z roznych chwil moglo dojsc do serwera w jednym ticku. */
+    public boolean zacina(Player p) {
+        pl.bellhub.ac.check.Pakiety.Strumien s = this.pakiety == null ? null : this.pakiety.strumien(p);
+        long t = System.currentTimeMillis();
+        return s != null && (s.lagMs(t) >= 150L || s.pingMax(t) - s.pingMin(t) >= 100);
+    }
+
+    /** Najkrotszy czas, w jakim gracz mogl cokolwiek zobaczyc i na to odpowiedziec. */
+    public int pingNajmniejszy(Player p) {
+        pl.bellhub.ac.check.Pakiety.Strumien s = this.pakiety == null ? null : this.pakiety.strumien(p);
+        int m = s == null ? -1 : s.pingMin(System.currentTimeMillis());
+        return m >= 0 ? m : Math.max(0, p.getPing());
+    }
+
     private Webhook webhook;
 
     public Webhook webhook() { return this.webhook; }

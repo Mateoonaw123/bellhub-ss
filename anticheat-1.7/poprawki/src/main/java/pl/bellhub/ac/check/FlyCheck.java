@@ -270,7 +270,7 @@ implements Listener {
         }
         if (dArray[1] > 0.0 && bl3 && n >= playerData.velocityExemptUntil && !this.pushed(player)) {
             playerData.speedPoints += dArray[1];
-            if (playerData.speedPoints >= (double)(5 + Math.min(4, player.getPing() / 100))) {
+            if (playerData.speedPoints >= (double)(5 + Math.min(4, this.plugin.ping(player) / 100))) {
                 playerData.speedPoints = 0.0;
                 this.plugin.violations().flag(player, playerData, CheckType.SPEED, "przyspiesza w powietrzu");
                 if (this.plugin.settings().check(CheckType.SPEED).b("setback", true)) {
@@ -313,7 +313,7 @@ implements Listener {
         // zamrozony w powietrzu bez lewitacji). Prawdziwy fly wisi dluzej niz 5 s -> nadal lapany.
         // Alt-tab / zamrozony klient: ClientTickEndEvent przestaje przychodzic, wiec licznik
         // sam staje i nie zglasza. Dodatkowo pomijamy przy lagu serwera (ochrona przed falszywka).
-        if (playerData.still >= 100 + Math.min(40, player.getPing() / 50) && !this.plugin.lagging()) {
+        if (playerData.still >= 100 + Math.min(40, this.plugin.ping(player) / 50) && !this.plugin.lagging()) {
             this.caught(player, playerData, n, 0.0);
         }
     }
@@ -348,7 +348,7 @@ implements Listener {
         while (!playerData.flyCaught.isEmpty() && n - playerData.flyCaught.peekFirst() > 200) {
             playerData.flyCaught.removeFirst();
         }
-        int n2 = (playerData.flyCaught.isEmpty() ? 6 : 3) + Math.min(8, player.getPing() / 50);
+        int n2 = (playerData.flyCaught.isEmpty() ? 6 : 3) + Math.min(8, this.plugin.ping(player) / 50);
         if (n - playerData.placeTryTick < 20) {
             n2 += 4;
         }

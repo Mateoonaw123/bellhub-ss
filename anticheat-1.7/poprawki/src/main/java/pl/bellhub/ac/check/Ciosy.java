@@ -84,7 +84,7 @@ public final class Ciosy implements Listener {
             if (k.wieloruch()) {
                 typ = k.obroty > 0 ? CheckType.AIMLOCK : CheckType.CRITICALS;
                 zle = k.obroty > 0 ? "obraca sie na cel i z powrotem w jednej chwili" : "wysyla falszywe podskoki przed ciosem";
-            } else if (k.koniec && k.atakiRozne >= 2) {
+            } else if (k.koniec && k.atakiRozne >= this.plugin.konfigAC().auraCele) {
                 typ = CheckType.MULTIAURA;
                 zle = "bije " + k.atakiRozne + " cele w jednej chwili";
             } else if (k.slotWrocil) {
@@ -112,14 +112,15 @@ public final class Ciosy implements Listener {
         Vector w = oko.wejscie(b, 8.0);
         UUID id = p.getUniqueId();
         if (w == null) {
-            if (!this.zaufanie.zle("wzrok-krysztal", id)) return null;
+            Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+            if (str != null && str.wTeleporcie(a) || !this.zaufanie.zle("wzrok-krysztal", id)) return null;
             boolean pewne = a != null && (a.klatka.koniec || po);
             if (!pewne && slad(s.krysztaly, 5000L) < 2) return "?niszczy krysztal, na ktory nie patrzy";
             return "niszczy krysztal, na ktory nie patrzy";
         }
         this.zaufanie.dobrze("wzrok-krysztal", id);
         double d = oko.odleglosc(w.getX(), w.getY(), w.getZ()), zasieg = Spojrzenie.zasiegCiosu(p);
-        return d > zasieg + 0.15 ? String.format(Locale.US, "niszczy krysztal z %.1f kratki", d) : null;
+        return d > zasieg + this.plugin.konfigAC().krysztalZapas ? String.format(Locale.US, "niszczy krysztal z %.1f kratki", d) : null;
     }
 
     // ==================================================================================
@@ -144,11 +145,11 @@ public final class Ciosy implements Listener {
     void powrot(Player p, Pakiety.Akcja w) {
         if (Bloki.pomijaj(p) || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return;
         Stan s = this.stan(p);
-        if (slad(s.powroty, 10000L) < 3 && !w.szybko) return;
+        if (slad(s.powroty, 10000L) < this.plugin.konfigAC().skokIle && !w.szybko) return;
         s.powroty.clear();
         String pw = String.format(Locale.US, "celownik skacze na cel tylko na chwile ciosu (%.0f stopni i z powrotem)", w.kat);
         if (this.test(p, CheckType.AIMLOCK, pw)) return;
-        this.zablokuj(s, CheckType.AIMLOCK, 3000L);
+        this.zablokuj(s, CheckType.AIMLOCK, (long) (this.plugin.konfigAC().skokBlokada * 1000.0));
         this.zglos(p, CheckType.AIMLOCK, pw);
     }
 
@@ -187,10 +188,11 @@ public final class Ciosy implements Listener {
         boolean licz = !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle() && !this.plugin.lagging();
         c.licz(t -> m[t & 63] != null && m[t & 63][0] == t ? new double[]{m[t & 63][1], m[t & 63][2]} : null, licz);
         if ((tick + p.getEntityId()) % 10 != 0 || !this.plugin.panelAktywny(CheckType.AIM)) return;
-        String pw = c.wyrok();
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        String pw = c.wyrok(kf.aimBlad, kf.aimPewnosc);
         if (pw == null || this.test(p, CheckType.AIM, pw)) return;
         long now = System.currentTimeMillis();
-        this.zablokuj(s, CheckType.AIM, now - s.aimMs < 120000L ? 15000L : 4000L);
+        this.zablokuj(s, CheckType.AIM, (long) ((now - s.aimMs < 120000L ? kf.aimBlokada2 : kf.aimBlokada) * 1000.0));
         s.aimMs = now;
         this.zglos(p, CheckType.AIM, pw);
     }

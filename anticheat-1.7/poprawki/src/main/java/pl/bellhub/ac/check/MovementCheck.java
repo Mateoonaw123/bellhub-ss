@@ -104,7 +104,7 @@ implements Listener {
         playerData.lastH = Double.NaN;
         playerData.lastDy = Double.NaN;
         playerData.goodLoc = null;
-        playerData.exemptUntil = Bukkit.getCurrentTick() + (playerData.ownSetback ? 2 : 10 + Math.min(20, playerTeleportEvent.getPlayer().getPing() / 50));
+        playerData.exemptUntil = Bukkit.getCurrentTick() + (playerData.ownSetback ? 2 : 10 + Math.min(20, this.plugin.ping(playerTeleportEvent.getPlayer()) / 50));
         if (playerData.ownSetback) {
             playerData.setbackUntil = playerData.exemptUntil;
         }
@@ -238,7 +238,7 @@ implements Listener {
 
     private void blink(Player player, PlayerData playerData, int n) {
         Settings.CheckSettings checkSettings = this.plugin.settings().check(CheckType.BLINK);
-        if (!checkSettings.enabled || playerData.silenceMs < 400.0 || (double)player.getPing() > checkSettings.d("max-ping", 120.0) || n - playerData.lastAttackTick > 100) {
+        if (!checkSettings.enabled || playerData.silenceMs < 400.0 || (double)this.plugin.ping(player) > checkSettings.d("max-ping", 120.0) || n - playerData.lastAttackTick > 100) {
             return;
         }
         playerData.blinks.addLast(n);
@@ -297,7 +297,7 @@ implements Listener {
             playerData.pendingVelocity = vector.clone();
             playerData.velocityBestY = Double.NEGATIVE_INFINITY;
             playerData.velocityBest = Double.NEGATIVE_INFINITY;
-            playerData.velocityEndTick = Bukkit.getCurrentTick() + player.getPing() / 50 + 6;
+            playerData.velocityEndTick = Bukkit.getCurrentTick() + this.plugin.ping(player) / 50 + 6;
         }
     }
 
@@ -328,7 +328,7 @@ implements Listener {
     }
 
     private void exemptForVelocity(Player player, PlayerData playerData, Vector vector) {
-        int n = Math.min(10, player.getPing() / 50) + 10;
+        int n = Math.min(10, this.plugin.ping(player) / 50) + 10;
         if (vector.getY() > 0.0) {
             n += Physics.riseTicks(vector.getY(), 0.08) * 2;
         }
@@ -564,7 +564,7 @@ implements Listener {
         d2 = Math.max(d2, 0.1);
         double d5 = 7.6 * (d2 / 0.1) * this.plugin.settings().check(CheckType.SPEED).d("multiplier", 1.0) + 0.6;
         d5 *= this.plugin.tempo();
-        if (player.getPing() > 400) {
+        if (this.plugin.ping(player) > 400) {
             d5 *= 1.25;
         }
         if (n < playerData.iceUntil) {
@@ -690,7 +690,7 @@ implements Listener {
             return;
         }
         playerData.pendingFall = d - d2;
-        playerData.pendingFallTick = n + Math.min(20, player.getPing() / 50) + 6;
+        playerData.pendingFallTick = n + Math.min(20, this.plugin.ping(player) / 50) + 6;
         playerData.fallDamaged = false;
     }
 

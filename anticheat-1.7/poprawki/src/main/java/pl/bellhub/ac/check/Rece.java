@@ -36,7 +36,7 @@ public final class Rece implements Listener {
         long swapOst;                   // ostatnia zamiana rak (F)
         boolean swapPrzedPop;
         long podejrzany;                // ostatnie "miekkie" podejrzenie
-        long szybkoOst;
+        long szybkoOst, totemStopDo;
     }
 
     private final Vexorac plugin;
@@ -130,11 +130,11 @@ public final class Rece implements Listener {
             Pakiety.Klatka k = a.klatka;
             boolean plynnie = a.ms - k.ms <= 90L && str.lagMs(now) < 150L;      // zawieszony klient oddaje klikniecia naraz
             if (k.slotWrocil) return "podmienia " + rzecz + " w ulamku sekundy";
-            if (k.koniec && plynnie && k.klikiRozne >= (typ == CheckType.AUTOTOTEM ? 2 : 3)) {
+            if (k.koniec && plynnie && k.klikiRozne >= (typ == CheckType.AUTOTOTEM ? this.plugin.konfigAC().totemKliki : this.plugin.konfigAC().zbrojaKliki)) {
                 return "przeklada " + rzecz + " " + k.kliki + " kliknieciami w jednej chwili";
             }
             // starszy klient: "jedna chwila" to paczka pakietow, ktora moglo zlozyc lacze, wiec liczymy dopiero powtorke
-            if (!k.koniec && plynnie && typ == CheckType.AUTOTOTEM && k.klikiRozne >= 2) {
+            if (!k.koniec && plynnie && typ == CheckType.AUTOTOTEM && k.klikiRozne >= this.plugin.konfigAC().totemKliki) {
                 boolean powtorka = now - s.podejrzany < 60000L;
                 s.podejrzany = now;
                 return (powtorka ? "" : "?") + "przeklada totem kilkoma kliknieciami w jednej chwili";
@@ -152,13 +152,15 @@ public final class Rece implements Listener {
 
     /** Nowy totem w rece szybciej, niz czlowiek zdazylby w ogole zobaczyc, ze poprzedni pekl. */
     private String poPeknieciu(Player p, Stan s, long now) {
+        if (now < s.totemStopDo) return "?totem zablokowany po wykryciu cheata";      // program ponawia probe co tick
         if (s.pop == 0L) return null;
         long po = now - s.pop;
-        int ping = Math.max(0, p.getPing());
+        int ping = this.plugin.pingNajmniejszy(p);
         s.pop = 0L;
-        if (s.swapPrzedPop || ping > 200 || po >= ping + 45L) return null;
+        if (s.swapPrzedPop || ping > 200 || po >= ping + this.plugin.konfigAC().totemReakcja) return null;
         boolean powtorka = now - s.szybkoOst < 300000L;
         s.szybkoOst = now;
+        s.totemStopDo = now + (powtorka ? 1000L : 300L);
         return (powtorka ? "" : "?") + "nowy totem " + po + " ms po peknieciu poprzedniego";
     }
 

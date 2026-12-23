@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 4;
+    static final int WERSJA = 5;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -52,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 4
+        wersja-configu: 5
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -65,6 +65,7 @@ final class Szablony {
             ban: { banowac: true }
           multiaura:
             wlaczony: true
+            cele-naraz: 2               # tylu roznych graczy uderzonych w jednej chwili = cheat
             ban: { banowac: true }
           elytra:                       # AntyKomar
             wlaczony: true
@@ -74,6 +75,10 @@ final class Szablony {
             ban: { banowac: true }
           velocity:                     # AntiKB: ignoruje odrzut
             wlaczony: true
+            min-odrzut: 0.25            # odrzut slabszy niz tyle (w gore, kr/tick) nie jest sprawdzany; zwykly cios = 0.36
+            ile-musi-przyjac: 0.35      # jaka czesc odrzutu gracz musi przyjac (0.35 = 35%); wiecej = ostrzej
+            po-ilu-odrzutach: 4         # po tylu zignorowanych odrzutach alert
+            czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarl do gracza
             ban: { banowac: false }
           wallhit:                      # bije przez sciane
             wlaczony: true
@@ -86,24 +91,34 @@ final class Szablony {
             ban: { banowac: true }
           crystal:
             wlaczony: true
+            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna zniszczyc krysztal
             ban: { banowac: true }
           anchor:
             wlaczony: true
             ban: { banowac: true }
           aimlock:                      # Aura: celownik skacze na cel i wraca
             wlaczony: true
+            ile-skokow: 3               # tyle skokow celownika na cel i z powrotem w 10 s = cheat
+            blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
             ban: { banowac: true }
           aim:                          # aim assist: celownik prowadzony przez program
             wlaczony: true
+            max-blad-stopni: 0.35       # celownik trzymany na graczu dokladniej niz tyle = cheat (ludzie: od 0.6 w gore)
+            pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
+            blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
+            kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtorzy w ciagu 2 minut
             ban: { banowac: false }
           criticals:                    # krytyki bez skoku
             wlaczony: true
             ban: { banowac: true }
           autototem:
             wlaczony: true
+            min-reakcja-ms: 90          # nowy totem szybciej niz ping + tyle po peknieciu = cheat (czlowiek: ok. 150)
+            klikniecia-naraz: 2         # tyle klikniec w jednej chwili = cheat
             ban: { banowac: true }
           autoarmor:
             wlaczony: true
+            klikniecia-naraz: 3         # tyle klikniec w jednej chwili = cheat
             ban: { banowac: true }
           # ------------------------------ RUCH ------------------------------
           fly:
@@ -166,15 +181,20 @@ final class Szablony {
             ban: { banowac: true }
           webbypass:                    # szybko w pajeczynie albo bieg podczas jedzenia (noslow)
             wlaczony: true
+            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie albo jedzac = cheat; Speed jest doliczany
             ban: { banowac: true }
           blink:                        # zatrzymuje swoje pakiety i oddaje je naraz
             wlaczony: true
+            max-ruchow-naraz: 16        # tyle zatrzymanych ruchow moze przyjsc naraz (po zwyklym zacieciu gry: do 13)
             ban: { banowac: true }
           # ------------------------------ BLOKI -----------------------------
           scaffold:
             wlaczony: true
             min-blokow: 4
             okno-ms: 1600
+            zapas-zasiegu: 0.12         # o ile kratek dalej niz normalnie mozna postawic blok
+            max-chybienie: 0.08         # o ile kratki celownik moze mijac klikane miejsce
+            blokada-stawiania-sekund: 3.0  # na tyle zabiera stawianie blokow (takze AutoTrap, AutoWeb i SelfTrap)
             ban: { banowac: true }
           autotrap:                     # obudowuje innego gracza blokami
             wlaczony: true
@@ -187,9 +207,12 @@ final class Szablony {
             ban: { banowac: true }
           speedmine:                    # kopie szybciej, niz pozwala narzedzie
             wlaczony: true
+            min-czas-kopania: 0.92      # blok skopany w mniej niz tyle normalnego czasu = cheat (0.92 = 92%)
             ban: { banowac: true }
           nuker:
             wlaczony: true
+            bloki-naraz: 2              # tyle blokow kopanych w jednej chwili = cheat
+            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna kopac
             ban: { banowac: true }
           fastplace:
             wlaczony: true
@@ -233,7 +256,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 4
+        wersja-configu: 5
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -275,6 +298,16 @@ final class Szablony {
           wlaczona: true
           margines: 1.12
           min-probek: 3000
+
+        # --- GRACZE Z LAGIEM I WYSOKIM PINGIEM ---
+        # Komu tnie lacze, temu pakiety przychodza naraz i to samo zagranie wyglada inaczej. Takiemu graczowi antycheat
+        # dalej blokuje kazde zle zagranie i pokazuje je na alertach, ale wolniej liczy je do bana. Checki, ktore patrza
+        # tylko na szybkosc, sa wtedy pomijane, a zle trafiony cios (Reach, KillAura) nie liczy sie wcale.
+        lag:
+          lagodniej: true
+          od-pingu: 250             # od takiego pingu gracz jest traktowany lagodniej
+          od-zaciecia-ms: 400       # albo gdy lacze zacielo sie na tyle w ostatnich 3 sekundach
+          co-ktore-liczyc: 3        # w lagu tylko co trzecie wykrycie liczy sie do bana (1 = kazde, 0 = zadne)
 
         # --- HITBOXY ---
         hitbox:
@@ -366,5 +399,39 @@ final class Szablony {
           scaffold:
             min-blokow: 4
             okno-ms: 1600
+            zapas-zasiegu: 0.12         # o ile kratek dalej niz normalnie mozna postawic blok
+            max-chybienie: 0.08         # o ile kratki celownik moze mijac klikane miejsce
+            blokada-stawiania-sekund: 3.0  # na tyle zabiera stawianie blokow (takze AutoTrap, AutoWeb i SelfTrap)
+          multiaura:
+            cele-naraz: 2               # tylu roznych graczy uderzonych w jednej chwili = cheat
+          velocity:
+            min-odrzut: 0.25            # odrzut slabszy niz tyle (w gore, kr/tick) nie jest sprawdzany; zwykly cios = 0.36
+            ile-musi-przyjac: 0.35      # jaka czesc odrzutu gracz musi przyjac (0.35 = 35%); wiecej = ostrzej
+            po-ilu-odrzutach: 4         # po tylu zignorowanych odrzutach alert
+            czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarl do gracza
+          crystal:
+            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna zniszczyc krysztal
+          aimlock:
+            ile-skokow: 3               # tyle skokow celownika na cel i z powrotem w 10 s = cheat
+            blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
+          aim:
+            max-blad-stopni: 0.35       # celownik trzymany na graczu dokladniej niz tyle = cheat (ludzie: od 0.6 w gore)
+            pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
+            blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
+            kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtorzy w ciagu 2 minut
+          autototem:
+            min-reakcja-ms: 90          # nowy totem szybciej niz ping + tyle po peknieciu = cheat (czlowiek: ok. 150)
+            klikniecia-naraz: 2         # tyle klikniec w jednej chwili = cheat
+          autoarmor:
+            klikniecia-naraz: 3         # tyle klikniec w jednej chwili = cheat
+          webbypass:
+            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie albo jedzac = cheat; Speed jest doliczany
+          blink:
+            max-ruchow-naraz: 16        # tyle zatrzymanych ruchow moze przyjsc naraz (po zwyklym zacieciu gry: do 13)
+          speedmine:
+            min-czas-kopania: 0.92      # blok skopany w mniej niz tyle normalnego czasu = cheat (0.92 = 92%)
+          nuker:
+            bloki-naraz: 2              # tyle blokow kopanych w jednej chwili = cheat
+            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna kopac
         """;
 }

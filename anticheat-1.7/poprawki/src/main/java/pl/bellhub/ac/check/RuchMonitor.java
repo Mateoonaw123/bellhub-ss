@@ -152,6 +152,8 @@ public final class RuchMonitor implements Listener {
         // antiKB: czy klient w ogole reaguje na odrzut
         long abkDo;
         double abkV, abkMax;
+        final java.util.ArrayDeque<Pakiety.Strumien.Odrzut> wDrodze = new java.util.ArrayDeque<Pakiety.Strumien.Odrzut>();   // odrzuty, ktorych klient jeszcze nie potwierdzil
+        Pakiety.Strumien.Odrzut abkOdrzut;
         int abkZycie, abkZle;
         long rzutOst;
     }
@@ -175,9 +177,9 @@ public final class RuchMonitor implements Listener {
         return s;
     }
 
-    private static int pingTicki(Player p) { return Math.min(20, Math.max(0, p.getPing()) / 50); }
+    private int pingTicki(Player p) { return Math.min(20, this.plugin.ping(p) / 50); }
 
-    private static long pingMs(Player p) { return Math.min(1500L, Math.max(0, p.getPing())); }
+    private long pingMs(Player p) { return Math.min(1500L, this.plugin.ping(p)); }
 
     // ==================================================================================
     //  RUCH
@@ -191,7 +193,8 @@ public final class RuchMonitor implements Listener {
         Stan s = this.stan(p);
         s.wlasne = false;
         s.czekajDo = 0L;
-        this.cisza(p, s);
+        this.cisza(p, s, this.noweOdrzuty(p, s));
+        this.odrzuty(p, s);
         ++s.abkZycie;
         boolean ruszyl = from.getX() != to.getX() || from.getY() != to.getY() || from.getZ() != to.getZ();
         if (this.plugin.violations().zamrozony(p)) {
@@ -296,7 +299,7 @@ public final class RuchMonitor implements Listener {
      * Lag gracza: przez chwile nic nie przychodzi, a potem wszystko naraz. To, co go w tym czasie popchnelo (odrzut,
      * efekt, zmiana bloku), zobaczymy dopiero po tej ciszy, wiec o tyle przedluzamy jeszcze niewykorzystane wyjatki.
      */
-    private void cisza(Player p, Stan s) {
+    private void cisza(Player p, Stan s, boolean nowyOdrzut) {
         long now = System.currentTimeMillis(), ost = s.ostPakiet;
         s.ostPakiet = now;
         long luka = now - ost;
@@ -307,14 +310,14 @@ public final class RuchMonitor implements Listener {
         if (lag >= 0L && lag < 180L) return;
         luka = Math.min(luka, 3000L);
         if (s.kbDo > ost) {
-            s.kbDo = Math.min(s.kbDo + luka, now + 3000L);
+            if (!nowyOdrzut) s.kbDo = Math.min(s.kbDo + luka, now + 3000L);
             if (s.wPow && s.tokV > 0) s.trzymaj += (int) (luka / 50L);
         }
         if (s.efektDo > ost) s.efektDo = Math.min(s.efektDo + luka, now + 3000L);
         if (s.blokiDo > ost) s.blokiDo = Math.min(s.blokiDo + luka, now + 3000L);
         if (s.wolnyDo > ost) s.wolnyDo = Math.min(s.wolnyDo + luka, now + 1500L);
         if (s.graceDo > ost) s.graceDo = Math.min(s.graceDo + luka, now + 700L);
-        if (s.abkDo > ost) s.abkDo += luka;
+        if (!nowyOdrzut && s.abkDo > ost) s.abkDo += luka;
         if (s.predMaxDo > ost) s.predMaxDo = Math.min(s.predMaxDo + luka, now + 3000L);     // efekt Speed skonczyl sie w czasie laga
     }
 
@@ -327,7 +330,8 @@ public final class RuchMonitor implements Listener {
         Player p = e.getPlayer();
         Stan s = this.stany.get(p.getUniqueId());
         if (s == null) return;
-        this.cisza(p, s);
+        this.cisza(p, s, this.noweOdrzuty(p, s));
+        this.odrzuty(p, s);
         if (s.ruchWTicku) { s.ruchWTicku = false; return; }
         // po karencji (teleport, wejscie) wPow jest jeszcze false, wiec pytamy tez o brak ziemi - inaczej mozna bylo wisiec bez kary
         if (!s.ma || s.ziemia || (s.env & Geo.BEZ_GRAWITACJI) != 0 || System.currentTimeMillis() < s.czekajDo) return;
@@ -403,8 +407,9 @@ public final class RuchMonitor implements Listener {
      * 1.21.2 pokazuje to koncem ticku, starszy nie, wiec pytamy serwer o pozycje sprzed tego ruchu.
      */
     private void cicheLadowanie(Player p, Stan s, Location to) {
-        if (s.ziemia || s.dy > 0.0) return;
+        if (s.ziemia) return;
         Location l = p.getLocation();
+        if (s.dy > 0.0 && l.getY() >= s.y) return;      // dalej leci w gore; nizej = minal szczyt skoku i usiadl na bloku
         if (l.getWorld() != to.getWorld() || l.getX() == to.getX() && l.getY() == to.getY() && l.getZ() == to.getZ()) return;
         double dx = l.getX() - s.x, dy = l.getY() - s.y, dz = l.getZ() - s.z, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 == 0.0 || d2 > 1.0 / 256.0 + 1.0E-6) return;
@@ -445,7 +450,9 @@ public final class RuchMonitor implements Listener {
             s.okno.clear();
             s.nadmiar = 0.0;
             s.strafe = 0.0;
-            s.spadek = 0.0;
+            // upadek po teleporcie liczymy od razu, inaczej NoFall dzialalby po kazdym teleporcie w powietrze
+            if (!wolny.equals("po teleporcie")) s.spadek = 0.0;
+            else if (e != null && dy > -4.0) this.spadek(p, s, dy, zTo, env, now);
             s.antyG = 0.0;
             s.wPow = false;
             s.poWyjsciu = true;
@@ -797,7 +804,7 @@ public final class RuchMonitor implements Listener {
         KonfigAC kf = this.plugin.konfigAC();
         double prog = kf.speedNadmiar + Math.min(0.2, pingMs(p) / 1500.0);
         // odrzut zuzywamy dopiero wtedy, gdy jest naprawde potrzebny (drobne roznice zbiera nadmiar)
-        if (odrzut && s.tokH > 0 && h > pred + 0.03 && s.nadmiar + h - pred > prog * 0.8) {
+        if (odrzut && s.tokH > 0 && h > pred + 0.03 && s.nadmiar + h - pred > kf.speedNadmiar * 0.8) {
             double zOdrzutu = s.kbH + chod + SPRINT_SKOK + 0.1;
             if (h <= zOdrzutu) {
                 pred = Math.max(pred, zOdrzutu);
@@ -808,7 +815,7 @@ public final class RuchMonitor implements Listener {
         if (ponad > 0.01 && ponad < 0.25) ponad -= this.popychanie(p);
         double przed = s.nadmiar;
         if (ponad > 0.003) s.nadmiar += ponad;
-        else s.nadmiar = Math.max(0.0, s.nadmiar - 0.004 - Math.min(0.02, Math.max(0.0, -ponad) * 0.1));
+        else s.nadmiar = Math.min(prog * 0.9, Math.max(0.0, s.nadmiar - 0.004 - Math.min(0.02, Math.max(0.0, -ponad) * 0.1)));     // po lagu prog znow maleje
 
         boolean slisko = s.ziemia && Geo.lod(w, s.x, s.y, s.z, pol);
         double podloga = (slisko ? kf.speedLod : (s.ziemia && zTo ? kf.speedZiemia : kf.speedPowietrze));
@@ -941,8 +948,7 @@ public final class RuchMonitor implements Listener {
 
     /** Serwer musi widziec ten sam upadek co my. Klient klamiacy "stoje na ziemi" zeruje go w locie. */
     private void nofall(Player p, Stan s, double y, double dy, boolean zTo, int env, long now) {
-        if ((env & Geo.BEZ_GRAWITACJI) != 0 || p.hasPotionEffect(PotionEffectType.SLOW_FALLING)
-                || p.hasPotionEffect(PotionEffectType.LEVITATION) || now < s.efektDo) {
+        if (this.bezUpadku(p, s, env, now)) {
             s.spadek = 0.0;
             return;
         }
@@ -960,8 +966,19 @@ public final class RuchMonitor implements Listener {
                 else this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.NOFALL, pw);
             }
         }
-        if (zTo) s.spadek = 0.0;
-        else if (dy < 0.0) s.spadek -= dy;
+        this.spadek(p, s, dy, zTo, env, now);
+    }
+
+    private boolean bezUpadku(Player p, Stan s, int env, long now) {
+        return (env & Geo.BEZ_GRAWITACJI) != 0 || p.hasPotionEffect(PotionEffectType.SLOW_FALLING)
+                || p.hasPotionEffect(PotionEffectType.LEVITATION) || now < s.efektDo;
+    }
+
+    /** Dolicza ten ruch do upadku tak samo, jak robi to serwer. */
+    private void spadek(Player p, Stan s, double dy, boolean zTo, int env, long now) {
+        // serwer tez zeruje upadek, gdy gracz rusza w gore (np. dostal cios w locie)
+        if (zTo || dy > 0.0 || this.bezUpadku(p, s, env, now)) s.spadek = 0.0;
+        else s.spadek -= dy;
     }
 
     /**
@@ -972,7 +989,8 @@ public final class RuchMonitor implements Listener {
         if (s.abkDo == 0L) return;
         if ((env & Geo.BEZ_GRAWITACJI) != 0 || this.plugin.lagging()) { s.abkDo = 0L; return; }
         s.abkMax = Math.max(s.abkMax, dy);
-        if (s.abkMax >= 0.35 * s.abkV) {
+        KonfigAC kf = this.plugin.konfigAC();
+        if (s.abkMax >= kf.kbCzesc * s.abkV) {
             s.abkDo = 0L;
             s.abkZle = Math.max(0, s.abkZle - 1);
             return;
@@ -981,8 +999,8 @@ public final class RuchMonitor implements Listener {
         boolean pewne = now - s.abkDo < 200L && s.abkZycie >= 6
                 && !Geo.sufit(to.getWorld(), to.getX(), to.getY(), to.getZ(), this.pol(p), this.wys(p));
         s.abkDo = 0L;
-        if (!pewne || ++s.abkZle < 4 || !this.plugin.panelAktywny(CheckType.VELOCITY)) return;
-        s.abkZle = 2;
+        if (!pewne || ++s.abkZle < kf.kbIle || !this.plugin.panelAktywny(CheckType.VELOCITY)) return;
+        s.abkZle = kf.kbIle / 2;
         this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.VELOCITY,
                 String.format(Locale.US, "ignoruje odrzut (powinno go podrzucic %.2f, ruszyl sie %.2f)", s.abkV, Math.max(0.0, s.abkMax)));
     }
@@ -1030,7 +1048,7 @@ public final class RuchMonitor implements Listener {
     private boolean siec(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, double h, int env, long now) {
         if ((env & Geo.PAJECZYNA) == 0) { s.web = 0; s.webObecny = 0; return false; }
         ++s.webObecny;
-        double max = 0.13 * Math.max(1.0, this.chod(p, s, now) / 0.13);
+        double max = this.plugin.konfigAC().webPredkosc * Math.max(1.0, this.chod(p, s, now) / 0.13);
         boolean weaving = false;
         try {
             for (PotionEffect pe : p.getActivePotionEffects()) if (pe.getType().getKey().getKey().equals("weaving")) weaving = true;
@@ -1044,7 +1062,7 @@ public final class RuchMonitor implements Listener {
 
     private boolean uzywanie(Player p, Stan s, PlayerMoveEvent e, Location to, double h, boolean zTo, int env, long now) {
         if (!p.isHandRaised() || !zTo || !s.ziemia || s.nZiemia < 3 || now < s.kbDo || (env & Geo.WODA) != 0
-                || h <= 0.13 * Math.max(1.0, this.chod(p, s, now) / 0.13)) { s.use = 0; return false; }
+                || h <= this.plugin.konfigAC().webPredkosc * Math.max(1.0, this.chod(p, s, now) / 0.13)) { s.use = 0; return false; }
         try {
             if (p.getActiveItemUsedTime() < 10 || p.getActiveItem().getType().name().contains("SPEAR")) { s.use = 0; return false; }
         } catch (Throwable ignore) {}
@@ -1265,13 +1283,46 @@ public final class RuchMonitor implements Listener {
     public void onVelocity(PlayerVelocityEvent e) {
         Vector v = e.getVelocity();
         Player p = e.getPlayer();
-        this.odrzut(p, v.getY(), Math.sqrt(v.getX() * v.getX() + v.getZ() * v.getZ()), 1);
-        Stan s = this.stan(p);
-        if (v.getY() >= 0.25 && s.ma && s.abkDo == 0L) {
-            s.abkDo = System.currentTimeMillis() + pingMs(p) * 3L / 2L + 450L;
-            s.abkV = v.getY();
-            s.abkMax = 0.0;
-            s.abkZycie = 0;
+        // przy zwyklym ciosie to zdarzenie niesie predkosc sprzed odrzutu; prawdziwa jest w pakiecie
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        if (str != null && str.widziOdrzut) return;
+        this.odepchniety(p, this.stan(p), v.getY(), Math.sqrt(v.getX() * v.getX() + v.getZ() * v.getZ()), null);
+    }
+
+    private void odepchniety(Player p, Stan s, double vy, double vh, Pakiety.Strumien.Odrzut o) {
+        this.odrzut(p, vy, vh, 1);
+        KonfigAC kf = this.plugin.konfigAC();
+        if (vy < kf.kbMin || !s.ma || s.abkDo != 0L) return;
+        s.abkDo = System.currentTimeMillis() + pingMs(p) * 3L / 2L + kf.kbZapasMs;
+        s.abkV = vy;
+        s.abkMax = 0.0;
+        s.abkZycie = 0;
+        s.abkOdrzut = o;
+    }
+
+    /** Odrzuty wyslane od ostatniego pakietu gracza. Liczymy je PRZED cisza(), bo wazne jest, jak dlugo gracz juz milczal. */
+    private boolean noweOdrzuty(Player p, Stan s) {
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        if (str == null || !str.widziOdrzut) return false;
+        boolean sa = false;
+        for (Pakiety.Strumien.Odrzut o; (o = str.nowyOdrzut()) != null; sa = true) {
+            this.odepchniety(p, s, o.vy, o.vh, o);
+            s.wDrodze.add(o);
+        }
+        return sa;
+    }
+
+    /** Odrzuty z pakietow: wyjatek trwa, dopoki klient nie potwierdzi, ze go dostal, i jeszcze chwile potem. */
+    private void odrzuty(Player p, Stan s) {
+        if (s.wDrodze.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        for (java.util.Iterator<Pakiety.Strumien.Odrzut> i = s.wDrodze.iterator(); i.hasNext(); ) {
+            Pakiety.Strumien.Odrzut o = i.next();
+            long doKiedy = o.doszedl != 0L ? o.doszedl + 450L : now + 300L, zapas = this.plugin.konfigAC().kbZapasMs;
+            if (o.doszedl != 0L || now - o.ms > 6000L) i.remove();
+            if (o.doszedl == 0L && now - o.ms > 6000L) continue;
+            s.kbDo = Math.max(s.kbDo, doKiedy);
+            if (s.abkDo != 0L && s.abkOdrzut == o) s.abkDo = Math.max(s.abkDo, o.doszedl != 0L ? o.doszedl + zapas : now + 300L);
         }
     }
 

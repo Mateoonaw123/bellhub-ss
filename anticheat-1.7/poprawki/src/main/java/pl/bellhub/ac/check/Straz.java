@@ -26,6 +26,7 @@ public final class Straz {
         this.bloki.tick(p);
         Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
         if (str == null) return;
+        str.paczka = this.plugin.konfigAC().blinkPaczka;
         int nadmiar = str.nadmiarTickow();
         if (nadmiar > 0 && !this.plugin.lagging() && !p.isInsideVehicle()) this.plugin.ruch().nadmiarTickow(p, nadmiar);
         for (Pakiety.Akcja a; (a = str.wez(Pakiety.Typ.POWROT)) != null; ) {

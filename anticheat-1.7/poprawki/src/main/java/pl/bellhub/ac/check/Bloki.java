@@ -41,7 +41,6 @@ import pl.bellhub.ac.Vexorac;
  * ktorej nie widac. Kazda z tych rzeczy jest w zwyklej grze niemozliwa, wiec blokujemy ja od pierwszego razu.
  */
 public final class Bloki implements Listener {
-    private static final long BLOKADA_MS = 3000L;
     /** Predkosc kopania bloku na tick (podmieniane w symulatorze). */
     public static ToDoubleBiFunction<Block, Player> predkoscKopania = (b, p) -> b.getBreakSpeed(p);
 
@@ -67,6 +66,9 @@ public final class Bloki implements Listener {
         Block zlyStop;
         long zlyStopDo;
         Block kop;
+        long kopBlokadaDo;
+        final Map<Block, Long> kopGotowe = new HashMap<Block, Long>();      // bloki, ktore klient juz skopal, i do kiedy serwer moze o tym nie wiedziec
+        long kopNr;                     // tick klienta, w ktorym zaczal kopac
         double kopV, kopDlug;
         Material kopNarzedzie;
 
@@ -167,7 +169,7 @@ public final class Bloki implements Listener {
         }
         if (k.koniec && k.ataki > 0) return "bije i stawia w tej samej chwili";
         if (k.slotWrocil) return "podmienia przedmiot tylko na chwile stawiania";
-        if (a.wewnatrz) return null;
+        if (a.wewnatrz || this.wTeleporcie(p, a)) return null;
 
         // punkt klikniecia wymyslony przez program: rowny srodek sciany albo siatka co 0.05 kratki
         boolean pion = f == BlockFace.UP || f == BlockFace.DOWN;
@@ -177,7 +179,7 @@ public final class Bloki implements Listener {
 
         Spojrzenie oko = Spojrzenie.z(p, a.yawPrzed, a.pitchPrzed, a.obrotPo, a.yawPo, a.pitchPo);
         double daleko = oko.odleglosc(a.hx, a.hy, a.hz), zasieg = Spojrzenie.zasiegBlokow(p);
-        if (daleko > zasieg + 0.12 && this.zaufanie.zle("zasieg-blokow", id)) {
+        if (daleko > zasieg + this.plugin.konfigAC().blokZapas && this.zaufanie.zle("zasieg-blokow", id)) {
             return String.format(Locale.US, "siega bloku z %.1f kratki", daleko);
         }
         if (oko.zaSciana(a.hx, a.hy, a.hz, f.getModX(), f.getModY(), f.getModZ()) && this.zaufanie.zle("niewidoczna-sciana", id)) {
@@ -189,7 +191,7 @@ public final class Bloki implements Listener {
             if (Math.abs(os - ma) > 0.004 && s.slad("poza-sciana", 8000L) >= 2 && this.zaufanie.zle("poza-sciana", id)) return "klika obok sciany bloku";
         }
         double blad = oko.odPromienia(a.hx, a.hy, a.hz);
-        if (blad > 0.08) {
+        if (blad > this.plugin.konfigAC().blokChybienie) {
             if (k.koniec || a.obrotPo) {
                 if (this.zaufanie.zle("wzrok", id)) return String.format(Locale.US, "nie patrzy na blok, ktory klika (obok o %.1f kratki)", blad);
             } else this.sprawdzPotem(p, a, b, typ);
@@ -200,7 +202,7 @@ public final class Bloki implements Listener {
             this.zaufanie.dobrze("niewidoczna-sciana", id);
             this.zaufanie.dobrze("poza-sciana", id);
         }
-        if (oko.zasloniete(p.getWorld(), b, a.hx, a.hy, a.hz)) {
+        if (oko.zasloniete(p.getWorld(), b, this.gotowe(s), a.hx, a.hy, a.hz)) {
             // sam klient moze jeszcze nie wiedziec o nowym bloku, wiec blokujemy, ale liczymy dopiero powtorki
             return s.slad("zza-sciany", 10000L) >= 3 ? "klika przez sciane" : "?klika przez sciane";
         }
@@ -247,7 +249,7 @@ public final class Bloki implements Listener {
             }
             boolean po = a.obrotPo;
             double blad = promien(oczy, p, a, po ? a.yawPo : a.yawPrzed, po ? a.pitchPo : a.pitchPrzed);
-            if (blad <= 0.12) return;
+            if (blad <= this.plugin.konfigAC().blokChybienie + 0.04) return;
             Stan s = this.stan(p);
             if (s.slad("wzrok-potem", 6000L) < 2 || !this.zaufanie.zle("wzrok", p.getUniqueId())) return;
             String pw = String.format(Locale.US, "nie patrzy na blok, ktory klika (obok o %.1f kratki)", blad);
@@ -362,11 +364,14 @@ public final class Bloki implements Listener {
         Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.KOP_START, q -> q.tenBlok(b));
         if (pomijaj(p)) return;
         Stan s = this.stan(p);
+        // klient ma juz dziure tam, gdzie skonczyl kopac, a serwer przy lagach dolicza jeszcze kilka tickow
+        if (a != null && s.kop != null && !b.equals(s.kop) && (a.klatka.nr - s.kopNr + 1L) * s.kopV >= 0.65) this.gotowy(p, s, s.kop);
+        if (a != null) s.kopNr = a.klatka.nr;
         s.kop = b;
         s.kopV = predkosc(b, p);
         s.kopNarzedzie = p.getInventory().getItemInMainHand().getType();
         if (a == null || !this.plugin.panelAktywny(CheckType.NUKER)) return;
-        String zle = this.ocenKopanie(p, s, a, b);
+        String zle = System.currentTimeMillis() < s.kopBlokadaDo ? KOPANIE_STOP : this.ocenKopanie(p, s, a, b);
         if (zle == null || this.test(p, CheckType.NUKER, zle)) return;
         this.odmow(e);
         this.zglos(p, s, CheckType.NUKER, zle, false);
@@ -388,8 +393,10 @@ public final class Bloki implements Listener {
             }
             return;                                 // blok zniszczony od jednego uderzenia ocenil juz kopStart
         }
+        this.plugin.data(p).dug.remove(b.getBlockKey());    // starszy check liczy bloki na tick, a lag dowozi kilka naraz
+        this.gotowy(p, s, b);
         String zle;
-        if (this.plugin.panelAktywny(CheckType.NUKER) && (zle = this.ocenKopanie(p, s, a, b)) != null && !this.test(p, CheckType.NUKER, zle)) {
+        if (this.plugin.panelAktywny(CheckType.NUKER) && (zle = System.currentTimeMillis() < s.kopBlokadaDo ? KOPANIE_STOP : this.ocenKopanie(p, s, a, b)) != null && !this.test(p, CheckType.NUKER, zle)) {
             e.setCancelled(true);
             this.zglos(p, s, CheckType.NUKER, zle, false);
             return;
@@ -400,24 +407,65 @@ public final class Bloki implements Listener {
         }
     }
 
+    private static final String KOPANIE_STOP = "?kopanie zablokowane po wykryciu cheata";
+
     private String ocenKopanie(Player p, Stan s, Pakiety.Akcja a, Block b) {
         Pakiety.Klatka k = a.klatka;
-        if (k.koniec && k.starty >= 2) return "kopie " + k.starty + " bloki naraz";
+        if (k.starty >= this.plugin.konfigAC().nukerBloki) {
+            if (k.koniec) return "kopie " + k.starty + " bloki naraz";
+            // starszy klient nie konczy ticku pakietem, wiec dopiero powtorka i tylko bez laga
+            if (!this.plugin.zacina(p) && s.slad("wiele-kopania", 8000L) >= 3) return "kopie kilka blokow w jednej chwili";
+        }
         if (k.wieloruch()) return "w jednej chwili obraca sie na blok i z powrotem";
+        if (this.wTeleporcie(p, a)) return null;
         Spojrzenie oko = Spojrzenie.z(p, a.yawPrzed, a.pitchPrzed, a.obrotPo, a.yawPo, a.pitchPo);
-        double zasieg = Spojrzenie.zasiegBlokow(p) + 0.15;
+        double zasieg = Spojrzenie.zasiegBlokow(p) + this.plugin.konfigAC().nukerZapas;
         Vector w = oko.wejscie(BoundingBox.of(b).expand(0.06), zasieg);
         if (w == null) {
-            boolean pewne = k.koniec || a.obrotPo;
-            if (!this.zaufanie.zle("wzrok-kopanie", p.getUniqueId())) return null;
-            if (pewne) return "kopie blok, na ktory nie patrzy";
-            return s.slad("kopanie-potem", 5000L) >= 3 ? "kopie blok, na ktory nie patrzy" : null;
+            if (k.koniec || a.obrotPo) return this.zaufanie.zle("wzrok-kopanie", p.getUniqueId()) ? "kopie blok, na ktory nie patrzy" : null;
+            this.kopaniePotem(p, a, b, p.getLocation(), 0);
+            return null;
         }
         this.zaufanie.dobrze("wzrok-kopanie", p.getUniqueId());
-        if (oko.zasloniete(p.getWorld(), b, w.getX(), w.getY(), w.getZ())) {
+        if (oko.zasloniete(p.getWorld(), b, this.gotowe(s), w.getX(), w.getY(), w.getZ())) {
             return s.slad("kopie-zza-sciany", 10000L) >= 3 ? "kopie blok za sciana" : "?kopie blok za sciana";
         }
         return null;
+    }
+
+    /** Klient skopal ten blok i u siebie juz go nie ma. Serwer moze go jeszcze miec: dolicza ticki albo odmowil, o czym klient dowie sie po czasie pingu. */
+    private void gotowy(Player p, Stan s, Block b) {
+        s.kopGotowe.put(b, System.currentTimeMillis() + Math.min(2000L, this.plugin.ping(p)) + 600L);
+    }
+
+    private java.util.Set<Block> gotowe(Stan s) {
+        long now = System.currentTimeMillis();
+        s.kopGotowe.values().removeIf(t -> t < now);
+        return s.kopGotowe.keySet();
+    }
+
+    private boolean wTeleporcie(Player p, Pakiety.Akcja a) {
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        return str != null && str.wTeleporcie(a);
+    }
+
+    /** Lacze rozdzielilo kopanie od obrotu z tego samego ticku: czekamy na obrot i dopiero wtedy oceniamy. */
+    private void kopaniePotem(Player p, Pakiety.Akcja a, Block b, Location oczy, int proba) {
+        Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
+            if (!p.isOnline() || pomijaj(p)) return;
+            if (!a.obrotPo && !a.bezObrotu) {
+                if (proba < 6) { this.kopaniePotem(p, a, b, oczy, proba + 1); return; }
+                if (this.lag(p) > 250L) return;
+            }
+            Spojrzenie oko = Spojrzenie.z(p, oczy, a.yawPrzed, a.pitchPrzed, a.obrotPo, a.yawPo, a.pitchPo);
+            if (this.wTeleporcie(p, a) || oko.wejscie(BoundingBox.of(b.getLocation(), b.getLocation().add(1.0, 1.0, 1.0)).expand(0.1), Spojrzenie.zasiegBlokow(p) + 0.5) != null) return;
+            Stan s = this.stan(p);
+            if (s.slad("kopanie-potem", 6000L) < 2 || !this.zaufanie.zle("wzrok-kopanie", p.getUniqueId())) return;
+            String pw = "kopie blok, na ktory nie patrzy";
+            if (this.test(p, CheckType.NUKER, pw)) return;
+            s.kopBlokadaDo = System.currentTimeMillis() + (long) (this.plugin.konfigAC().blokBlokada * 1000.0);
+            this.zglos(p, s, CheckType.NUKER, pw, false);
+        }, 2L);
     }
 
     private String zaSzybko(Player p, Stan s, Pakiety.Akcja a, Block b) {
@@ -433,7 +481,7 @@ public final class Bloki implements Listener {
         if (!a.klatka.koniec) return this.zaSzybkoStarszy(p, s, a, z);
         long ticki = a.klatka.nr - z.klatka.nr + 1L;
         double trzeba = 1.0 / s.kopV;
-        if (trzeba - ticki < 1.5 || ticki * s.kopV >= 0.92) return null;
+        if (trzeba - ticki < 1.5 || ticki * s.kopV >= this.plugin.konfigAC().kopCzas) return null;
         String pw = String.format(Locale.US, "kopie x%.1f szybciej (%d tickow zamiast %.0f)", trzeba / ticki, ticki, Math.ceil(trzeba));
         return s.slad("szybkie-kopanie", 20000L) >= 2 ? pw : "?" + pw;
     }
@@ -445,9 +493,12 @@ public final class Bloki implements Listener {
     private String zaSzybkoStarszy(Player p, Stan s, Pakiety.Akcja a, Pakiety.Akcja z) {
         long lag = this.lag(p);
         if (lag < 0L || lag >= 150L) { s.kopDlug = 0.0; return null; }
+        // nierowne lacze przysuwa poczatek i koniec kopania do siebie o tyle, o ile skacze ping
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        double drga = str == null ? 0.0 : Math.max(0.0, str.pingMax(a.ms) - str.pingMin(a.ms)) / 50.0;
         double trzeba = 1.0 / s.kopV, bylo = (a.ms - z.ms) / 50.0 + 1.0, brak = trzeba - bylo;
         s.kopDlug = Math.max(0.0, Math.min(12.0, s.kopDlug + brak));
-        if (brak < 1.5 || bylo * s.kopV >= 0.85) return null;
+        if (brak < 1.5 + drga || bylo * s.kopV >= this.plugin.konfigAC().kopCzas - 0.07) return null;
         int ile = s.slad("szybkie-kopanie", 20000L);
         if (s.kopDlug < 4.5 && ile < 3) return null;
         String pw = String.format(Locale.US, "kopie x%.1f szybciej (%.1f s zamiast %.1f s)", trzeba / Math.max(1.0, bylo), bylo / 20.0, trzeba / 20.0);
@@ -484,6 +535,7 @@ public final class Bloki implements Listener {
         Block b = p.getWorld().getBlockAt(a.x, a.y, a.z);
         if (b.getType().isAir()) return;
         String zle = this.zaSzybko(p, s, a, b);
+        if (zle == null) this.gotowy(p, s, b);
         if (zle == null || this.test(p, CheckType.SPEEDMINE, zle)) return;
         s.zlyStop = b;
         s.zlyStopDo = System.currentTimeMillis() + 15000L;
@@ -522,7 +574,7 @@ public final class Bloki implements Listener {
             return;
         }
         if (blokuj) {
-            s.blokadaDo = System.currentTimeMillis() + BLOKADA_MS;
+            s.blokadaDo = System.currentTimeMillis() + (long) (this.plugin.konfigAC().blokBlokada * 1000.0);
             s.blokadaAlert = System.currentTimeMillis();
             s.blokadaTyp = t;
             this.cofnijBloki(p, s, 1500L);      // to, co zdazyl postawic chwile wczesniej, tez znika

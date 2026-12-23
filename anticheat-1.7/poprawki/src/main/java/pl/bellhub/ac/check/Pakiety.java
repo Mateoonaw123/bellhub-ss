@@ -42,7 +42,8 @@ public final class Pakiety implements Listener {
     private static final long KEEPALIVE = 0x5645584F00000000L;
     private static final long ZYWY_CEL = 0x5645585000000000L;
     private static final int PING_CEL = 0x5AD00000;
-
+    private static final long ZYWY_ODRZUT = 0x5645585100000000L;
+    private static final int PING_ODRZUT = 0x5AE00000;
 
     public enum Typ { BLOK, UZYCIE, ATAK, KOP_START, KOP_STOP, KLIK, SWAP, POWROT, WIELORUCH, BLINK }
 
@@ -83,6 +84,7 @@ public final class Pakiety implements Listener {
         public double kat;                          // POWROT: o ile stopni skoczyl celownik
         public boolean szybko;                      // POWROT: tam i z powrotem w ulamku jednego ticku
         public Akcja zrodlo;                        // POWROT: czynnosc, dla ktorej celownik skoczyl; KOP_STOP: ostatni poczatek kopania
+        boolean wTeleporcie;                        // wyslana, zanim klient dowiedzial sie o teleporcie
         public int slotReki = -1;                   // ktory slot gracz trzymal wedlug pakietow
         public double px, py, pz;                   // BLINK: gdzie stal, zanim przestal nadawac
         public int ile;
@@ -120,7 +122,7 @@ public final class Pakiety implements Listener {
         private long skokNr, skokMs;
 
         // cisza (blink): klient zyje, ale nic nie nadaje
-        private static final int PACZKA = 16;       // 10 nadrabianych tickow + 3 zwykle + zapas
+        public volatile int paczka = 16;            // 10 nadrabianych tickow + 3 zwykle + zapas (checki.blink.max-ruchow-naraz)
         private long ciszaOd;
         private int zywyWCiszy;
         private double cx = Double.NaN, cy, cz;
@@ -132,6 +134,55 @@ public final class Pakiety implements Listener {
         private volatile long ostPong;
         private final ArrayDeque<long[]> dziury = new ArrayDeque<long[]>();
         private volatile long lagMs = -1L, lagKiedy;
+        /** Odrzut dokladnie taki, jaki serwer wyslal klientowi, i chwila, od ktorej klient juz go zna (0 = jeszcze w drodze). */
+        static final class Odrzut {
+            final int nr;
+            final double vy, vh;
+            final long ms;
+            volatile long doszedl;
+
+            Odrzut(int nr, double vy, double vh, long ms) { this.nr = nr; this.vy = vy; this.vh = vh; this.ms = ms; }
+        }
+
+        /** Widzimy pakiety odrzutu. Zdarzenie Bukkita przy zwyklym ciosie podaje predkosc SPRZED odrzutu, wiec wtedy mu nie ufamy. */
+        public volatile boolean widziOdrzut;
+        private final ConcurrentLinkedQueue<Odrzut> odrzuty = new ConcurrentLinkedQueue<Odrzut>(), wDrodze = new ConcurrentLinkedQueue<Odrzut>();
+        private int nrOdrzutu;
+
+        /** Zwraca numer pytania, ktore trzeba wyslac zaraz za odrzutem. */
+        public int odrzutWyslany(double vx, double vy, double vz, long ms) {
+            Odrzut o = new Odrzut(this.nrOdrzutu = this.nrOdrzutu + 1 & 0xFFFFF, vy, Math.hypot(vx, vz), ms);
+            this.wDrodze.add(o);
+            this.odrzuty.add(o);
+            while (this.wDrodze.size() > 100) this.wDrodze.poll();
+            while (this.odrzuty.size() > 100) this.odrzuty.poll();
+            return o.nr;
+        }
+
+        /** Klient odpowiedzial na pytanie po odrzucie: ten i wszystkie wczesniejsze juz go popchnely. */
+        public void odrzutDoszedl(int nr, long ms) {
+            boolean jest = false;
+            for (Odrzut o : this.wDrodze) jest |= o.nr == nr;
+            if (!jest) return;
+            for (Odrzut o; (o = this.wDrodze.poll()) != null; ) {
+                this.dostal(o, ms);
+                if (o.nr == nr) return;
+            }
+        }
+
+        private final ConcurrentLinkedQueue<Odrzut> przedRuchem = new ConcurrentLinkedQueue<Odrzut>();
+
+        /**
+         * Na keep-alive odpowiada watek sieciowy klienta, takze gdy gra akurat wisi (alt-tab). Wtedy odrzut zadziala
+         * dopiero z pierwszym ruchem po odwieszeniu. Na zwykle pytanie odpowiada sama gra, wiec juz go zna.
+         */
+        private void dostal(Odrzut o, long ms) {
+            if (this.falszywePongi) this.przedRuchem.add(o);
+            else o.doszedl = ms;
+        }
+
+        Odrzut nowyOdrzut() { return this.odrzuty.poll(); }
+
         /** Celownik w walce (aim assist). */
         final Celownik celownik = new Celownik();
         private double xPrzed = Double.NaN, zPrzed, pongPrzed;
@@ -175,6 +226,7 @@ public final class Pakiety implements Listener {
             a.yawPrzed = this.yaw;
             a.pitchPrzed = this.pitch;
             a.slotReki = this.klatka.slotTeraz;
+            a.wTeleporcie = this.teleporty.get() > 0;
             if (t != Typ.KLIK && this.klatka.sloty > 0 && this.klatka.slotTeraz != this.klatka.slotPrzed) this.klatka.naInnym = true;
             return a;
         }
@@ -249,6 +301,7 @@ public final class Pakiety implements Listener {
         /** @return false = ten ruch jest nadprogramowy (drugi w jednym ticku) i serwer nie powinien go w ogole dostac */
         public boolean ruch(boolean maPoz, double nx, double ny, double nz, boolean maObrot, float nyaw, float npitch, long ms) {
             this.czas(ms);
+            for (Odrzut o; (o = this.przedRuchem.poll()) != null; ) o.doszedl = ms;
             Klatka k = this.klatka;
             if (this.teleportCzeka) {
                 // odpowiedz na teleport: dodatkowy ruch, ktorego wymaga sama gra
@@ -286,9 +339,9 @@ public final class Pakiety implements Listener {
             return k.teleport || k.ruchy < 2 || this.puste < 3;
         }
 
-        /** Program liczy obrot z miejsca, w ktorym gracz stal przed ruchem, i dla celu, ktorego widzi w tym ticku. */
+        /** Program liczy obrot z miejsca przed ruchem gracza albo tuz po nim, zawsze dla celu, ktorego widzi w tym ticku. */
         private void celuj(boolean ciagla) {
-            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.xPrzed, this.zPrzed, this.yaw, ciagla);
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.xPrzed, this.zPrzed, this.x, this.z, this.yaw, ciagla);
             this.xPrzed = this.x;
             this.zPrzed = this.z;
         }
@@ -301,7 +354,17 @@ public final class Pakiety implements Listener {
         }
 
         /** Serwer wyslal teleport / obrot: klient odpowie na niego dodatkowym ruchem. */
-        public void teleportWyslany() { this.teleporty.incrementAndGet(); }
+        public void teleportWyslany() {
+            this.teleporty.incrementAndGet();
+            this.teleportKiedy = System.currentTimeMillis();
+        }
+
+        private volatile long teleportKiedy;
+
+        /** Serwer juz przeniosl gracza, a on jeszcze o tym nie wie: robi swoje ze starego miejsca. Najwyzej 3 s, zeby nie dalo sie tego przeciagac. */
+        public boolean wTeleporcie(Akcja a) {
+            return (this.teleporty.get() > 0 || a != null && a.wTeleporcie) && System.currentTimeMillis() - this.teleportKiedy < 3000L;
+        }
 
         public void obrotWyslany(long ms) { this.wolneDo = ms + 2000L; }
 
@@ -463,6 +526,9 @@ public final class Pakiety implements Listener {
         /** @param okres co ile wysylamy pytania, poza zwyklymi dwoma tickami */
         private void odpowiedz(long w, long ms, long okres) {
             this.okres = okres;
+            this.czasDrogi(ms, (int) Math.min(60000L, Math.max(0L, ms - w)));
+            // pakiety ida po kolei: kto odpowiada na pozniejsze pytanie, odrzut dostal juz wczesniej (nie da sie tego przeciagac)
+            for (Odrzut o; (o = this.wDrodze.peek()) != null && o.ms < w; ) { this.wDrodze.poll(); this.dostal(o, ms); }
             if (!Double.isNaN(this.pongWyslany) && w - this.pongWyslany > 150.0 + okres || this.ostPong != 0L && ms - this.ostPong > 150L + okres) this.czekaj = 14;
             this.pongWyslany = Double.isNaN(this.pongWyslany) ? w : Math.max(this.pongWyslany, w);
             long o = this.ostPong;
@@ -472,6 +538,24 @@ public final class Pakiety implements Listener {
                 this.lagKiedy = ms;
             }
         }
+
+        private final ArrayDeque<long[]> drogi = new ArrayDeque<long[]>();
+        private volatile int pingMin = -1, pingMax = -1;
+        private volatile long pingKiedy;
+
+        /** Czas tam i z powrotem zmierzony na naszych pytaniach; najmniejszy i najwiekszy z ostatnich 3 s. */
+        private void czasDrogi(long ms, int ile) {
+            this.drogi.addLast(new long[]{ms, ile});
+            while (this.drogi.size() > 60 || ms - this.drogi.peekFirst()[0] > 3000L) this.drogi.pollFirst();
+            int a = Integer.MAX_VALUE, b = 0;
+            for (long[] d : this.drogi) { a = Math.min(a, (int) d[1]); b = Math.max(b, (int) d[1]); }
+            this.pingMin = a; this.pingMax = b; this.pingKiedy = ms;
+        }
+
+        /** -1 = nie zmierzony. */
+        public int pingMin(long teraz) { return teraz - this.pingKiedy > 5000L ? -1 : this.pingMin; }
+
+        public int pingMax(long teraz) { return teraz - this.pingKiedy > 5000L ? -1 : this.pingMax; }
 
         /** Ile tickow ponad norme przybylo od ostatniego pytania (tylko starsze wersje gry). */
         int nadmiarTickow() { return this.nadmiar.getAndSet(0); }
@@ -507,7 +591,7 @@ public final class Pakiety implements Listener {
             ++this.poCiszy;
             // starszy klient milczy tez, gdy gracz po prostu stoi; jesli potem utknal takze keep-alive, to byl zwykly lag
             if (this.stary && this.lukaKiedy != 0L && ms - this.lukaKiedy < 1000L) { this.poCiszy = 0; return; }
-            if (!this.blinkZgloszony && this.poCiszy > PACZKA) {
+            if (!this.blinkZgloszony && this.poCiszy > this.paczka) {
                 this.blinkZgloszony = true;
                 Akcja a = new Akcja(Typ.BLINK, this.klatka, ms);
                 a.px = this.cx; a.py = this.cy; a.pz = this.cz;
@@ -517,7 +601,7 @@ public final class Pakiety implements Listener {
         }
 
         /** Czy wlasnie wysypuje zatrzymane pakiety (ciosy z takiej paczki nie licza sie). */
-        public boolean wysypuje() { return this.poCiszy > PACZKA; }
+        public boolean wysypuje() { return this.poCiszy > this.paczka; }
     }
 
     /** Kat miedzy dwoma kierunkami patrzenia w stopniach. */
@@ -560,7 +644,8 @@ public final class Pakiety implements Listener {
             s.stary = d.staraGra;
             s.slotPoczatkowy(p.getInventory().getHeldItemSlot());
             this.gracze.put(p.getUniqueId(), s);
-            Obsluga o = new Obsluga(this.klasy, s, () -> d.staraGra, this.plugin::tickNow);
+            s.widziOdrzut = this.klasy.odrzut != null;
+            Obsluga o = new Obsluga(this.klasy, s, () -> d.staraGra, this.plugin::tickNow, p.getEntityId());
             kanal.eventLoop().execute(() -> {
                 ChannelPipeline rura = kanal.pipeline();
                 if (rura.get(NAZWA) != null) rura.remove(NAZWA);
@@ -621,6 +706,10 @@ public final class Pakiety implements Listener {
         final Field pingId;
         private final Class<?> eRuch, eMiejsce, eTeleport;
         private final Field eRuchId, eRuchPoz, eMiejsceId, eTeleportId;
+        /** Pakiet odrzutu albo null, gdy ta wersja serwera zapisuje go inaczej (wtedy zostaje zdarzenie Bukkita). */
+        final Class<?> odrzut;
+        private Field odrzutId;
+        private Method odrzutX, odrzutY, odrzutZ, odrzutWektor;
 
         Klasy(ClassLoader cl, String p) throws ReflectiveOperationException {
             String g = p + "network.protocol.game.", c = p + "network.protocol.common.";
@@ -675,6 +764,29 @@ public final class Pakiety implements Listener {
             try { os = Class.forName(g + "ClientboundPlayerRotationPacket", true, cl); } catch (ClassNotFoundException brak) { }
             this.obrotSerwera = os;
             this.teleportSerwera = Class.forName(g + "ClientboundPlayerPositionPacket", true, cl);
+            Class<?> od = null;
+            try {
+                od = Class.forName(g + "ClientboundSetEntityMotionPacket", true, cl);
+                this.odrzutId = f(od, "id");
+                try {
+                    this.odrzutX = m(od, "getXa"); this.odrzutY = m(od, "getYa"); this.odrzutZ = m(od, "getZa");
+                    if (this.odrzutX.getReturnType() != Double.TYPE) od = null;
+                } catch (NoSuchMethodException nowszaGra) {
+                    this.odrzutWektor = m(od, "getMovement", "movement");
+                    if (this.odrzutWektor.getReturnType() != v) od = null;
+                }
+            } catch (ReflectiveOperationException brak) { od = null; }
+            this.odrzut = od;
+        }
+
+        /** Predkosc z pakietu odrzutu, jesli dotyczy tej istoty, inaczej null. */
+        double[] odrzut(Object o, int istota) {
+            try {
+                if (this.odrzutId.getInt(o) != istota) return null;
+                if (this.odrzutWektor == null) return new double[]{(Double) this.odrzutX.invoke(o), (Double) this.odrzutY.invoke(o), (Double) this.odrzutZ.invoke(o)};
+                Object w = this.odrzutWektor.invoke(o);
+                return new double[]{this.vx.getDouble(w), this.vy.getDouble(w), this.vz.getDouble(w)};
+            } catch (ReflectiveOperationException e) { return null; }
         }
 
         /** Numer istoty, ktorej nowe miejsce niesie ten pakiet, albo -1. */
@@ -715,8 +827,10 @@ public final class Pakiety implements Listener {
         private long ostZywy;
         private int nrZywy;
         private boolean bledy;
+        private final int ja;
 
-        Obsluga(Klasy k, Strumien s, java.util.function.BooleanSupplier stary, java.util.function.IntSupplier tick) {
+        Obsluga(Klasy k, Strumien s, java.util.function.BooleanSupplier stary, java.util.function.IntSupplier tick, int ja) {
+            this.ja = ja;
             this.tick = tick;
             this.k = k;
             this.s = s;
@@ -756,7 +870,12 @@ public final class Pakiety implements Listener {
                 int nr = this.k.pingId.getInt(o);
                 if ((nr & 0xFFF00000) == 0x5AC00000) this.s.ping(nr, ms);
             }
+            double[] v = this.k.odrzut != null && o.getClass() == this.k.odrzut ? this.k.odrzut(o, this.ja) : null;
+            int nrOdrzutu = v == null ? -1 : this.s.odrzutWyslany(v[0], v[1], v[2], ms);
             super.write(ctx, o, obietnica);
+            if (v != null) try {
+                ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(ZYWY_ODRZUT | (long) nrOdrzutu) : this.k.nowyPing.newInstance(PING_ODRZUT | nrOdrzutu), ctx.newPromise());
+            } catch (ReflectiveOperationException | RuntimeException e) { this.s.odrzutDoszedl(nrOdrzutu, ms); }
             if (ruchCelu) this.pytaj(ctx);
             this.zywy(ctx, ms);
         }
@@ -769,8 +888,9 @@ public final class Pakiety implements Listener {
             if (!this.bledy) try {
                 if (c == this.k.zywy) {
                     long id = ((Number) this.k.zywyId.invoke(o)).longValue();
-                    if (id >>> 32 == KEEPALIVE >>> 32 || id >>> 32 == ZYWY_CEL >>> 32) {
+                    if (id >>> 32 == KEEPALIVE >>> 32 || id >>> 32 == ZYWY_CEL >>> 32 || id >>> 32 == ZYWY_ODRZUT >>> 32) {
                         if (id >>> 32 == KEEPALIVE >>> 32) this.s.zywy((int) id, ms);
+                        else if (id >>> 32 == ZYWY_ODRZUT >>> 32) this.s.odrzutDoszedl((int) id & 0xFFFFF, ms);
                         else this.s.celownik.potwierdzono((int) id & 0xFFFFF);
                         ReferenceCountUtil.release(o);
                         return;
@@ -779,6 +899,11 @@ public final class Pakiety implements Listener {
                     int nr = this.k.pongId.getInt(o);
                     if ((nr & 0xFFF00000) == PING_CEL) {
                         this.s.celownik.potwierdzono(nr & 0xFFFFF);
+                        ReferenceCountUtil.release(o);
+                        return;
+                    }
+                    if ((nr & 0xFFF00000) == PING_ODRZUT) {
+                        this.s.odrzutDoszedl(nr & 0xFFFFF, ms);
                         ReferenceCountUtil.release(o);
                         return;
                     }
