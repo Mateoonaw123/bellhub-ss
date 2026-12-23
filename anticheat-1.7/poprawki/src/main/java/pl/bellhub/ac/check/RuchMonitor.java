@@ -49,6 +49,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.KonfigAC;
+import pl.bellhub.ac.PlayerData;
 
 /**
  * SILNIK RUCHU Vexorac. Jeden wykrywacz zamiast trzech osobnych, ktore przeszkadzaly sobie nawzajem.
@@ -91,12 +92,17 @@ public final class RuchMonitor implements Listener {
         double antyG;                   // suma "za wolnego spadania"
         int tolerancja;
         int obrotyWPowietrzu;
+        int stoiN;                      // ile razy klient bez wlasnych tickow powtorzyl w powietrzu te sama pozycje
+        long stoiOd, stoiOst;
         int nadWoda;
 
         // odrzut
         long kbDo;
         double kbV, kbH;
         int tokV, tokH;
+        long wybuchOst;                 // ostatni wybuch obok (ze zdarzenia)
+        long pakKb;                     // ostatni odrzut z pakietu i predkosc, jaka klient moze od takich odrzutow miec
+        double pakV, pakH;
 
         // ostatnia bezpieczna ziemia
         boolean maBezp;
@@ -344,11 +350,30 @@ public final class RuchMonitor implements Listener {
         this.cisza(p, s, this.noweOdrzuty(p, s));
         this.odrzuty(p, s);
         this.elytra(p, s);
-        if (s.ruchWTicku) { s.ruchWTicku = false; return; }
+        boolean ruch = s.ruchWTicku;
+        s.ruchWTicku = false;
+        if (ruch) { s.stoiN = 0; return; }
         // po karencji (teleport, wejscie) wPow jest jeszcze false, wiec pytamy tez o brak ziemi - inaczej mozna bylo wisiec bez kary
         if (!s.ma || s.ziemia || (s.env & Geo.BEZ_GRAWITACJI) != 0 || System.currentTimeMillis() < s.czekajDo) return;
         if (this.plugin.violations().zamrozony(p)) return;
-        this.krok(p, s, p.getLocation(), null);
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        PlayerData d = this.plugin.data(p);
+        if (str != null ? str.prawdziweTicki() : d.dokladnyTimer && !d.staraGra) this.krok(p, s, p.getLocation(), null);
+        else this.stoi(p, s);
+    }
+
+    /**
+     * Starszy klient powtorzyl swoja pozycje. Raz to nic nie znaczy (robi tak przed kazdym uzyciem przedmiotu), ale kto
+     * przez poltorej sekundy powtarza w powietrzu jedno i to samo miejsce, ten wisi.
+     */
+    private void stoi(Player p, Stan s) {
+        long now = System.currentTimeMillis();
+        if (s.stoiN > 0 && now - s.stoiOst < 250L) return;      // obie rece w jednym ticku albo kilka pakietow naraz po lagu
+        s.stoiOst = now;
+        if (s.stoiN++ == 0) s.stoiOd = now;
+        if (s.stoiN < 3 || now - s.stoiOd < 1500L) return;
+        s.stoiN = 0;
+        this.wisi(p, s, p.getLocation(), now);
     }
 
     /** Sam obrot kamery. W powietrzu gracz ZAWSZE zmienia wysokosc, wiec 14 obrotow bez ruchu = wisi. */
@@ -356,7 +381,10 @@ public final class RuchMonitor implements Listener {
         if (!s.ma || s.ziemia || (s.env & Geo.BEZ_GRAWITACJI) != 0) { s.obrotyWPowietrzu = 0; return; }
         if (++s.obrotyWPowietrzu < 14) return;
         s.obrotyWPowietrzu = 0;
-        long now = System.currentTimeMillis();
+        this.wisi(p, s, to, System.currentTimeMillis());
+    }
+
+    private void wisi(Player p, Stan s, Location to, long now) {
         if (this.powodWolny(p, s, now) != null || p.hasPotionEffect(PotionEffectType.LEVITATION)
                 || Geo.podparty(to.getWorld(), s.x, s.y, s.z, 0.3) || this.usprawiedliwiony(p, s, to, now)) return;
         this.lot(p, s, null, to, 0.0, 0.0, "wisi w miejscu", now);
@@ -1371,10 +1399,32 @@ public final class RuchMonitor implements Listener {
         if (str == null || !str.widziOdrzut) return false;
         boolean sa = false;
         for (Pakiety.Strumien.Odrzut o; (o = str.nowyOdrzut()) != null; sa = true) {
-            this.odepchniety(p, s, o.vy, o.vh, o);
+            boolean trwa = !s.wDrodze.isEmpty() || o.ms - s.pakKb < 150L;      // poprzedni moze byc jeszcze w drodze
+            double v0 = trwa ? s.pakV : 0.0, h0 = trwa ? s.pakH : 0.0;
+            s.pakKb = o.ms;
+            if (o.dodaje) {
+                s.pakV = Math.min(4.0, o.vy + Math.max(Math.max(0.42, s.dy), v0));
+                s.pakH = Math.min(4.0, o.vh + Math.max(s.h, h0));
+                this.wybuchl(p, s, o);
+            } else {
+                s.pakV = Math.max(o.vy, v0);
+                s.pakH = Math.max(o.vh, h0);
+                this.odepchniety(p, s, o.vy, o.vh, o);
+            }
             s.wDrodze.add(o);
         }
         return sa;
+    }
+
+    /**
+     * Odrzut z pakietu wybuchu. Klient dodaje go do predkosci, ktora juz ma, takze do skoku zaczetego przed chwila. Wybuch
+     * z pluginu (bomba z eventowki), ktory nie niszczy blokow, nie wywoluje zadnego zdarzenia - widac go tylko tutaj.
+     */
+    private void wybuchl(Player p, Stan s, Pakiety.Strumien.Odrzut o) {
+        if (o.vy < 0.0) s.abkDo = 0L;       // dociska do ziemi, wiec poprzedni odrzut moze nie poderwac gracza
+        // zwykly wybuch (TNT, krysztal) dolicza juz odrzutWokol
+        if (o.ms - s.wybuchOst < 250L && s.pakV <= s.kbV && s.pakH <= s.kbH) return;
+        this.odrzut(p, s.pakV, s.pakH, 1);
     }
 
     /** Odrzuty z pakietow: wyjatek trwa, dopoki klient nie potwierdzi, ze go dostal, i jeszcze chwile potem. */
@@ -1434,7 +1484,9 @@ public final class RuchMonitor implements Listener {
     private void odrzutWokol(Location l, double r, double vy, double vh) {
         if (l == null || l.getWorld() == null) return;
         for (Player p : l.getWorld().getPlayers()) {
-            if (p.getLocation().distanceSquared(l) <= r * r) this.odrzut(p, vy, vh, 2);
+            if (p.getLocation().distanceSquared(l) > r * r) continue;
+            this.odrzut(p, vy, vh, 2);
+            this.stan(p).wybuchOst = System.currentTimeMillis();
         }
     }
 

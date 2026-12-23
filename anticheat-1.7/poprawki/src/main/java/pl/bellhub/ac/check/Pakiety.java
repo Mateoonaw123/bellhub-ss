@@ -139,9 +139,10 @@ public final class Pakiety implements Listener {
             final int nr;
             final double vy, vh;
             final long ms;
+            final boolean dodaje;       // wybuch: klient DODAJE te predkosc do swojej, zwykly odrzut ja zastepuje
             volatile long doszedl;
 
-            Odrzut(int nr, double vy, double vh, long ms) { this.nr = nr; this.vy = vy; this.vh = vh; this.ms = ms; }
+            Odrzut(int nr, double vy, double vh, boolean dodaje, long ms) { this.nr = nr; this.vy = vy; this.vh = vh; this.dodaje = dodaje; this.ms = ms; }
         }
 
         /** Widzimy pakiety odrzutu. Zdarzenie Bukkita przy zwyklym ciosie podaje predkosc SPRZED odrzutu, wiec wtedy mu nie ufamy. */
@@ -150,8 +151,10 @@ public final class Pakiety implements Listener {
         private int nrOdrzutu;
 
         /** Zwraca numer pytania, ktore trzeba wyslac zaraz za odrzutem. */
-        public int odrzutWyslany(double vx, double vy, double vz, long ms) {
-            Odrzut o = new Odrzut(this.nrOdrzutu = this.nrOdrzutu + 1 & 0xFFFFF, vy, Math.hypot(vx, vz), ms);
+        public int odrzutWyslany(double vx, double vy, double vz, long ms) { return this.odrzutWyslany(vx, vy, vz, false, ms); }
+
+        public int odrzutWyslany(double vx, double vy, double vz, boolean dodaje, long ms) {
+            Odrzut o = new Odrzut(this.nrOdrzutu = this.nrOdrzutu + 1 & 0xFFFFF, vy, Math.hypot(vx, vz), dodaje, ms);
             this.wDrodze.add(o);
             this.odrzuty.add(o);
             while (this.wDrodze.size() > 100) this.wDrodze.poll();
@@ -298,7 +301,14 @@ public final class Pakiety implements Listener {
 
         private Akcja atakKlatki;
         private Akcja ostStart;
-        private int puste;
+        private volatile int puste;
+
+        /**
+         * Czy koniec ticku mowi nam sam klient. Starszym klientom ViaVersion dorabia go po KAZDYM pakiecie ruchu, takze po
+         * powtorzonej pozycji, ktora gra 1.17-1.20.6 wysyla przed kazdym uzyciem przedmiotu - to nie sa ticki bez ruchu.
+         * Gdy ViaVersion stoi na proxy, nie znamy wersji gracza, ale wtedy nie widac tez ani jednego pustego ticku.
+         */
+        public boolean prawdziweTicki() { return !this.stary && this.puste >= 3; }
 
         // ---------------------------------------------------------------- pakiety
 
@@ -749,6 +759,9 @@ public final class Pakiety implements Listener {
         final Class<?> odrzut;
         private Field odrzutId;
         private Method odrzutX, odrzutY, odrzutZ, odrzutWektor;
+        /** Pakiet wybuchu: niesie wlasny odrzut gracza, o ktorym nie mowi zadne zdarzenie, gdy wybuch nie niszczy blokow. */
+        final Class<?> wybuch;
+        private Method wybuchOdrzut;
 
         Klasy(ClassLoader cl, String p) throws ReflectiveOperationException {
             String g = p + "network.protocol.game.", c = p + "network.protocol.common.";
@@ -819,6 +832,23 @@ public final class Pakiety implements Listener {
                 }
             } catch (ReflectiveOperationException brak) { od = null; }
             this.odrzut = od;
+            Class<?> wy = null;
+            try {
+                wy = Class.forName(g + "ClientboundExplodePacket", true, cl);
+                this.wybuchOdrzut = m(wy, "playerKnockback");
+                if (this.wybuchOdrzut.getReturnType() != java.util.Optional.class) wy = null;
+            } catch (ReflectiveOperationException brak) { wy = null; }
+            this.wybuch = wy;
+        }
+
+        /** O ile wybuch popchnie gracza albo null, gdy go nie dosiegnal. */
+        double[] wybuch(Object o) {
+            try {
+                Object w = ((java.util.Optional<?>) this.wybuchOdrzut.invoke(o)).orElse(null);
+                if (w == null) return null;
+                double[] v = {this.vx.getDouble(w), this.vy.getDouble(w), this.vz.getDouble(w)};
+                return v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 1.0E-6 ? null : v;
+            } catch (ReflectiveOperationException | RuntimeException e) { return null; }
         }
 
         /** Predkosc z pakietu odrzutu, jesli dotyczy tej istoty, inaczej null. */
@@ -912,8 +942,9 @@ public final class Pakiety implements Listener {
                 int nr = this.k.pingId.getInt(o);
                 if ((nr & 0xFFF00000) == 0x5AC00000) this.s.ping(nr, ms);
             }
-            double[] v = this.k.odrzut != null && o.getClass() == this.k.odrzut ? this.k.odrzut(o, this.ja) : null;
-            int nrOdrzutu = v == null ? -1 : this.s.odrzutWyslany(v[0], v[1], v[2], ms);
+            boolean wybuch = this.k.odrzut != null && o.getClass() == this.k.wybuch;
+            double[] v = wybuch ? this.k.wybuch(o) : this.k.odrzut != null && o.getClass() == this.k.odrzut ? this.k.odrzut(o, this.ja) : null;
+            int nrOdrzutu = v == null ? -1 : this.s.odrzutWyslany(v[0], v[1], v[2], wybuch, ms);
             super.write(ctx, o, obietnica);
             if (v != null) try {
                 ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(ZYWY_ODRZUT | (long) nrOdrzutu) : this.k.nowyPing.newInstance(PING_ODRZUT | nrOdrzutu), ctx.newPromise());
