@@ -1,5 +1,5 @@
 name: Vexorac
-version: 1.7.109
+version: 1.7.110
 main: pl.bellhub.ac.Vexorac
 api-version: '1.21'
 softdepend: [BellCore]

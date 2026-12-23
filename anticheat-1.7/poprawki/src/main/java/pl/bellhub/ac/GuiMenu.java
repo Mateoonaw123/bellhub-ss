@@ -66,6 +66,7 @@ public class GuiMenu implements Listener {
         opis(CheckType.ANCHOR, Kategoria.WALKA, Material.RESPAWN_ANCHOR, "Automatyczne kotwice odrodzenia");
         opis(CheckType.AIMLOCK, Kategoria.WALKA, Material.NETHERITE_SWORD, "Aura: celownik sam skacze na gracza");
         opis(CheckType.AIM, Kategoria.WALKA, Material.SPYGLASS, "Aim assist: program prowadzi celownik");
+        opis(CheckType.TRIGGERBOT, Kategoria.WALKA, Material.TRIPWIRE_HOOK, "TriggerBot: gracz celuje, a program sam klika");
         opis(CheckType.CRITICALS, Kategoria.WALKA, Material.GOLDEN_SWORD, "Krytyki bez skakania");
         opis(CheckType.AUTOTOTEM, Kategoria.WALKA, Material.TOTEM_OF_UNDYING, "Sam wklada totem do drugiej reki");
         opis(CheckType.AUTOARMOR, Kategoria.WALKA, Material.DIAMOND_CHESTPLATE, "Sam zaklada zbroje");

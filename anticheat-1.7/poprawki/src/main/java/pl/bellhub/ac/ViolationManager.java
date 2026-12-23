@@ -105,7 +105,9 @@ public final class ViolationManager {
             CheckType.SCAFFOLD, CheckType.VELOCITY, CheckType.WATERSPEED, CheckType.BLINK, CheckType.TELEPORT,
             // 1.7.108: licza je Bloki, Rece i Ciosy (z kolejnosci pakietow klienta)
             CheckType.AUTOTOTEM, CheckType.CRITICALS, CheckType.AIMLOCK, CheckType.AUTOTRAP, CheckType.AUTOWEB,
-            CheckType.SELFTRAP, CheckType.AUTOARMOR, CheckType.SPEEDMINE});
+            CheckType.SELFTRAP, CheckType.AUTOARMOR, CheckType.SPEEDMINE,
+            // 1.7.110: liczy go Spust, stary sposob (CombatExtraCheck) tylko zgadywal
+            CheckType.TRIGGERBOT});
     /** Wykrycia, ktore porownuja gracza z miejscem celu, a to zalezy od lacza. */
     private static final Set<CheckType> ZALEZNE_OD_LACZA = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT);
     /** Starsze checki, ktore licza czynnosci na tick albo na sekunde: lag dowozi je naraz i kazdy wyglada wtedy jak cheat. */
@@ -804,6 +806,8 @@ public final class ViolationManager {
             this.plugin.debug(player, "<gray>[lag] pominiete: " + checkType.display() + " (" + object + ")");
             return;
         }
+        // predkosc na elytrze jest liczona z tickow serwera, a po lagu kilka tickow gracza przychodzi naraz
+        if (checkType == CheckType.ELYTRA && String.valueOf(object).startsWith("lot ") && (this.plugin.zacina(player) || this.plugin.laguje(player))) return;
         // Stare checki krysztalow, kopania i skrzyn zgaduja po szybkosci. Blokuja i widac je na alertach, ale do bana
         // licza sie tylko pewne dowody z Bloki / Rece / Ciosy.
         if (TYLKO_BLOKADA.contains(checkType)) {

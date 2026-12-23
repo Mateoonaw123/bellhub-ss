@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 5;
+    static final int WERSJA = 6;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -52,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 5
+        wersja-configu: 6
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -107,6 +107,12 @@ final class Szablony {
             pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
             blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
             kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtorzy w ciagu 2 minut
+            ban: { banowac: false }
+          triggerbot:                   # gracz celuje sam, a program klika, gdy celownik najedzie na przeciwnika
+            wlaczony: true
+            pewnosc: 10.0               # wiecej = trzeba dluzszych dowodow (ludzie: najwyzej ok. 6); 10 to zwykle ok. minuta walki
+            blokada-ciosow-sekund: 5.0  # na tyle zabiera ciosy za pierwszym razem
+            kolejna-blokada-sekund: 20.0  # a na tyle, gdy powtorzy w ciagu 2 minut
             ban: { banowac: false }
           criticals:                    # krytyki bez skoku
             wlaczony: true
@@ -256,7 +262,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 5
+        wersja-configu: 6
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -329,6 +335,7 @@ final class Szablony {
           anchor: AnchorAura
           aimlock: KillAura
           aim: AimAssist
+          triggerbot: TriggerBot
           criticals: Criticals
           autototem: AutoTotem
           autoarmor: AutoArmor
@@ -419,6 +426,10 @@ final class Szablony {
             pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
             blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
             kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtorzy w ciagu 2 minut
+          triggerbot:
+            pewnosc: 10.0               # wiecej = trzeba dluzszych dowodow (ludzie: najwyzej ok. 6); 10 to zwykle ok. minuta walki
+            blokada-ciosow-sekund: 5.0  # na tyle zabiera ciosy za pierwszym razem
+            kolejna-blokada-sekund: 20.0  # a na tyle, gdy powtorzy w ciagu 2 minut
           autototem:
             min-reakcja-ms: 90          # nowy totem szybciej niz ping + tyle po peknieciu = cheat (czlowiek: ok. 150)
             klikniecia-naraz: 2         # tyle klikniec w jednej chwili = cheat

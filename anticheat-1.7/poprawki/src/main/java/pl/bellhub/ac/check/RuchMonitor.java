@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -28,6 +29,7 @@ import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
+import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
@@ -127,6 +129,12 @@ public final class RuchMonitor implements Listener {
 
         // wyjatki czasowe
         long graceDo, glideOst, wolnyDo, efektDo, blokiDo, czekajDo;
+        long mialElytre;                // plugin nie pozwolil rozwinac elytry, ktora gracz mial na sobie
+        long rozwinal, szybujeDo;       // klient sam zaczal szybowac, a serwer mu odmowil: do kiedy klient jeszcze o tym nie wie
+        double odmowy;                  // ile czasu (ms) dostal juz na takie szybowanie
+        long koniecLotu;                // serwer skonczyl albo odrzucil lot, a klient jeszcze tego nie potwierdzil (0 = potwierdzil)
+        boolean koniecOdmowa;
+        long odmowyKiedy;
         double vSkokuStare;
         boolean skokPoCof;              // po cofnieciu w powietrzu zwykly klient moze jeszcze raz odbic sie "z ziemi", na ktorej juz stal
         long skokPoCofOst;
@@ -195,6 +203,7 @@ public final class RuchMonitor implements Listener {
         s.czekajDo = 0L;
         this.cisza(p, s, this.noweOdrzuty(p, s));
         this.odrzuty(p, s);
+        this.elytra(p, s);
         ++s.abkZycie;
         boolean ruszyl = from.getX() != to.getX() || from.getY() != to.getY() || from.getZ() != to.getZ();
         if (this.plugin.violations().zamrozony(p)) {
@@ -316,6 +325,8 @@ public final class RuchMonitor implements Listener {
         if (s.efektDo > ost) s.efektDo = Math.min(s.efektDo + luka, now + 3000L);
         if (s.blokiDo > ost) s.blokiDo = Math.min(s.blokiDo + luka, now + 3000L);
         if (s.wolnyDo > ost) s.wolnyDo = Math.min(s.wolnyDo + luka, now + 1500L);
+        if (s.szybujeDo > ost) s.szybujeDo = Math.min(s.szybujeDo + luka, now + 1500L);
+        if (ost - s.glideOst < 1200L + pingMs(p)) s.glideOst += luka;       // ladowanie na elytrze w czasie laga
         if (s.graceDo > ost) s.graceDo = Math.min(s.graceDo + luka, now + 700L);
         if (!nowyOdrzut && s.abkDo > ost) s.abkDo += luka;
         if (s.predMaxDo > ost) s.predMaxDo = Math.min(s.predMaxDo + luka, now + 3000L);     // efekt Speed skonczyl sie w czasie laga
@@ -332,6 +343,7 @@ public final class RuchMonitor implements Listener {
         if (s == null) return;
         this.cisza(p, s, this.noweOdrzuty(p, s));
         this.odrzuty(p, s);
+        this.elytra(p, s);
         if (s.ruchWTicku) { s.ruchWTicku = false; return; }
         // po karencji (teleport, wejscie) wPow jest jeszcze false, wiec pytamy tez o brak ziemi - inaczej mozna bylo wisiec bez kary
         if (!s.ma || s.ziemia || (s.env & Geo.BEZ_GRAWITACJI) != 0 || System.currentTimeMillis() < s.czekajDo) return;
@@ -383,6 +395,58 @@ public final class RuchMonitor implements Listener {
         return w > 0.05 && w < 40.0 ? w : 1.8;
     }
 
+    /**
+     * Klient rozwija elytre sam i od razu szybuje. Gdy serwer sie nie zgodzi (lewitacja po lodzie na patyku, plugin
+     * blokujacy elytre w walce), gracz dowie sie o tym dopiero po pingu, a do tej chwili leci jak na elytrze.
+     */
+    private void elytra(Player p, Stan s) {
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        if (str == null) return;
+        long now = System.currentTimeMillis();
+        if (s.koniecLotu != 0L) {
+            if (p.isGliding() || now - s.koniecLotu > 6000L || !str.nieWie(s.koniecLotu + 100L)) s.koniecLotu = 0L;
+            else if (!s.koniecOdmowa) s.glideOst = Math.max(s.glideOst, now - 750L);
+            else this.pozwolSzybowac(s, now, now + 450L);
+        }
+        if (str.rozwinalElytre == s.rozwinal) return;
+        s.rozwinal = str.rozwinalElytre;
+        if (p.isGliding() || now - s.mialElytre > 1000L && !maElytre(p)) return;
+        s.koniecLotu = now;
+        s.koniecOdmowa = true;
+        this.pozwolSzybowac(s, now, now + pingMs(p) + 300L);
+    }
+
+    /** Ciagle proszenie o lot nie moze dac ciaglego spokoju: najwyzej 4 s zapasu, ktory odnawia sie w tempie 1 s na 3 s. */
+    private void pozwolSzybowac(Stan s, long now, long doKiedy) {
+        long ile = doKiedy - Math.max(now, s.szybujeDo);
+        if (ile <= 0L) return;
+        s.odmowy = Math.max(0.0, s.odmowy - (now - s.odmowyKiedy) / 3.0);
+        s.odmowyKiedy = now;
+        if (s.odmowy + ile > 4000.0) return;
+        s.odmowy += ile;
+        s.szybujeDo = doKiedy;
+    }
+
+    /** Poczatek i koniec lotu, takze gdy miescily sie miedzy dwoma ruchami. Koniec "lotu", ktorego nie bylo, nic nie daje. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onSzybowanie(EntityToggleGlideEvent e) {
+        if (!(e.getEntity() instanceof Player p) || !e.isGliding() && !p.isGliding()) return;
+        Stan s = this.stan(p);
+        long now = System.currentTimeMillis();
+        if (e.isCancelled()) { s.mialElytre = now; return; }
+        s.glideOst = now;
+        s.koniecLotu = e.isGliding() ? 0L : now;
+        s.koniecOdmowa = false;
+    }
+
+    private static boolean maElytre(Player p) {
+        ItemStack i = p.getInventory().getChestplate();
+        if (i == null) return false;
+        if (i.getType() == Material.ELYTRA) return true;
+        try { return i.hasItemMeta() && i.getItemMeta().isGlider(); }
+        catch (Throwable starszySerwer) { return false; }
+    }
+
     /** Powod, dla ktorego ruchu w ogole nie oceniamy (null = oceniamy). */
     private String powodWolny(Player p, Stan s, long now) {
         GameMode gm = p.getGameMode();
@@ -392,6 +456,7 @@ public final class RuchMonitor implements Listener {
         if (p.isInsideVehicle()) return "pojazd";
         if (p.isGliding()) { s.glideOst = now; return "elytra"; }
         if (now - s.glideOst < 1200L + pingMs(p)) return "tuz po elytrze";
+        if (now < s.szybujeDo && Math.abs(s.h) < 3.0) return "elytra odrzucona przez serwer";
         if (p.isRiptiding()) { s.wolnyDo = Math.max(s.wolnyDo, now + 700L + pingMs(p)); return "trojzab"; }
         // serwer sam pozwolil latac (/fly dla rangi) - klient nie umie tego podrobic
         if (p.getAllowFlight() || p.isFlying()) { s.wolnyDo = Math.max(s.wolnyDo, now + 500L + pingMs(p)); return "dozwolony lot"; }
@@ -1007,7 +1072,7 @@ public final class RuchMonitor implements Listener {
 
     private boolean phase(Player p, Stan s, PlayerMoveEvent e, Location to, double h, long now) {
         if (e == null || h < 0.02) return false;
-        if (!Geo.wBloku(to.getWorld(), to.getX(), to.getY(), to.getZ()) || now < s.blokiDo) {
+        if (!Geo.wBloku(to.getWorld(), to.getX(), to.getY(), to.getZ(), this.wys(p)) || now < s.blokiDo) {
             s.phase = 0;
             s.phaseDroga = 0.0;
             return false;

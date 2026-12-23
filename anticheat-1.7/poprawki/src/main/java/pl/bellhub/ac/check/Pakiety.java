@@ -51,7 +51,7 @@ public final class Pakiety implements Listener {
     public static final class Klatka {
         public final long nr;
         public final long ms;
-        public volatile int ruchy, obroty, bloki, blokiRozne, ataki, atakiRozne, starty, sloty, zamkniecia, kliki, klikiRozne;
+        public volatile int ruchy, obroty, bloki, blokiRozne, ataki, atakiRozne, machniecia, uzycia, starty, sloty, zamkniecia, kliki, klikiRozne;
         public volatile boolean teleport;           // potwierdzenie teleportu dokłada do ticku jeszcze jeden ruch
         public volatile boolean koniec;             // widzielismy koniec ticku, wiec klatka jest kompletna
         public volatile boolean slotWrocil;         // slot zmieniony i przywrocony w tym samym ticku
@@ -185,7 +185,8 @@ public final class Pakiety implements Listener {
 
         /** Celownik w walce (aim assist). */
         final Celownik celownik = new Celownik();
-        private double xPrzed = Double.NaN, zPrzed, pongPrzed;
+        private double xPrzed = Double.NaN, yPrzed, zPrzed, pongPrzed;
+        private boolean ziemia, spadal, machal;     // stan po poprzednim ticku
 
         public Strumien() {
             for (Typ t : Typ.values()) this.kolejki.put(t, new ConcurrentLinkedQueue<Akcja>());
@@ -233,7 +234,10 @@ public final class Pakiety implements Listener {
 
         /** Przed kazdym pakietem: starszy klient, ktory chwile milczal, zaczal juz nastepny tick. */
         private void czas(long ms) {
-            if (this.stary && this.ostMs != 0L && ms - this.ostMs > 15L) this.zamknij(ms, false);
+            if (this.stary && this.ostMs != 0L && ms - this.ostMs > 15L) {
+                this.zalegle = razem(this.zalegle, this.czyn());     // cios doszedl osobno, a ruch z tego samego ticku dopiero dojdzie
+                this.zamknij(ms, false);
+            }
             this.ostMs = ms;
         }
 
@@ -299,7 +303,7 @@ public final class Pakiety implements Listener {
         // ---------------------------------------------------------------- pakiety
 
         /** @return false = ten ruch jest nadprogramowy (drugi w jednym ticku) i serwer nie powinien go w ogole dostac */
-        public boolean ruch(boolean maPoz, double nx, double ny, double nz, boolean maObrot, float nyaw, float npitch, long ms) {
+        public boolean ruch(boolean maPoz, double nx, double ny, double nz, boolean maObrot, float nyaw, float npitch, boolean naZiemi, long ms) {
             this.czas(ms);
             for (Odrzut o; (o = this.przedRuchem.poll()) != null; ) o.doszedl = ms;
             Klatka k = this.klatka;
@@ -314,6 +318,7 @@ public final class Pakiety implements Listener {
             boolean nowyTick = k.teleport || !(maPoz && nx == this.x && ny == this.y && nz == this.z);
             if (this.stary && !k.teleport && nowyTick) this.zegarStarszy(ms);
             if (maPoz) { this.x = nx; this.y = ny; this.z = nz; }
+            this.ziemia = naZiemi;
             if (maObrot) {
                 if (this.maObrot && (nyaw != this.yaw || npitch != this.pitch)) ++k.obroty;
                 this.yaw = nyaw;
@@ -341,10 +346,40 @@ public final class Pakiety implements Listener {
 
         /** Program liczy obrot z miejsca przed ruchem gracza albo tuz po nim, zawsze dla celu, ktorego widzi w tym ticku. */
         private void celuj(boolean ciagla) {
-            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.xPrzed, this.zPrzed, this.x, this.z, this.yaw, ciagla);
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.z, this.yaw, this.pitch, ciagla, this.spadal, razem(this.zalegle, this.czyn()));
+            this.zalegle = Spust.NIC;
+            this.spadal = !this.ziemia && this.y < this.yPrzed;
+            this.machal = this.klatka.machniecia > 0;
             this.xPrzed = this.x;
+            this.yPrzed = this.y;
             this.zPrzed = this.z;
         }
+
+        /** Co gracz zrobil lewym przyciskiem w tym ticku. Kopanie macha reka bez przerwy, wiec liczy sie tylko pierwszy zamach. */
+        private int zalegle = Spust.NIC;
+
+        private static int razem(int a, int b) {
+            if (a == Spust.CIOS || b == Spust.CIOS) return Spust.CIOS;
+            if (a == Spust.INNE || b == Spust.INNE) return Spust.INNE;
+            return Math.max(a, b);
+        }
+
+        private int czyn() {
+            Klatka k = this.klatka;
+            if (k.ataki > 0) return k.pierwszyAtak == this.celownik.cel ? Spust.CIOS : Spust.INNE;
+            if (k.sloty > 0 && k.slotTeraz != k.slotPrzed) return Spust.INNE;
+            return k.machniecia > 0 && !this.machal && k.bloki == 0 && k.uzycia == 0 ? Spust.PUDLO : Spust.NIC;
+        }
+
+        public void machniecie(long ms) {
+            this.czas(ms);
+            ++this.klatka.machniecia;
+        }
+
+        /** Kiedy klient ostatnio powiedzial, ze rozwija elytre (0 = jeszcze nigdy). */
+        volatile long rozwinalElytre;
+
+        public void rozwija(long ms) { this.rozwinalElytre = ms; }
 
         public void koniecTicku(long ms) {
             this.ostMs = ms;
@@ -393,6 +428,7 @@ public final class Pakiety implements Listener {
 
         public void uzycie(long ms) {
             this.czas(ms);
+            ++this.klatka.uzycia;
             this.dodaj(this.nowa(Typ.UZYCIE, ms));
         }
 
@@ -459,7 +495,7 @@ public final class Pakiety implements Listener {
 
         /** Do ktorej chwili klient na pewno juz dogral (w czasie serwera), liczac jego ruchy i odpowiedzi na pingi. */
         private double zegar = Double.NaN;
-        private double pongWyslany = Double.NaN;    // kiedy serwer wyslal ping, na ktory klient ostatnio odpowiedzial
+        private volatile double pongWyslany = Double.NaN;    // kiedy serwer wyslal ping, na ktory klient ostatnio odpowiedzial
         private int czekaj;
         private long ostStarszy, cisza, nadrabiaDo;
         private volatile long okres;
@@ -556,6 +592,9 @@ public final class Pakiety implements Listener {
         public int pingMin(long teraz) { return teraz - this.pingKiedy > 5000L ? -1 : this.pingMin; }
 
         public int pingMax(long teraz) { return teraz - this.pingKiedy > 5000L ? -1 : this.pingMax; }
+
+        /** Czy klient na pewno nie wie jeszcze o tym, co serwer wyslal w tej chwili (nie odpowiedzial na zadne pozniejsze pytanie). */
+        boolean nieWie(long wyslane) { return this.pongWyslany < wyslane; }
 
         /** Ile tickow ponad norme przybylo od ostatniego pytania (tylko starsze wersje gry). */
         int nadmiarTickow() { return this.nadmiar.getAndSet(0); }
@@ -694,11 +733,11 @@ public final class Pakiety implements Listener {
     // ==================================================================================
 
     static final class Klasy {
-        final Class<?> ruch, tick, teleport, blok, uzycie, atak, kopanie, klik, zamkniecie, slot, pong, zywy;
-        final Field rx, ry, rz, ryaw, rpitch, rMaPoz, rMaObrot;
+        final Class<?> ruch, tick, teleport, blok, uzycie, atak, machniecie, polecenie, kopanie, klik, zamkniecie, slot, pong, zywy;
+        final Field rx, ry, rz, ryaw, rpitch, rMaPoz, rMaObrot, rZiemia;
         final Field atakId, atakAkcja, pongId;
         final Object atakStala;
-        final Method hit, hitPoz, hitSciana, hitMiejsce, hitWewnatrz, px, py, pz;
+        final Method polecenieAkcja, hit, hitPoz, hitSciana, hitMiejsce, hitWewnatrz, px, py, pz;
         final Field vx, vy, vz;
         final Method kopAkcja, kopPoz, kopSciana, slotNr, klikSlot, klikPrzycisk, klikTryb, zywyId;
         final Constructor<?> nowyZywy, nowyPing;
@@ -716,7 +755,7 @@ public final class Pakiety implements Listener {
             this.ruch = Class.forName(g + "ServerboundMovePlayerPacket", true, cl);
             this.rx = f(this.ruch, "x"); this.ry = f(this.ruch, "y"); this.rz = f(this.ruch, "z");
             this.ryaw = f(this.ruch, "yRot"); this.rpitch = f(this.ruch, "xRot");
-            this.rMaPoz = f(this.ruch, "hasPos"); this.rMaObrot = f(this.ruch, "hasRot");
+            this.rMaPoz = f(this.ruch, "hasPos"); this.rMaObrot = f(this.ruch, "hasRot"); this.rZiemia = f(this.ruch, "onGround");
             this.tick = Class.forName(g + "ServerboundClientTickEndPacket", true, cl);
             this.teleport = Class.forName(g + "ServerboundAcceptTeleportationPacket", true, cl);
             this.blok = Class.forName(g + "ServerboundUseItemOnPacket", true, cl);
@@ -732,6 +771,9 @@ public final class Pakiety implements Listener {
             this.vx = f(v, "x"); this.vy = f(v, "y"); this.vz = f(v, "z");
             this.uzycie = Class.forName(g + "ServerboundUseItemPacket", true, cl);
             this.atak = Class.forName(g + "ServerboundInteractPacket", true, cl);
+            this.machniecie = Class.forName(g + "ServerboundSwingPacket", true, cl);
+            this.polecenie = Class.forName(g + "ServerboundPlayerCommandPacket", true, cl);
+            this.polecenieAkcja = m(this.polecenie, "getAction", "action");
             this.atakId = f(this.atak, "entityId");
             this.atakAkcja = f(this.atak, "action");
             this.atakStala = f(this.atak, "ATTACK_ACTION").get(null);
@@ -914,7 +956,7 @@ public final class Pakiety implements Listener {
                         if (!this.s.stary) { this.s.koniecTicku(ms); koniec = true; }
                     } else if (this.k.ruch.isAssignableFrom(c)) {
                         boolean wpusc = this.s.ruch(this.k.rMaPoz.getBoolean(o), this.k.rx.getDouble(o), this.k.ry.getDouble(o), this.k.rz.getDouble(o),
-                                this.k.rMaObrot.getBoolean(o), this.k.ryaw.getFloat(o), this.k.rpitch.getFloat(o), ms);
+                                this.k.rMaObrot.getBoolean(o), this.k.ryaw.getFloat(o), this.k.rpitch.getFloat(o), this.k.rZiemia.getBoolean(o), ms);
                         if (!wpusc) {
                             ReferenceCountUtil.release(o);
                             return;
@@ -971,6 +1013,11 @@ public final class Pakiety implements Listener {
                 return true;
             }
             if (c == this.k.uzycie) { this.s.uzycie(ms); return true; }
+            if (c == this.k.machniecie) { this.s.machniecie(ms); return false; }
+            if (c == this.k.polecenie) {
+                if (((Enum<?>) this.k.polecenieAkcja.invoke(o)).name().equals("START_FALL_FLYING")) this.s.rozwija(ms);
+                return false;
+            }
             if (c == this.k.slot) { this.s.slot((Integer) this.k.slotNr.invoke(o), ms); return false; }
             if (c == this.k.zamkniecie) { this.s.zamkniecie(ms); return false; }
             if (c == this.k.teleport) this.s.teleport();

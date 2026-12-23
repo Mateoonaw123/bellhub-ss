@@ -26,7 +26,7 @@ import pl.bellhub.ac.Vexorac;
  */
 public final class Ciosy implements Listener {
     private static final class Stan {
-        long blokadaDo, blokadaAlert, celMs, aimMs;
+        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs;
         int cel = -1;
         CheckType blokadaTyp = CheckType.AIMLOCK;
         final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
@@ -160,7 +160,7 @@ public final class Ciosy implements Listener {
         s.blokadaTyp = t;
     }
 
-    /** Miejsca graczy z ostatnich 64 tickow serwera: [tick, x, z]. */
+    /** Miejsca graczy z ostatnich 64 tickow serwera: [tick, x, z, y, wysokosc]. */
     private final Map<Integer, double[][]> miejsca = new HashMap<Integer, double[][]>();
     private int miejscaTick = -1;
 
@@ -169,12 +169,12 @@ public final class Ciosy implements Listener {
         this.miejscaTick = tick;
         for (Player q : org.bukkit.Bukkit.getOnlinePlayers()) {
             Location l = q.getLocation();
-            this.miejsca.computeIfAbsent(q.getEntityId(), k -> new double[64][])[tick & 63] = new double[]{tick, l.getX(), l.getZ()};
+            this.miejsca.computeIfAbsent(q.getEntityId(), k -> new double[64][])[tick & 63] = new double[]{tick, l.getX(), l.getZ(), l.getY(), q.getHeight()};
         }
         if (tick % 200 == 0) this.miejsca.values().removeIf(m -> m[tick & 63] == null || m[tick & 63][0] != tick);
     }
 
-    /** Aim assist: porownanie celownika z tym, co gracz widzi, przez cala walke. */
+    /** Aim assist i TriggerBot: porownanie celownika i ciosow z tym, co gracz widzi, przez cala walke. */
     void celownik(Player p, Pakiety.Strumien str) {
         int tick = this.plugin.tickNow();
         this.zapiszMiejsca(tick);
@@ -185,9 +185,14 @@ public final class Ciosy implements Listener {
         c.zmienCel(s.cel);
         double[][] m = this.miejsca.get(s.cel);
         if (m == null) return;
+        c.oko = p.getEyeHeight();
+        c.zasieg = Spojrzenie.zasiegCiosu(p);
+        c.spust.ladowanie = Spojrzenie.ladowanie(p);
         boolean licz = !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle() && !this.plugin.lagging();
-        c.licz(t -> m[t & 63] != null && m[t & 63][0] == t ? new double[]{m[t & 63][1], m[t & 63][2]} : null, licz);
-        if ((tick + p.getEntityId()) % 10 != 0 || !this.plugin.panelAktywny(CheckType.AIM)) return;
+        c.licz(t -> m[t & 63] != null && m[t & 63][0] == t ? java.util.Arrays.copyOfRange(m[t & 63], 1, 5) : null, licz);
+        if ((tick + p.getEntityId()) % 10 != 0) return;
+        this.trigger(p, s, c.spust);
+        if (!this.plugin.panelAktywny(CheckType.AIM)) return;
         pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
         String pw = c.wyrok(kf.aimBlad, kf.aimPewnosc);
         if (pw == null || this.test(p, CheckType.AIM, pw)) return;
@@ -195,6 +200,18 @@ public final class Ciosy implements Listener {
         this.zablokuj(s, CheckType.AIM, (long) ((now - s.aimMs < 120000L ? kf.aimBlokada2 : kf.aimBlokada) * 1000.0));
         s.aimMs = now;
         this.zglos(p, CheckType.AIM, pw);
+    }
+
+    /** TriggerBot: ciosy padaja za kazdym razem dokladnie wtedy, gdy staja sie mozliwe. */
+    private void trigger(Player p, Stan s, Spust spust) {
+        if (!this.plugin.panelAktywny(CheckType.TRIGGERBOT)) return;
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        String pw = spust.wyrok(kf.triggerPewnosc);
+        if (pw == null || this.test(p, CheckType.TRIGGERBOT, pw)) return;
+        long now = System.currentTimeMillis();
+        this.zablokuj(s, CheckType.TRIGGERBOT, (long) ((now - s.triggerMs < 120000L ? kf.triggerBlokada2 : kf.triggerBlokada) * 1000.0));
+        s.triggerMs = now;
+        this.zglos(p, CheckType.TRIGGERBOT, pw);
     }
 
     private boolean test(Player p, CheckType t, String pw) {

@@ -91,8 +91,9 @@ final class Geo {
     }
 
     /** Czy srodek ciala jest w srodku litego bloku (przechodzenie przez sciany). */
-    static boolean wBloku(World w, double x, double y, double z) {
-        return koliduje(w, new BoundingBox(x - 0.1, y + 0.2, z - 0.1, x + 0.1, y + 1.4, z + 0.1));
+    static boolean wBloku(World w, double x, double y, double z, double wys) {
+        // kto pelza (np. po ladowaniu na elytrze w niskim przejsciu), ma tylko 0.6 kratki wysokosci
+        return koliduje(w, new BoundingBox(x - 0.1, y + 0.2, z - 0.1, x + 0.1, y + Math.min(1.4, Math.max(0.3, wys - 0.2)), z + 0.1));
     }
 
     /** Czy gracz zmiesci sie w tym miejscu (cofniecie nie moze wepchnac go w blok). */

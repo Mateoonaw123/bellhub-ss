@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public final class Celownik {
     /** Tick klienta: gdzie stal przed ruchem (x, z) i po nim (px, pz), gdzie patrzyl i ktory ping serwera juz znal. */
-    record Klatka(double x, double z, double px, double pz, float yaw, long znany, boolean ciagla) {}
+    record Klatka(double x, double y, double z, double px, double pz, float yaw, float pitch, long znany, boolean ciagla, boolean spada, int czyn) {}
     /** Ruch celu wyslany do klienta; zaraz za nim idzie pytanie o tym numerze. */
     private record Wyslany(long nr, int tick) {}
 
@@ -33,23 +33,30 @@ public final class Celownik {
         this.znany = Math.max(this.znany, n);
     }
 
-    void tick(double x, double z, double px, double pz, float yaw, boolean ciagla) {
+    void tick(double x, double z, double px, double pz, float yaw, boolean ciagla) { this.tick(x, Double.NaN, z, px, pz, yaw, 0f, ciagla, false, Spust.NIC); }
+
+    /** @param y wysokosc przed ruchem (NaN = nie znamy); @param spada czy przed tym tickiem opadal; @param czyn co zrobil (Spust) */
+    void tick(double x, double y, double z, double px, double pz, float yaw, float pitch, boolean ciagla, boolean spada, int czyn) {
         if (this.cel == -1) return;
-        this.klatki.add(new Klatka(x, z, px, pz, yaw, this.znany, ciagla));
+        this.klatki.add(new Klatka(x, y, z, px, pz, yaw, pitch, this.znany, ciagla, spada, czyn));
         while (this.klatki.size() > 80) this.klatki.poll();
         while (this.wyslane.size() > 200) this.wyslane.poll();
     }
 
     // --- watek serwera ---
-    /** Gdzie cel byl w danym ticku serwera (x, z) albo null. */
+    /** Gdzie cel byl w danym ticku serwera (x, z i jesli znane: y, wysokosc) albo null. */
     interface Miejsce { double[] w(int tick); }
 
     private double cx = Double.NaN, cz, tx, tz;      // cel na ekranie gracza i dokad go dociaga
+    private double cy, ty, pcy, wys = 1.8;
     private int kroki;
     private Klatka poprz;
     private double pcx, pcz, ppcx = Double.NaN, ppcz;
     final Reakcja reakcja = new Reakcja();
     final Przyklejenie klej = new Przyklejenie();
+    final Spust spust = new Spust();
+    /** Wysokosc oczu i zasieg ciosu gracza (ustawia serwer przed licz). */
+    double oko = 1.62, zasieg = 3.0;
 
     void zmienCel(int encja) {
         if (this.cel == encja) return;
@@ -60,6 +67,7 @@ public final class Celownik {
         this.poprz = null;
         this.reakcja.przerwa();
         this.klej.przerwa();
+        this.spust.przerwa();
     }
 
     /** Przelicza nowe ticki klienta. Zwraca, ile ich bylo. */
@@ -73,17 +81,25 @@ public final class Celownik {
                 i.remove();
                 double[] m = gdzie.w(w.tick);
                 if (m == null) { this.cx = Double.NaN; continue; }
-                if (Double.isNaN(this.cx) || Math.hypot(m[0] - this.tx, m[1] - this.tz) > 4.0) { this.cx = m[0]; this.cz = m[1]; skok = true; }
+                if (Double.isNaN(this.cx) || Math.hypot(m[0] - this.tx, m[1] - this.tz) > 4.0) {
+                    this.cx = m[0];
+                    this.cz = m[1];
+                    this.cy = m.length > 2 ? m[2] : 0.0;
+                    skok = true;
+                }
                 this.tx = m[0];
                 this.tz = m[1];
+                if (m.length > 3) { this.ty = m[2]; this.wys = m[3]; }
                 this.kroki = 3;
             }
-            if (Double.isNaN(this.cx)) { this.poprz = null; continue; }
+            if (Double.isNaN(this.cx)) { this.poprz = null; this.spust.przerwa(); continue; }
             if (this.kroki > 0) {
                 this.cx += (this.tx - this.cx) / this.kroki;
                 this.cz += (this.tz - this.cz) / this.kroki;
+                this.cy += (this.ty - this.cy) / this.kroki;
                 --this.kroki;
             }
+            if (!Double.isNaN(k.y)) this.strzal(k, licz && !skok && k.ciagla && this.poprz != null);
             double d = Math.hypot(this.cx - k.x, this.cz - k.z);
             if (!licz || skok || !k.ciagla || this.poprz == null || d < 1.0 || d > 6.5) {
                 this.reakcja.przerwa();
@@ -102,8 +118,35 @@ public final class Celownik {
             this.ppcz = this.pcz;
             this.pcx = this.cx;
             this.pcz = this.cz;
+            this.pcy = this.cy;
         }
         return n;
+    }
+
+    /** Gra wybiera cel na poczatku ticku: z miejsca sprzed ruchu gracza i w przeciwnika tam, gdzie byl na ekranie tick wczesniej. */
+    private void strzal(Klatka k, boolean ciagla) {
+        double oy = k.y + this.oko, dx = this.pcx - k.x, dz = this.pcz - k.z;
+        boolean na = ciagla && promien(k.x, oy, k.z, k.yaw, k.pitch, this.pcx, this.pcy, this.pcz, this.wys) <= this.zasieg;
+        boolean blisko = Math.hypot(dx, dz) < 5.0 && Math.abs(Sledzenie.wrap(k.yaw - kat(this.pcx, this.pcz, k.x, k.z))) < 35.0;
+        this.spust.tick(ciagla, na, blisko, k.spada, k.czyn);
+    }
+
+    /** Odleglosc od oka do hitboxa gracza stojacego w (cx, cy, cz) wzdluz wzroku albo nieskonczonosc. */
+    static double promien(double ox, double oy, double oz, float yaw, float pitch, double cx, double cy, double cz, double wys) {
+        double y = Math.toRadians(yaw), p = Math.toRadians(pitch);
+        double[] o = {ox, oy, oz}, d = {-Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p)};
+        double[] a = {cx - 0.3, cy, cz - 0.3}, b = {cx + 0.3, cy + wys, cz + 0.3};
+        double od = 0.0, dod = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < 3; ++i) {
+            if (Math.abs(d[i]) < 1.0E-9) {
+                if (o[i] < a[i] || o[i] > b[i]) return Double.POSITIVE_INFINITY;
+                continue;
+            }
+            double t1 = (a[i] - o[i]) / d[i], t2 = (b[i] - o[i]) / d[i];
+            od = Math.max(od, Math.min(t1, t2));
+            dod = Math.min(dod, Math.max(t1, t2));
+        }
+        return od <= dod ? od : Double.POSITIVE_INFINITY;
     }
 
     // Progi zmierzone na 3000 udawanych pojedynkow po 3 minuty (takze "nadludzie" z reakcja 100 ms):

@@ -142,7 +142,8 @@ implements Listener {
         // 1.7.108: wszystko, co ma na liscie zwykly cheat (Aura, aim assist, AutoTotem, AutoTrap, Blink...)
         pl.bellhub.ac.check.CheckType.AIM, pl.bellhub.ac.check.CheckType.AIMLOCK, pl.bellhub.ac.check.CheckType.CRITICALS,
         pl.bellhub.ac.check.CheckType.AUTOTOTEM, pl.bellhub.ac.check.CheckType.AUTOARMOR, pl.bellhub.ac.check.CheckType.AUTOTRAP, pl.bellhub.ac.check.CheckType.AUTOWEB,
-        pl.bellhub.ac.check.CheckType.SELFTRAP, pl.bellhub.ac.check.CheckType.SPEEDMINE, pl.bellhub.ac.check.CheckType.BLINK
+        pl.bellhub.ac.check.CheckType.SELFTRAP, pl.bellhub.ac.check.CheckType.SPEEDMINE, pl.bellhub.ac.check.CheckType.BLINK,
+        pl.bellhub.ac.check.CheckType.TRIGGERBOT
     };
     private static final Set<pl.bellhub.ac.check.CheckType> W_PANELU = Set.of(PANEL_CHECKI);
     private pl.bellhub.ac.check.RuchMonitor ruch;
@@ -221,7 +222,8 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.AUTOWEB,
         pl.bellhub.ac.check.CheckType.SELFTRAP,
         pl.bellhub.ac.check.CheckType.SPEEDMINE,
-        pl.bellhub.ac.check.CheckType.BLINK
+        pl.bellhub.ac.check.CheckType.BLINK,
+        pl.bellhub.ac.check.CheckType.TRIGGERBOT
     };
 
     /**

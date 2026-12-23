@@ -133,6 +133,14 @@ final class Spojrzenie {
     static double zasiegBlokow(Player p) { return atrybut(p, "BLOCK_INTERACTION_RANGE", 4.5); }
     static double zasiegCiosu(Player p) { return atrybut(p, "ENTITY_INTERACTION_RANGE", 3.0); }
 
+    /** Po ilu tickach bron w rece jest w pelni naladowana. */
+    static int ladowanie(Player p) {
+        try {
+            AttributeInstance i = p.getAttribute(Attribute.ATTACK_SPEED);
+            return i == null || i.getValue() < 0.2 ? 13 : (int) Math.ceil(20.0 / i.getValue());
+        } catch (Throwable t) { return 13; }
+    }
+
     private static double atrybut(Player p, String nazwa, double domyslnie) {
         try {
             Attribute a = nazwa.startsWith("BLOCK") ? Attribute.BLOCK_INTERACTION_RANGE : Attribute.ENTITY_INTERACTION_RANGE;

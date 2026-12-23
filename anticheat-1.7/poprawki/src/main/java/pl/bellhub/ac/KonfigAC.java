@@ -82,7 +82,7 @@ public final class KonfigAC {
     public volatile long scaffoldOknoMs;
 
     // odrzut, celownik, ekwipunek, stawianie i kopanie
-    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, webPredkosc, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
     public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki;
     public volatile long kbZapasMs;
     // gracze z lagiem
@@ -128,6 +128,9 @@ public final class KonfigAC {
         new Prog("checki.aim.pewnosc", 9.0, 7.2, 50, (k, v) -> k.aimPewnosc = v),
         new Prog("checki.aim.blokada-ciosow-sekund", 4.0, 0, 60, (k, v) -> k.aimBlokada = v),
         new Prog("checki.aim.kolejna-blokada-sekund", 15.0, 0, 300, (k, v) -> k.aimBlokada2 = v),
+        new Prog("checki.triggerbot.pewnosc", 10.0, 7.5, 60, (k, v) -> k.triggerPewnosc = v),
+        new Prog("checki.triggerbot.blokada-ciosow-sekund", 5.0, 0, 60, (k, v) -> k.triggerBlokada = v),
+        new Prog("checki.triggerbot.kolejna-blokada-sekund", 20.0, 0, 300, (k, v) -> k.triggerBlokada2 = v),
         new Prog("checki.autototem.min-reakcja-ms", 90, 0, 150, (k, v) -> k.totemReakcja = (int) v),
         new Prog("checki.autototem.klikniecia-naraz", 2, 2, 10, (k, v) -> k.totemKliki = (int) v),
         new Prog("checki.autoarmor.klikniecia-naraz", 3, 2, 10, (k, v) -> k.zbrojaKliki = (int) v),
@@ -157,9 +160,9 @@ public final class KonfigAC {
     private static final Set<String> NOWE_W_PANELU = Set.of("velocity", "wallhit", "multitask", "weaponswap", "crystal", "anchor",
         "nuker", "fastplace", "airplace", "ghosthand", "cheststealer", "fastuse");
 
-    /** 1.7.108: te wykrycia doszly teraz i od razu maja dzialac (stary panel.yml ich nie zna, wiec go nie pytamy). */
+    /** 1.7.108 (i TriggerBot z 1.7.110): te wykrycia doszly teraz i od razu maja dzialac (stary panel.yml ich nie zna, wiec go nie pytamy). */
     private static final Set<String> NOWE_4 = Set.of("aimlock", "aim", "criticals", "autototem", "autoarmor", "blink", "autotrap",
-        "autoweb", "selftrap", "speedmine");
+        "autoweb", "selftrap", "speedmine", "triggerbot");
 
     /** Wykrycia z listy cheatow Mateusza: przy przejsciu na 1.7.108 wlaczamy je takze tam, gdzie byly wylaczone. */
     private static final Set<String> WLACZ_4 = Set.of("scaffold", "timer", "crystal", "anchor", "nuker", "hitbox", "multiaura", "reach",
