@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 3;
+    static final int WERSJA = 4;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -52,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 3
+        wersja-configu: 4
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -83,13 +83,28 @@ final class Szablony {
             ban: { banowac: false }
           weaponswap:                   # automatyczna zmiana broni do ciosu
             wlaczony: true
-            ban: { banowac: false }
+            ban: { banowac: true }
           crystal:
             wlaczony: true
-            ban: { banowac: false }
+            ban: { banowac: true }
           anchor:
             wlaczony: true
+            ban: { banowac: true }
+          aimlock:                      # Aura: celownik skacze na cel i wraca
+            wlaczony: true
+            ban: { banowac: true }
+          aim:                          # aim assist: celownik prowadzony przez program
+            wlaczony: true
             ban: { banowac: false }
+          criticals:                    # krytyki bez skoku
+            wlaczony: true
+            ban: { banowac: true }
+          autototem:
+            wlaczony: true
+            ban: { banowac: true }
+          autoarmor:
+            wlaczony: true
+            ban: { banowac: true }
           # ------------------------------ RUCH ------------------------------
           fly:
             wlaczony: true
@@ -152,15 +167,30 @@ final class Szablony {
           webbypass:                    # szybko w pajeczynie albo bieg podczas jedzenia (noslow)
             wlaczony: true
             ban: { banowac: true }
+          blink:                        # zatrzymuje swoje pakiety i oddaje je naraz
+            wlaczony: true
+            ban: { banowac: true }
           # ------------------------------ BLOKI -----------------------------
           scaffold:
-            wlaczony: false
+            wlaczony: true
             min-blokow: 4
             okno-ms: 1600
             ban: { banowac: true }
+          autotrap:                     # obudowuje innego gracza blokami
+            wlaczony: true
+            ban: { banowac: true }
+          autoweb:                      # zarzuca graczy pajeczynami
+            wlaczony: true
+            ban: { banowac: true }
+          selftrap:                     # obudowuje sie sam (SelfTrap, Surround)
+            wlaczony: true
+            ban: { banowac: true }
+          speedmine:                    # kopie szybciej, niz pozwala narzedzie
+            wlaczony: true
+            ban: { banowac: true }
           nuker:
             wlaczony: true
-            ban: { banowac: false }
+            ban: { banowac: true }
           fastplace:
             wlaczony: true
             ban: { banowac: false }
@@ -169,13 +199,13 @@ final class Szablony {
             ban: { banowac: false }
           ghosthand:                    # otwiera skrzynie przez sciane
             wlaczony: true
-            ban: { banowac: false }
+            ban: { banowac: true }
           cheststealer:
             wlaczony: true
             ban: { banowac: false }
           fastuse:
             wlaczony: true
-            ban: { banowac: false }
+            ban: { banowac: true }
         """;
 
     static final String MOZG = """
@@ -203,7 +233,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 3
+        wersja-configu: 4
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -264,6 +294,11 @@ final class Szablony {
           weaponswap: WeaponSwap
           crystal: CrystalAura
           anchor: AnchorAura
+          aimlock: KillAura
+          aim: AimAssist
+          criticals: Criticals
+          autototem: AutoTotem
+          autoarmor: AutoArmor
           fly: Fly
           airwalk: AirWalk
           speed: Speed
@@ -278,7 +313,12 @@ final class Szablony {
           nofall: NoFall
           strafe: AirMove
           inventorymove: InventoryMove
+          blink: Blink
           scaffold: Scaffold
+          autotrap: AutoTrap
+          autoweb: AutoWeb
+          selftrap: SelfTrap
+          speedmine: SpeedMine
           nuker: Nuker
           fastplace: FastPlace
           airplace: AirPlace

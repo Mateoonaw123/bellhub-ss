@@ -1,0 +1,175 @@
+package pl.bellhub.ac.check;
+
+import java.util.Iterator;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+/**
+ * Celownik w walce, tick po ticku, porownany z tym, co gracz NAPRAWDE widzial na ekranie.
+ * Klient pokazuje przeciwnika z opoznieniem lacza i dociaga go przez 3 ticki; odtwarzamy to z wyslanych pakietow
+ * i odpowiedzi na pingi. Czlowiek na nagly ruch przeciwnika odpowiada najwczesniej po ok. 100-150 ms, program od razu.
+ */
+public final class Celownik {
+    /** Tick klienta: gdzie stal, gdzie patrzyl i ktory ping serwera juz znal. */
+    record Klatka(double x, double z, float yaw, long znany, boolean ciagla) {}
+    /** Ruch celu wyslany do klienta; zaraz za nim idzie pytanie o tym numerze. */
+    private record Wyslany(long nr, int tick) {}
+
+    // --- watek sieci ---
+    volatile int cel = -1;
+    private final ConcurrentLinkedQueue<Klatka> klatki = new ConcurrentLinkedQueue<Klatka>();
+    private final ConcurrentLinkedQueue<Wyslany> wyslane = new ConcurrentLinkedQueue<Wyslany>();
+    private long numer, znany;
+
+    /** Serwer wyslal klientowi nowe miejsce celu. Zwraca numer pytania, ktore trzeba wyslac zaraz za nim. */
+    int wyslano(int tick) {
+        this.wyslane.add(new Wyslany(++this.numer, tick));
+        return (int) (this.numer & 0xFFFFF);
+    }
+
+    /** Klient odpowiedzial, czyli wszystko do tego numeru juz widzi. */
+    void potwierdzono(int nr) {
+        long n = this.numer & ~0xFFFFFL | nr;
+        if (n > this.numer) n -= 0x100000L;
+        this.znany = Math.max(this.znany, n);
+    }
+
+    void tick(double x, double z, float yaw, boolean ciagla) {
+        if (this.cel == -1) return;
+        this.klatki.add(new Klatka(x, z, yaw, this.znany, ciagla));
+        while (this.klatki.size() > 80) this.klatki.poll();
+        while (this.wyslane.size() > 200) this.wyslane.poll();
+    }
+
+    // --- watek serwera ---
+    /** Gdzie cel byl w danym ticku serwera (x, z) albo null. */
+    interface Miejsce { double[] w(int tick); }
+
+    private double cx = Double.NaN, cz, tx, tz;      // cel na ekranie gracza i dokad go dociaga
+    private int kroki;
+    private Klatka poprz;
+    private double pcx, pcz, ppcx = Double.NaN, ppcz;
+    final Reakcja reakcja = new Reakcja();
+    final Przyklejenie klej = new Przyklejenie();
+
+    void zmienCel(int encja) {
+        if (this.cel == encja) return;
+        this.cel = encja;
+        this.klatki.clear();
+        this.wyslane.clear();
+        this.cx = Double.NaN;
+        this.poprz = null;
+        this.reakcja.przerwa();
+        this.klej.przerwa();
+    }
+
+    /** Przelicza nowe ticki klienta. Zwraca, ile ich bylo. */
+    int licz(Miejsce gdzie, boolean licz) {
+        int n = 0;
+        for (Klatka k; (k = this.klatki.poll()) != null; ++n) {
+            boolean skok = false;
+            for (Iterator<Wyslany> i = this.wyslane.iterator(); i.hasNext(); ) {
+                Wyslany w = i.next();
+                if (w.nr > k.znany) break;
+                i.remove();
+                double[] m = gdzie.w(w.tick);
+                if (m == null) { this.cx = Double.NaN; continue; }
+                if (Double.isNaN(this.cx) || Math.hypot(m[0] - this.tx, m[1] - this.tz) > 4.0) { this.cx = m[0]; this.cz = m[1]; skok = true; }
+                this.tx = m[0];
+                this.tz = m[1];
+                this.kroki = 3;
+            }
+            if (Double.isNaN(this.cx)) { this.poprz = null; continue; }
+            if (this.kroki > 0) {
+                this.cx += (this.tx - this.cx) / this.kroki;
+                this.cz += (this.tz - this.cz) / this.kroki;
+                --this.kroki;
+            }
+            double d = Math.hypot(this.cx - k.x, this.cz - k.z);
+            if (!licz || skok || !k.ciagla || this.poprz == null || d < 1.0 || d > 6.5) {
+                this.reakcja.przerwa();
+                this.klej.przerwa();
+            } else {
+                double teraz = kat(this.cx, this.cz, k.x, k.z), bezCelu = kat(this.pcx, this.pcz, k.x, k.z), przed = kat(this.pcx, this.pcz, this.poprz.x, this.poprz.z);
+                this.reakcja.tick(k.yaw, teraz, bezCelu, przed);
+                ++this.probek;
+                this.klej.tick(k.yaw, Sledzenie.wrap(teraz - bezCelu), teraz, bezCelu, Double.isNaN(this.ppcx) ? bezCelu : kat(this.ppcx, this.ppcz, k.x, k.z));
+            }
+            this.poprz = k;
+            this.ppcx = this.pcx;
+            this.ppcz = this.pcz;
+            this.pcx = this.cx;
+            this.pcz = this.cz;
+        }
+        return n;
+    }
+
+    // Progi zmierzone na 3000 udawanych pojedynkow po 3 minuty (takze "nadludzie" z reakcja 100 ms):
+    // przyklejenie: ludzie od 1.4 stopnia w gore, program do 0.23; pewnosc: ludzie do 7.1 raz i do 5.1 w dwoch oknach z rzedu.
+    private static final double KLEJ = 0.35, PEWNE = 9.0, PEWNE_DWA = 6.0, OD_RAZU = 0.35;
+    private static final int OKNO = 400;
+    private int probek;
+    private double poprzednieOkno;
+
+    /** Co jest nie tak z celownikiem albo null. */
+    String wyrok() {
+        if (this.klej.ile() >= 40) {
+            double q = this.klej.percentyl(0.85);
+            if (q < KLEJ) {
+                this.reset();
+                return String.format(java.util.Locale.US, "celownik przyklejony do gracza (blad %.1f stopnia)", Math.max(0.1, q));
+            }
+        }
+        if (this.reakcja.ile() < 100) return null;
+        double[] w = this.reakcja.wynik();
+        double pewnosc = w[0] >= OD_RAZU ? w[1] : 0.0;
+        boolean zle = pewnosc >= PEWNE;
+        if (this.probek >= OKNO && this.reakcja.ile() >= OKNO) {
+            zle |= Math.min(pewnosc, this.poprzednieOkno) >= PEWNE_DWA;
+            this.poprzednieOkno = pewnosc;
+            this.probek = 0;
+        }
+        if (!zle) return null;
+        this.reset();
+        return "celownik rusza za graczem szybciej, niz czlowiek zdazy zareagowac";
+    }
+
+    private void reset() {
+        this.klej.reset();
+        this.reakcja.reset();
+        this.probek = 0;
+        this.poprzednieOkno = 0.0;
+    }
+
+    static double kat(double cx, double cz, double x, double z) { return Math.toDegrees(Math.atan2(-(cx - x), cz - z)); }
+
+    /** Jak daleko od srodka celu jest celownik, gdy cel szybko ucieka w bok. */
+    static final class Przyklejenie {
+        private static final int N = 60;
+        private final double[][] blad = new double[3][N];
+        private int ile, ciag;
+
+        void przerwa() { this.ciag = 0; }
+        void reset() { this.ile = 0; this.ciag = 0; }
+
+        /** @param katy kat do celu widzianego teraz, tick i dwa ticki wczesniej (nie wiemy, ktory z nich liczyl program) */
+        void tick(double yaw, double ruchCelu, double... katy) {
+            if (++this.ciag <= 4 || Math.abs(ruchCelu) < 2.5) return;
+            for (int i = 0; i < 3; ++i) this.blad[i][this.ile % N] = Math.abs(Sledzenie.wrap(yaw - katy[i]));
+            ++this.ile;
+        }
+
+        int ile() { return Math.min(N, this.ile); }
+
+        /** Sredni blad (stopnie) najlepszego z 3 przesuniec i jego 80. percentyl. */
+        double percentyl(double q) {
+            double naj = 999.0;
+            int n = this.ile();
+            for (double[] b : this.blad) {
+                double[] s = java.util.Arrays.copyOf(b, n);
+                java.util.Arrays.sort(s);
+                naj = Math.min(naj, s[Math.min(n - 1, (int) (n * q))]);
+            }
+            return naj;
+        }
+    }
+}

@@ -19,7 +19,7 @@ import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.ViolationManager;
 
 /**
@@ -27,9 +27,9 @@ import pl.bellhub.ac.ViolationManager;
  * kopac, jesc, rzucac perel, uzywac przedmiotow i komend. Wczesniej dalo sie uciec np. perla.
  */
 public final class Zamrozenie implements Listener {
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
 
-    public Zamrozenie(BellHubAC plugin) { this.plugin = plugin; }
+    public Zamrozenie(Vexorac plugin) { this.plugin = plugin; }
 
     private void stop(Object kto, Cancellable e) {
         if (kto instanceof Player p && this.plugin.violations().zamrozony(p)) e.setCancelled(true);

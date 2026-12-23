@@ -125,6 +125,17 @@ public final class KonfigAC {
     private static final Set<String> NOWE_W_PANELU = Set.of("velocity", "wallhit", "multitask", "weaponswap", "crystal", "anchor",
         "nuker", "fastplace", "airplace", "ghosthand", "cheststealer", "fastuse");
 
+    /** 1.7.108: te wykrycia doszly teraz i od razu maja dzialac (stary panel.yml ich nie zna, wiec go nie pytamy). */
+    private static final Set<String> NOWE_4 = Set.of("aimlock", "aim", "criticals", "autototem", "autoarmor", "blink", "autotrap",
+        "autoweb", "selftrap", "speedmine");
+
+    /** Wykrycia z listy cheatow Mateusza: przy przejsciu na 1.7.108 wlaczamy je takze tam, gdzie byly wylaczone. */
+    private static final Set<String> WLACZ_4 = Set.of("scaffold", "timer", "crystal", "anchor", "nuker", "hitbox", "multiaura", "reach",
+        "fly", "nofall", "webbypass", "ghosthand", "weaponswap", "fastuse");
+
+    /** Checki, ktore do 1.7.107 tylko zgadywaly po szybkosci, wiec mialy "banowac: false". Teraz maja pewne dowody. */
+    private static final Set<String> BAN_4 = Set.of("crystal", "anchor", "nuker", "ghosthand", "weaponswap", "fastuse");
+
     /** Dawne osobne pliki wykrywanie/<check>.yml. */
     private static final String[] DAWNE_PLIKI = {
         "reach", "fly", "speed", "timer", "highjump", "step", "spider", "phase",
@@ -274,6 +285,7 @@ public final class KonfigAC {
             if (noweChecki) {
                 this.utworz(this.plikChecki, Szablony.CHECKI);
                 for (String k : zTekstu(Szablony.CHECKI).getConfigurationSection("checki").getKeys(false)) {
+                    if (NOWE_4.contains(k)) continue;
                     (NOWE_W_PANELU.contains(k) ? this.zeStarych : this.zPanelu).add(k);
                 }
             }
@@ -492,10 +504,23 @@ public final class KonfigAC {
             nc = zTekstu(Szablony.CHECKI);
             ConfigurationSection stare = c.getConfigurationSection("checki");
             for (String k : nc.getConfigurationSection("checki").getKeys(false)) {
-                if (stare != null && stare.isSet(k + ".wlaczony")) continue;
+                if (NOWE_4.contains(k) || stare != null && stare.isSet(k + ".wlaczony")) continue;
                 (NOWE_W_PANELU.contains(k) ? this.zeStarych : this.zPanelu).add(k);
             }
             this.przepisz(c, nc);
+            if (c.getInt("wersja-configu", 1) < 4) {
+                List<String> wl = new ArrayList<String>();
+                for (String k : WLACZ_4) {
+                    String kl = "checki." + k + ".wlaczony";
+                    if (nm.isSet(kl) && !nm.getBoolean(kl)) nm.set(kl, true);
+                    this.zPanelu.remove(k);
+                    if (nc.getBoolean(kl, true)) continue;
+                    nc.set(kl, true);
+                    wl.add(k);
+                }
+                for (String k : BAN_4) nc.set("checki." + k + ".ban.banowac", true);
+                if (!wl.isEmpty()) this.log.info("Vexorac 1.7.108: wlaczone wykrywanie " + String.join(", ", wl) + " (wylaczysz je w /ac gui).");
+            }
         }
         for (Map.Entry<String, Object> e : progi.entrySet()) {
             nm.set(e.getKey(), e.getValue());

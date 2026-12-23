@@ -12,18 +12,18 @@ import java.util.Map;
 import pl.bellhub.ac.check.CheckType;
 
 /**
- * Lekki serwer HTTP wbudowany w plugin - do zdalnego panelu BellHubAC (aplikacja na PC).
+ * Lekki serwer HTTP wbudowany w plugin - do zdalnego panelu Vexorac (aplikacja na PC).
  * Wszystko jest ADDITIVE: jesli sie nie uruchomi (zajety port itd.), tylko loguje ostrzezenie,
  * a reszta antycheata dziala normalnie. Autoryzacja tokenem w query (?token=...).
  * CORS "*" zeby panel otwarty z pliku (file://) mogl sie laczyc.
  */
 public final class ApiServer {
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
     private final int port;
     private final String token;
     private HttpServer server;
 
-    public ApiServer(BellHubAC plugin, int port, String token) {
+    public ApiServer(Vexorac plugin, int port, String token) {
         this.plugin = plugin;
         this.port = port;
         this.token = token;

@@ -12,7 +12,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 
 /**
  * Wykrywa uzycie EVENTOWKI z BellCore (np. lod na patyku / popsicle, hak, bomba, granaty...).
@@ -22,14 +22,14 @@ import pl.bellhub.ac.BellHubAC;
  * wykrywanie na 8 sekund w promieniu 10 kratek, wiec wystarczylo klikac eventowka, zeby latac bezkarnie.
  */
 public final class EventowkaCheck implements Listener {
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
     private final NamespacedKey eventItem = new NamespacedKey("bellcore", "event_item");
     private final NamespacedKey eventProjectile = new NamespacedKey("bellcore", "event_projectile");
     private static final double PROMIEN = 10.0;
     private static final long PRZERWA_MS = 5000L;      // najwyzej jeden luz na 5 s, chocby klikal bez przerwy
     private final java.util.Map<java.util.UUID, Long> ostatnio = new java.util.HashMap<java.util.UUID, Long>();
 
-    public EventowkaCheck(BellHubAC plugin) {
+    public EventowkaCheck(Vexorac plugin) {
         this.plugin = plugin;
     }
 

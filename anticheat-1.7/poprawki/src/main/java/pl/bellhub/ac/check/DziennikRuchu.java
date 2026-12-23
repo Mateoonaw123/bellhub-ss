@@ -9,16 +9,16 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.bukkit.entity.Player;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 
-/** Zapis kazdego ticku ruchu do plugins/BellHubAC/flytest-NICK.csv (tylko przy /ac flydebug NICK). */
+/** Zapis kazdego ticku ruchu do plugins/Vexorac/flytest-NICK.csv (tylko przy /ac flydebug NICK). */
 final class DziennikRuchu {
     private static final long MAX = 5L * 1024L * 1024L;
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
     private final Map<UUID, BufferedWriter> pliki = new HashMap<UUID, BufferedWriter>();
     private final Map<UUID, Integer> linie = new HashMap<UUID, Integer>();
 
-    DziennikRuchu(BellHubAC plugin) { this.plugin = plugin; }
+    DziennikRuchu(Vexorac plugin) { this.plugin = plugin; }
 
     void zapisz(Player p, String linia) {
         try {

@@ -73,7 +73,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.PlayerData;
 import pl.bellhub.ac.Settings;
 import pl.bellhub.ac.check.CheckType;
@@ -85,10 +85,10 @@ implements Listener {
     private static final double VANILLA_GRAVITY = 0.08;
     private static final double VANILLA_JUMP = 0.42;
     private static final int WINDOW = 20;
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
 
-    public MovementCheck(BellHubAC bellHubAC) {
-        this.plugin = bellHubAC;
+    public MovementCheck(Vexorac vexorac) {
+        this.plugin = vexorac;
     }
 
     @EventHandler(priority=EventPriority.MONITOR)
@@ -149,7 +149,7 @@ implements Listener {
             }
         }
         if (playerData.dokladnyTimer) {
-            if (playerData.nadmiarCofaj > 0 && !BellHubAC.bypass((Permissible)player)) {
+            if (playerData.nadmiarCofaj > 0 && !Vexorac.bypass((Permissible)player)) {
                 --playerData.nadmiarCofaj;
                 playerMoveEvent.setCancelled(true);
             }
@@ -162,7 +162,7 @@ implements Listener {
         if (playerData.timerBalance < -2000.0) {
             playerData.timerBalance = -2000.0;
         }
-        if (n < playerData.timerBlockUntil && playerData.timerBalance > checkSettings.d("block-ahead-ms", 100.0) && !BellHubAC.bypass((Permissible)player)) {
+        if (n < playerData.timerBlockUntil && playerData.timerBalance > checkSettings.d("block-ahead-ms", 100.0) && !Vexorac.bypass((Permissible)player)) {
             playerData.timerBalance = playerData.timerBalance - (bl ? 50.0 : 0.0);
             ++playerData.timerExtra;
             playerMoveEvent.setCancelled(true);
@@ -194,8 +194,9 @@ implements Listener {
         if (n2 == 0) {
             return;
         }
+        this.plugin.ruch().nadmiarTickow(player, n2);
         Settings.CheckSettings checkSettings = this.plugin.settings().check(CheckType.TIMER);
-        if (!checkSettings.enabled || BellHubAC.bypass((Permissible)player)) {
+        if (!checkSettings.enabled || Vexorac.bypass((Permissible)player)) {
             return;
         }
         if (this.plugin.lagging() || n < playerData.exemptUntil && playerData.exemptUntil != playerData.setbackUntil) {
@@ -513,7 +514,7 @@ implements Listener {
         if (player.getAllowFlight() || player.isFlying()) {
             return true;
         }
-        if (player.isDead() || player.isSleeping() || BellHubAC.bypass((Permissible)player)) {
+        if (player.isDead() || player.isSleeping() || Vexorac.bypass((Permissible)player)) {
             return true;
         }
         if (bl) {

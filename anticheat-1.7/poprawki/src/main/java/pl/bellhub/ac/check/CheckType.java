@@ -46,7 +46,12 @@ public enum CheckType {
    SPIDER("spider", "Spider (po scianie)"),
    PHASE("phase", "Phase / NoClip"),
    HIGHJUMP("highjump", "HighJump"),
-   AIRWALK("airwalk", "AirWalk");
+   AIRWALK("airwalk", "AirWalk"),
+   AUTOTRAP("autotrap", "AutoTrap"),
+   AUTOWEB("autoweb", "AutoWeb"),
+   SELFTRAP("selftrap", "SelfTrap / Surround"),
+   AUTOARMOR("autoarmor", "AutoArmor"),
+   SPEEDMINE("speedmine", "SpeedMine / FastBreak");
 
    private final String key;
    private final String display;

@@ -102,7 +102,12 @@ public final class ViolationManager {
     public static final Set<CheckType> SILNIK_RUCHU = EnumSet.of(CheckType.FLY, new CheckType[]{CheckType.SPEED, CheckType.TIMER,
             CheckType.WEBBYPASS, CheckType.NOSLOW, CheckType.STEP, CheckType.WATERWALK, CheckType.FASTCLIMB, CheckType.SPIDER,
             CheckType.PHASE, CheckType.HIGHJUMP, CheckType.NOFALL, CheckType.STRAFE, CheckType.INVMOVE, CheckType.AIRWALK,
-            CheckType.SCAFFOLD, CheckType.VELOCITY, CheckType.WATERSPEED, CheckType.BLINK, CheckType.TELEPORT});
+            CheckType.SCAFFOLD, CheckType.VELOCITY, CheckType.WATERSPEED, CheckType.BLINK, CheckType.TELEPORT,
+            // 1.7.108: licza je Bloki, Rece i Ciosy (z kolejnosci pakietow klienta)
+            CheckType.AUTOTOTEM, CheckType.CRITICALS, CheckType.AIMLOCK, CheckType.AUTOTRAP, CheckType.AUTOWEB,
+            CheckType.SELFTRAP, CheckType.AUTOARMOR, CheckType.SPEEDMINE});
+    private static final Set<CheckType> TYLKO_BLOKADA = EnumSet.of(CheckType.CRYSTAL, new CheckType[]{CheckType.ANCHOR, CheckType.NUKER,
+            CheckType.GHOSTHAND, CheckType.WEAPONSWAP, CheckType.FASTUSE});
     public static volatile boolean trybNauki = false;
     private static final Map<CheckType, Double> WYUCZONE = new EnumMap<CheckType, Double>(CheckType.class);
     /** Checki, dla ktorych pierwsza liczba w opisie jest zmierzona wartoscia (tylko te da sie "nauczyc"). */
@@ -787,6 +792,13 @@ public final class ViolationManager {
         Settings settings = this.plugin.settings();
         Settings.CheckSettings checkSettings = settings.check(checkType);
         if (!checkSettings.enabled || playerData.banned || Vexorac.bypass((Permissible)player)) {
+            return;
+        }
+        // Stare checki krysztalow, kopania i skrzyn zgaduja po szybkosci. Blokuja i widac je na alertach, ale do bana
+        // licza sie tylko pewne dowody z Bloki / Rece / Ciosy.
+        if (TYLKO_BLOKADA.contains(checkType)) {
+            this.blokada(player, playerData, checkType, (String)object);
+            this.blockHits(player, playerData, checkSettings, 1.0);
             return;
         }
         long l = System.currentTimeMillis();

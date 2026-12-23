@@ -45,7 +45,7 @@ import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.KonfigAC;
 
 /**
@@ -134,6 +134,12 @@ public final class RuchMonitor implements Listener {
         boolean wlasne;                 // nastepny teleport to NASZE cofniecie
         boolean ruchWTicku;
 
+        // dla innych checkow
+        double hPop;                    // predkosc pozioma tick wczesniej
+        int tylem;                      // ile tickow z rzedu biegnie sprintem po ziemi tylem do kierunku patrzenia
+        double lotOdY = Double.NaN, lotMaxY;    // z jakiej wysokosci zaczal obecny lot i jak wysoko doszedl
+        final ArrayDeque<Long> dokladne = new ArrayDeque<Long>();
+
         // scaffold
         final ArrayDeque<double[]> most = new ArrayDeque<double[]>();
         final ArrayDeque<Long> mostZly = new ArrayDeque<Long>();
@@ -150,11 +156,11 @@ public final class RuchMonitor implements Listener {
         long rzutOst;
     }
 
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
     private final Map<UUID, Stan> stany = new HashMap<UUID, Stan>();
     private final DziennikRuchu dziennik;
 
-    public RuchMonitor(BellHubAC plugin) {
+    public RuchMonitor(Vexorac plugin) {
         this.plugin = plugin;
         this.dziennik = new DziennikRuchu(plugin);
     }
@@ -199,7 +205,91 @@ public final class RuchMonitor implements Listener {
         s.ruchWTicku = true;
         s.obrotyWPowietrzu = 0;
         if (!s.ma) this.ustaw(s, p, from);
+        double hPop = s.h;
+        if (Double.isNaN(s.lotOdY)) s.lotOdY = s.lotMaxY = s.y;
+        this.cicheLadowanie(p, s, to);
         this.krok(p, s, to, e);
+        s.hPop = hPop;
+        double yaw = Math.toRadians(to.getYaw());
+        boolean tylem = s.ziemia && s.nZiemia >= 4 && s.h > 0.2 && p.isSprinting()
+                && (-Math.sin(yaw) * s.dx + Math.cos(yaw) * s.dz) / s.h < -0.2;
+        s.tylem = tylem ? s.tylem + 1 : 0;
+        // przy ladowaniu serwer ma jeszcze stary znacznik "w powietrzu", dlatego liczy sie tez samo zejscie na blok
+        if (s.ziemia && (p.isOnGround() || to.getY() <= from.getY())) s.lotOdY = s.lotMaxY = s.y;
+        else s.lotMaxY = Math.max(s.lotMaxY, s.y);
+    }
+
+    // ==================================================================================
+    //  DLA INNYCH CHECKOW
+    // ==================================================================================
+
+    /** Biegnie sprintem w strone przeciwna do patrzenia. Sprint dziala tylko do przodu, a rozped na ziemi znika w 2 ticki. */
+    boolean sprintTylem(Player p) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null || s.tylem < 4) return false;
+        long now = System.currentTimeMillis();
+        return this.zwyklaZiemia(p, s, now) && this.popychanie(p) <= 0.0;
+    }
+
+    /**
+     * Rowny bieg po ziemi w ostatnim ticku, czyli wcisniete klawisze. Po otwarciu ekwipunku gra puszcza klawisze i juz
+     * NASTEPNY ruch jest o polowe wolniejszy, wiec kto biegnie rowno, nie ma otwartego ekwipunku.
+     */
+    boolean rownyBieg(Player p) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null) return false;
+        long now = System.currentTimeMillis();
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        long lag = str == null ? -1L : str.lagMs(now);
+        if (lag < 0L || lag > 150L || now - s.ostRuch > 75L) return false;
+        return s.nZiemia >= 5 && s.h > 0.1 && s.hPop > 0.1 && s.h >= 0.9 * s.hPop && this.zwyklaZiemia(p, s, now) && this.popychanie(p) <= 0.0;
+    }
+
+    private boolean zwyklaZiemia(Player p, Stan s, long now) {
+        return s.ziemia && now >= s.kbDo && now >= s.blokiDo && s.tokH == 0 && (s.env & Geo.BEZ_GRAWITACJI) == 0
+                && this.powodWolny(p, s, now) == null && Geo.sliskosc(p.getWorld(), s.x, s.y, s.z, this.pol(p)) < 0.7;
+    }
+
+    /** Krytyk po "podskoku", ktorego nie bylo: zwykly skok unosi gracza o 1.25 kratki, a cheat wysyla falszywe 0.06-0.2. */
+    boolean udawanySkok(Player p) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null) s = this.stan(p);
+        // caly czas stoi, wiec nie bylo jeszcze ani jednego zdarzenia ruchu (podskoki ponizej 1/16 kratki go nie wywoluja)
+        if (!s.ma) this.ustaw(s, p, p.getLocation());
+        if (Double.isNaN(s.lotOdY)) s.lotOdY = s.lotMaxY = s.y;
+        long now = System.currentTimeMillis();
+        if (now < s.kbDo || now < s.blokiDo || now < s.efektDo || (s.env & Geo.BEZ_GRAWITACJI) != 0 || this.powodWolny(p, s, now) != null
+                || p.hasPotionEffect(PotionEffectType.LEVITATION) || p.hasPotionEffect(PotionEffectType.SLOW_FALLING) || p.isInWater()) return false;
+        World w = p.getWorld();
+        double pol = this.pol(p), wys = this.wys(p);
+        if (s.lotMaxY - s.lotOdY >= 0.25 || s.y < s.lotOdY - 0.05 || p.getFallDistance() >= 0.3f) return false;
+        return Geo.podparty(w, s.x, s.lotOdY, s.z, pol) && !Geo.odbija(w, s.x, s.lotOdY, s.z, pol) && !Geo.stoiNaBycie(p, s.x, s.lotOdY, s.z)
+                && Geo.wolne(w, s.x, s.lotOdY + 0.01, s.z, pol, Math.max(wys, 1.8) + 0.45);     // pod niskim sufitem skok naprawde jest krotki
+    }
+
+    /** Dokladny zegar klienta (1.21.2+): kazdy tick ponad 20 na sekunde to przyspieszona gra. */
+    void nadmiarTickow(Player p, int ile) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null || ile <= 0) return;
+        long now = System.currentTimeMillis();
+        GameMode gm = p.getGameMode();
+        if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR || !s.ma || p.isDead()) return;
+        for (int i = 0; i < Math.min(ile, 20); ++i) s.dokladne.addLast(now);
+        while (!s.dokladne.isEmpty() && now - s.dokladne.peekFirst() > 5000L) s.dokladne.removeFirst();
+        int n = s.dokladne.size();
+        if (n < 2 || Vexorac.bypass(p) && !this.plugin.kalibracja().testuje(p)) return;
+        this.wykryj(p, s, null, p.getLocation(), CheckType.TIMER, "gra szybciej niz normalnie (" + n + " tickow za duzo w 5 s)", false, n >= 4);
+    }
+
+    /** Cofniecie na zadanie innego checku; z pozycja = powrot tam, gdzie gracz byl, zanim przestal nadawac (blink). */
+    void cofnijZa(Player p, CheckType t, String powod, boolean licz, double x, double y, double z) {
+        Stan s = this.stan(p);
+        if (!s.ma) this.ustaw(s, p, p.getLocation());
+        double ox = s.x, oy = s.y, oz = s.z;
+        World w = p.getWorld();
+        double dd = Double.isNaN(x) ? 0.0 : (x - ox) * (x - ox) + (y - oy) * (y - oy) + (z - oz) * (z - oz);
+        if (dd > 0.09 && dd < 90.0 * 90.0 && Geo.wolne(w, x, y, z, this.pol(p), this.wys(p))) { s.x = x; s.y = y; s.z = z; }
+        if (!this.wykryj(p, s, null, p.getLocation(), t, powod, false, licz)) { s.x = ox; s.y = oy; s.z = oz; }
     }
 
     /**
@@ -211,6 +301,10 @@ public final class RuchMonitor implements Listener {
         s.ostPakiet = now;
         long luka = now - ost;
         if (ost == 0L || luka < 150L) return;
+        // starszy klient po prostu nic nie wysyla, gdy gracz stoi. To nie lag, jesli na nasze pingi odpowiada na czas
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        long lag = str == null ? -1L : str.lagMs(now);
+        if (lag >= 0L && lag < 180L) return;
         luka = Math.min(luka, 3000L);
         if (s.kbDo > ost) {
             s.kbDo = Math.min(s.kbDo + luka, now + 3000L);
@@ -289,7 +383,7 @@ public final class RuchMonitor implements Listener {
     private String powodWolny(Player p, Stan s, long now) {
         GameMode gm = p.getGameMode();
         if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR) return "tryb gry";
-        if (BellHubAC.bypass(p) && !this.plugin.kalibracja().testuje(p)) return "bypass";
+        if (Vexorac.bypass(p) && !this.plugin.kalibracja().testuje(p)) return "bypass";
         if (p.isDead()) return "nie zyje";
         if (p.isInsideVehicle()) return "pojazd";
         if (p.isGliding()) { s.glideOst = now; return "elytra"; }
@@ -301,6 +395,27 @@ public final class RuchMonitor implements Listener {
         if (now < s.wolnyDo) return "chwilowy wyjatek";
         if (!p.hasGravity()) return "bez grawitacji";
         return null;
+    }
+
+    /**
+     * O ruchu mniejszym niz 0.0625 kratki serwer nie mowi pluginom. Jesli takim ruchem gracz wyladowal (spadl tuz przy
+     * krawedzi i gra postawila go na bloku), to teraz stoi, chociaz ostatni widziany ruch byl w powietrzu. Klient od
+     * 1.21.2 pokazuje to koncem ticku, starszy nie, wiec pytamy serwer o pozycje sprzed tego ruchu.
+     */
+    private void cicheLadowanie(Player p, Stan s, Location to) {
+        if (s.ziemia || s.dy > 0.0) return;
+        Location l = p.getLocation();
+        if (l.getWorld() != to.getWorld() || l.getX() == to.getX() && l.getY() == to.getY() && l.getZ() == to.getZ()) return;
+        double dx = l.getX() - s.x, dy = l.getY() - s.y, dz = l.getZ() - s.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 == 0.0 || d2 > 1.0 / 256.0 + 1.0E-6) return;
+        double pol = this.pol(p);
+        if (!Geo.podparty(l.getWorld(), l.getX(), l.getY(), l.getZ(), pol) || !Geo.wolne(l.getWorld(), l.getX(), l.getY(), l.getZ(), pol, this.wys(p))) return;
+        this.zapisz(s, l.getX(), l.getY(), l.getZ(), dx, 0.0, dz, Math.sqrt(dx * dx + dz * dz), true, s.env);
+        s.wPow = false;
+        s.poWyjsciu = false;
+        s.antyG = 0.0;
+        s.bazaY = l.getY();
+        s.spadek = 0.0;
     }
 
     /** Glowny krok: jeden tick gracza. e == null oznacza tick bez zdarzenia ruchu. */
@@ -315,6 +430,7 @@ public final class RuchMonitor implements Listener {
         // ziemia w ticku, w ktorym gracz z niej zjechal (i wolno mu z niej skoczyc)
         boolean zTo = Geo.podparty(w, x, y, z, pol) || dy <= 0.0 && h > 0.0 && h < 1.5 && Geo.podparty(w, s.x, y, s.z, pol);
         if (zTo && s.wPow && dy > 0.02 && s.dy > 0.02) zTo = false;     // tylko mija blok, lecac w gore
+        if (zTo && s.ziemia && dy > 0.6 && dy <= s.maxSpad + 0.1 && Geo.odbija(w, s.x, s.y, s.z, pol)) zTo = false;    // odbity od slime mija krawedz bloku obok
         int env = Geo.srodowisko(w, x, y, z, pol, wys);
         String wolny = this.powodWolny(p, s, now);
 
@@ -414,6 +530,18 @@ public final class RuchMonitor implements Listener {
         return suma;
     }
 
+    /**
+     * Gracz spadl tuz przy krawedzi bloku i gra postawila go na nim ruchem mniejszym niz 0.0625 kratki. O tak malym
+     * ruchu serwer nie mowi pluginom, wiec widac tylko nastepny tick: zwykly skok "z powietrza". Liczy sie wylacznie
+     * wierzch bloku, na ktorym gracz sie miesci (gladka sciana nie jest krawedzia).
+     */
+    private boolean skokZKrawedzi(World w, Stan s, Location to, double yz, double pol, double wys) {
+        if (yz < s.y - 0.02 || yz > s.y + 0.07) return false;
+        double szer = pol + 0.0625;
+        return Geo.podparty(w, s.x, yz, s.z, szer) && Geo.wolne(w, s.x, yz, s.z, szer, wys)
+                || Geo.podparty(w, to.getX(), yz, to.getZ(), pol) && Geo.wolne(w, to.getX(), yz, to.getZ(), pol, wys);
+    }
+
     private boolean pion(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, double h, boolean zTo, int env, long now) {
         World w = to.getWorld();
         double y = to.getY();
@@ -447,6 +575,12 @@ public final class RuchMonitor implements Listener {
         PotionEffect lew = p.getPotionEffect(PotionEffectType.LEVITATION);
         boolean wolneOpadanie = p.hasPotionEffect(PotionEffectType.SLOW_FALLING);
 
+        if (s.wPow && s.dy <= 0.0 && dy >= v0 - 0.01 && dy <= v0 + 0.07 && this.skokZKrawedzi(w, s, to, y - v0, pol, this.wys(p))) {
+            s.wPow = false;
+            s.poWyjsciu = false;
+            s.bazaY = y - v0;
+        }
+
         if (!s.wPow) {
             // wlasnie oderwal sie od ziemi (albo wyszedl z wody / drabiny / teleportu)
             s.wPow = true;
@@ -471,7 +605,8 @@ public final class RuchMonitor implements Listener {
             s.szczyt = baza + lot[0];
             s.trzymaj = (int) lot[1] + (s.poWyjsciu ? 2 : 0);
             s.symV = 0.0;
-            s.czysteWybicie = !s.poWyjsciu && !slime;
+            // wyrzucony gracz, ktory w locie w gore musnie krawedz bloku, tez "wybija sie z ziemi", ale to nie jest skok
+            s.czysteWybicie = !s.poWyjsciu && !slime && !odrzut && dy <= v + 0.05;
             if (odrzut && s.tokV > 0) {
                 double[] kb = lotWGore(Math.max(0.0, s.kbV), g);
                 s.szczyt += kb[0] * s.tokV;
@@ -764,18 +899,30 @@ public final class RuchMonitor implements Listener {
             s.przerwaDo = Math.max(s.przerwaDo, now + Math.min(1500L, 200L + 2L * minelo));     // krotka przerwa = krotki kredyt
         }
         if (minelo > 250L) { s.okno.clear(); s.lagOst = now; }
-        double kredyt = ZAPAS_TIMERA_MS + (now < s.przerwaDo ? s.przerwaMs : 0.0);
+        // sam postoj nie daje kredytu, tylko prawdziwy lag, a ten widac po odpowiedziach na nasze pingi. Inaczej cheat
+        // stawal na chwile i dostawal kilka sekund przyspieszenia za darmo
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        long lag = str == null ? -1L : str.lagMs(now);
+        double przerwa = lag < 0L ? s.przerwaMs : Math.min(s.przerwaMs, lag + 250.0);
+        if (minelo > 250L && lag >= 0L && lag < 180L) s.lagOst = 0L;
+        double kredyt = ZAPAS_TIMERA_MS + (now < s.przerwaDo ? przerwa : 0.0);
         s.saldo = Math.max(-kredyt, s.saldo - minelo) + 49.75;
         s.okno.addLast(now);
         while (!s.okno.isEmpty() && now - s.okno.peekFirst() > 3000L) s.okno.removeFirst();
         if (this.plugin.lagging()) { s.saldo = Math.min(s.saldo, -ZAPAS_TIMERA_MS); s.okno.clear(); }
     }
 
+    /** Czy tempo gry liczymy z samych pakietow (dokladnie). Wtedy to przyblizone liczenie ze zdarzen nie jest potrzebne. */
+    private boolean dokladnyZegar(Player p, long now) {
+        Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+        return str != null && str.lagMs(now) >= 0L && (str.stary || this.plugin.data(p).dokladnyTimer);
+    }
+
     private boolean timer(Player p, Stan s, PlayerMoveEvent e, Location to, long now) {
         double okno = s.okno.isEmpty() ? 0.0 : now - s.okno.peekFirst();
         double tempo = okno >= 1500.0 ? (s.okno.size() - 1) * 50.0 / okno : 0.0;
         if (tempo > 0.0) this.plugin.kalibracja().probka(p, "timer-ratio", tempo);
-        if (s.saldo <= 60.0 || !this.plugin.panelAktywny(CheckType.TIMER)) return false;
+        if (s.saldo <= 60.0 || !this.plugin.panelAktywny(CheckType.TIMER) || this.dokladnyZegar(p, now)) return false;
         KonfigAC kf = this.plugin.konfigAC();
         if (tempo > 0.0 && tempo < kf.timerDeny) return false;
         s.saldo -= 50.0;
@@ -1278,9 +1425,9 @@ public final class RuchMonitor implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMost(BlockPlaceEvent e) {
         Player p = e.getPlayer();
-        if (!this.plugin.panelAktywny(CheckType.SCAFFOLD)) return;
+        if (!this.plugin.panelAktywny(CheckType.SCAFFOLD) || this.plugin.pakiety().strumien(p) != null) return;     // dokladniej liczy to Bloki
         GameMode gm = p.getGameMode();
-        if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR || BellHubAC.bypass(p) || p.isSneaking()) return;
+        if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR || Vexorac.bypass(p) || p.isSneaking()) return;
         final Stan s = this.stan(p);
         long now = System.currentTimeMillis();
         if (now < s.graceDo) return;

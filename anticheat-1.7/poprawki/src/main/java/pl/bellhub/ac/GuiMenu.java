@@ -64,6 +64,11 @@ public class GuiMenu implements Listener {
         opis(CheckType.WEAPONSWAP, Kategoria.WALKA, Material.MACE, "Zmienia bron w tym samym momencie, w ktorym bije");
         opis(CheckType.CRYSTAL, Kategoria.WALKA, Material.END_CRYSTAL, "Stawia i wybucha krysztaly szybciej niz czlowiek");
         opis(CheckType.ANCHOR, Kategoria.WALKA, Material.RESPAWN_ANCHOR, "Automatyczne kotwice odrodzenia");
+        opis(CheckType.AIMLOCK, Kategoria.WALKA, Material.NETHERITE_SWORD, "Aura: celownik sam skacze na gracza");
+        opis(CheckType.AIM, Kategoria.WALKA, Material.SPYGLASS, "Aim assist: program prowadzi celownik");
+        opis(CheckType.CRITICALS, Kategoria.WALKA, Material.GOLDEN_SWORD, "Krytyki bez skakania");
+        opis(CheckType.AUTOTOTEM, Kategoria.WALKA, Material.TOTEM_OF_UNDYING, "Sam wklada totem do drugiej reki");
+        opis(CheckType.AUTOARMOR, Kategoria.WALKA, Material.DIAMOND_CHESTPLATE, "Sam zaklada zbroje");
 
         opis(CheckType.FLY, Kategoria.RUCH, Material.FEATHER, "Lata, wisi w powietrzu albo opada za wolno");
         opis(CheckType.AIRWALK, Kategoria.RUCH, Material.WHITE_WOOL, "Chodzi po powietrzu na stalej wysokosci");
@@ -71,16 +76,21 @@ public class GuiMenu implements Listener {
         opis(CheckType.TIMER, Kategoria.RUCH, Material.CLOCK, "Przyspiesza cala swoja gre");
         opis(CheckType.HIGHJUMP, Kategoria.RUCH, Material.RABBIT_FOOT, "Skacze za wysoko");
         opis(CheckType.STEP, Kategoria.RUCH, Material.STONE_STAIRS, "Wchodzi na caly blok bez skoku");
-        opis(CheckType.SPIDER, Kategoria.RUCH, Material.COBWEB, "Wspina sie po zwyklej scianie");
+        opis(CheckType.SPIDER, Kategoria.RUCH, Material.SPIDER_EYE, "Wspina sie po zwyklej scianie");
         opis(CheckType.PHASE, Kategoria.RUCH, Material.GLASS, "Przechodzi przez bloki");
         opis(CheckType.WATERWALK, Kategoria.RUCH, Material.LILY_PAD, "Jesus: chodzi po wodzie albo lawie");
         opis(CheckType.FASTCLIMB, Kategoria.RUCH, Material.LADDER, "Wchodzi po drabinie za szybko");
         opis(CheckType.NOFALL, Kategoria.RUCH, Material.HAY_BLOCK, "Nie dostaje obrazen od upadku");
         opis(CheckType.STRAFE, Kategoria.RUCH, Material.COMPASS, "Skreca w powietrzu, jakby stal na ziemi");
         opis(CheckType.INVMOVE, Kategoria.RUCH, Material.CHEST, "Biega z otwarta skrzynia");
+        opis(CheckType.BLINK, Kategoria.RUCH, Material.ENDER_PEARL, "Znika na chwile i pojawia sie dalej");
         opis(CheckType.WEBBYPASS, Kategoria.RUCH, Material.STRING, "Szybki w pajeczynie albo biegnie podczas jedzenia");
 
         opis(CheckType.SCAFFOLD, Kategoria.BLOKI, Material.SCAFFOLDING, "Automatycznie buduje most pod nogami");
+        opis(CheckType.AUTOTRAP, Kategoria.BLOKI, Material.OBSIDIAN, "Sam obudowuje gracza blokami");
+        opis(CheckType.AUTOWEB, Kategoria.BLOKI, Material.COBWEB, "Sam zarzuca gracza pajeczynami");
+        opis(CheckType.SELFTRAP, Kategoria.BLOKI, Material.CRYING_OBSIDIAN, "Sam obudowuje sie blokami");
+        opis(CheckType.SPEEDMINE, Kategoria.BLOKI, Material.DIAMOND_PICKAXE, "Kopie szybciej, niz pozwala narzedzie");
         opis(CheckType.NUKER, Kategoria.BLOKI, Material.TNT, "Niszczy wiele blokow naraz");
         opis(CheckType.FASTPLACE, Kategoria.BLOKI, Material.DISPENSER, "Stawia bloki za szybko");
         opis(CheckType.AIRPLACE, Kategoria.BLOKI, Material.LIGHT_BLUE_STAINED_GLASS, "Stawia bloki w powietrzu");

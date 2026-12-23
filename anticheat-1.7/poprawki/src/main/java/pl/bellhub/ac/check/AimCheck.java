@@ -21,7 +21,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.PlayerData;
 import pl.bellhub.ac.PlayerData.Klatka;
 import pl.bellhub.ac.PlayerData.Snapshot;
@@ -34,10 +34,10 @@ public final class AimCheck implements Listener {
    // Ile klatek yaw musi byc IDENTYCZNY co do bitu w aktywnej walce, zeby zglosic (ok. 20 klatek = 1s).
    private static final int AIMLOCK_PROG = 60;
    private static final double MIN_STEP = 0.001;
-   private final BellHubAC plugin;
+   private final Vexorac plugin;
 
-   public AimCheck(BellHubAC bellHubAC) {
-      this.plugin = bellHubAC;
+   public AimCheck(Vexorac vexorac) {
+      this.plugin = vexorac;
    }
 
    private boolean active(Player player) {
@@ -45,7 +45,7 @@ public final class AimCheck implements Listener {
       return checkSettings.enabled
          && player.getGameMode() != GameMode.CREATIVE
          && player.getGameMode() != GameMode.SPECTATOR
-         && !BellHubAC.bypass(player)
+         && !Vexorac.bypass(player)
          && player.getPing() <= this.plugin.settings().maxPing;
    }
 
@@ -203,8 +203,7 @@ public final class AimCheck implements Listener {
                playerData.aimSnapTick = n;
                this.plugin.debug(player, "<yellow>[aim] celownik skoczył na cel o " + (int)d2 + "° przy ciosie");
                if (d2 >= Math.max(150.0, checkSettings.d("snap-cancel-angle", 90.0)) && playerData.aimSnapBacks > 0 && n - playerData.aimSnapBackTick <= 200) {
-                  bl = true;
-                  this.plugin.debug(player, "<red>[aim] cios zablokowany (skok celownika " + (int)d2 + "°)");
+                  this.plugin.debug(player, "<red>[aim] skok celownika przy ciosie (" + (int)d2 + "°)");
                }
             }
          }
@@ -223,7 +222,8 @@ public final class AimCheck implements Listener {
       long l = System.currentTimeMillis();
       if (l - playerData.lastAimFlag >= 1000L) {
          playerData.lastAimFlag = l;
-         this.plugin.violations().flag(player, playerData, CheckType.AIM, string, bl);
+         // Te stare wzory myla sie przy padzie, kamerze kinowej i zoomie. Alerty i bany daje teraz Celownik, tu zostaje podglad.
+         this.plugin.debug(player, "<gray>[aim] " + string);
       }
    }
 

@@ -1,0 +1,538 @@
+package pl.bellhub.ac.check;
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.ToDoubleBiFunction;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.TileState;
+import org.bukkit.block.data.Bisected;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Bed;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
+import pl.bellhub.ac.Vexorac;
+
+/**
+ * Wszystko, co gracz robi z blokami: Scaffold, AutoTrap, AutoWeb, SelfTrap, AutoCrystal, AutoAnchor, Nuker i SpeedMine.
+ *
+ * Zwykly klient nie wybiera bloku dowolnie: puszcza promien z oczu i klika dokladnie w punkt, w ktory trafil. Cheat
+ * punkt WYMYSLA (najczesciej rowny srodek sciany), nie patrzy tam, klika kilka blokow w jednym ticku albo sciane,
+ * ktorej nie widac. Kazda z tych rzeczy jest w zwyklej grze niemozliwa, wiec blokujemy ja od pierwszego razu.
+ */
+public final class Bloki implements Listener {
+    private static final long BLOKADA_MS = 3000L;
+    /** Predkosc kopania bloku na tick (podmieniane w symulatorze). */
+    public static ToDoubleBiFunction<Block, Player> predkoscKopania = (b, p) -> b.getBreakSpeed(p);
+
+    private static final class Stawiony {
+        final Block blok; final BlockState przed; final Material typ; final ItemStack item; final long ms;
+        Stawiony(Block blok, BlockState przed, ItemStack item, long ms) {
+            this.blok = blok;
+            this.przed = przed;
+            this.typ = blok.getType();
+            this.item = item;
+            this.ms = ms;
+        }
+    }
+
+    private static final class Stan {
+        long blokadaDo, blokadaAlert;
+        CheckType blokadaTyp;
+        final ArrayDeque<Stawiony> postawione = new ArrayDeque<Stawiony>();
+        final Map<String, ArrayDeque<Long>> slady = new HashMap<String, ArrayDeque<Long>>();
+        // obroty miedzy kolejnymi blokami
+        final ArrayDeque<double[]> seria = new ArrayDeque<double[]>();
+        // kopanie
+        Block zlyStop;
+        long zlyStopDo;
+        Block kop;
+        double kopV, kopDlug;
+        Material kopNarzedzie;
+
+        /** Ile razy ten slad pojawil sie w oknie czasu (razem z tym razem). */
+        int slad(String co, long okno) {
+            long t = System.currentTimeMillis();
+            ArrayDeque<Long> q = this.slady.computeIfAbsent(co, k -> new ArrayDeque<Long>());
+            q.addLast(t);
+            while (t - q.peekFirst() > okno) q.removeFirst();
+            return q.size();
+        }
+    }
+
+    private final Vexorac plugin;
+    private final Zaufanie zaufanie;
+    private final Map<UUID, Stan> stany = new HashMap<UUID, Stan>();
+
+    public Bloki(Vexorac plugin, Zaufanie zaufanie) {
+        this.plugin = plugin;
+        this.zaufanie = zaufanie;
+    }
+
+    private Stan stan(Player p) { return this.stany.computeIfAbsent(p.getUniqueId(), k -> new Stan()); }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent e) { this.stany.remove(e.getPlayer().getUniqueId()); }
+
+    static boolean pomijaj(Player p) {
+        GameMode g = p.getGameMode();
+        return g == GameMode.CREATIVE || g == GameMode.SPECTATOR || Vexorac.bypass(p) || Pakiety.bedrock(p) || p.isInsideVehicle() || p.isDead();
+    }
+
+    // ==================================================================================
+    //  KLIKNIECIE W BLOK
+    // ==================================================================================
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onKlik(PlayerInteractEvent e) {
+        Block b = e.getClickedBlock();
+        if (b == null) return;
+        if (e.getAction() == Action.LEFT_CLICK_BLOCK) { this.kopStart(e, b); return; }
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        Player p = e.getPlayer();
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        final int sciana = numer(e.getBlockFace());
+        Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.BLOK, q -> q.tenBlok(b) && q.sciana == sciana);
+        if (pomijaj(p)) return;
+        Stan s = this.stan(p);
+        long now = System.currentTimeMillis();
+        Material m = e.getItem() == null ? Material.AIR : e.getItem().getType();
+        boolean stawia = m.isBlock() && !m.isAir() || m == Material.END_CRYSTAL;
+        if (now < s.blokadaDo && stawia) {
+            this.odmow(e);
+            this.przypomnij(p, s, now);
+            return;
+        }
+        if (a == null) {
+            if (str != null) return;                    // klikniecie zrobione przez inny plugin, a nie przez gracza
+            a = this.zeZdarzenia(p, e, b, sciana);
+            if (a == null) return;
+        }
+        CheckType typ = this.typ(p, b, e.getBlockFace(), m);
+        if (!this.plugin.panelAktywny(typ)) return;
+        String zle = this.ocen(p, s, a, b, e.getBlockFace(), typ);
+        if (zle == null) return;
+        if (this.test(p, typ, zle)) return;
+        this.odmow(e);
+        this.zglos(p, s, typ, zle, stawia);
+    }
+
+    private void odmow(PlayerInteractEvent e) {
+        e.setUseInteractedBlock(Event.Result.DENY);
+        e.setUseItemInHand(Event.Result.DENY);
+        e.setCancelled(true);
+    }
+
+    private Pakiety.Akcja zeZdarzenia(Player p, PlayerInteractEvent e, Block b, int sciana) {
+        Location h = e.getInteractionPoint();
+        if (h == null) return null;
+        Pakiety.Akcja a = new Pakiety.Akcja(Pakiety.Typ.BLOK, new Pakiety.Klatka(0L, 0L), System.currentTimeMillis());
+        a.x = b.getX(); a.y = b.getY(); a.z = b.getZ(); a.sciana = sciana;
+        a.hx = h.getX(); a.hy = h.getY(); a.hz = h.getZ();
+        a.yawPrzed = p.getLocation().getYaw();
+        a.pitchPrzed = p.getLocation().getPitch();
+        return a;
+    }
+
+    /** Powod, dla ktorego to klikniecie nie moglo wyjsc ze zwyklej gry (null = w porzadku). */
+    private String ocen(Player p, Stan s, Pakiety.Akcja a, Block b, BlockFace f, CheckType typ) {
+        UUID id = p.getUniqueId();
+        Pakiety.Klatka k = a.klatka;
+        double u = a.hx - b.getX(), v = a.hy - b.getY(), w = a.hz - b.getZ();
+        if (k.wieloruch()) return "w jednej chwili obraca sie na blok i z powrotem";
+        if (k.blokiRozne >= 2) {
+            if (k.koniec) return "klika " + k.blokiRozne + " rozne bloki w jednej chwili";
+            // starszy klient nie konczy ticku pakietem: liczymy dopiero powtorke i tylko bez laga
+            if (this.lag(p) < 150L && s.slad("wiele-blokow", 8000L) >= 3) return "klika kilka blokow w jednej chwili";
+        }
+        if (k.koniec && k.ataki > 0) return "bije i stawia w tej samej chwili";
+        if (k.slotWrocil) return "podmienia przedmiot tylko na chwile stawiania";
+        if (a.wewnatrz) return null;
+
+        // punkt klikniecia wymyslony przez program: rowny srodek sciany albo siatka co 0.05 kratki
+        boolean pion = f == BlockFace.UP || f == BlockFace.DOWN;
+        double c1 = f == BlockFace.EAST || f == BlockFace.WEST ? v : u, c2 = pion ? w : f == BlockFace.EAST || f == BlockFace.WEST ? w : v;
+        boolean prostoWDol = pion && Math.abs(a.obrotPo ? a.pitchPo : a.pitchPrzed) > 89.0f;
+        if (siatka(c1) && siatka(c2) && !prostoWDol && this.zaufanie.zle("srodek-sciany", id)) return "klika w idealnie wyliczony punkt bloku";
+
+        Spojrzenie oko = Spojrzenie.z(p, a.yawPrzed, a.pitchPrzed, a.obrotPo, a.yawPo, a.pitchPo);
+        double daleko = oko.odleglosc(a.hx, a.hy, a.hz), zasieg = Spojrzenie.zasiegBlokow(p);
+        if (daleko > zasieg + 0.12 && this.zaufanie.zle("zasieg-blokow", id)) {
+            return String.format(Locale.US, "siega bloku z %.1f kratki", daleko);
+        }
+        if (oko.zaSciana(a.hx, a.hy, a.hz, f.getModX(), f.getModY(), f.getModZ()) && this.zaufanie.zle("niewidoczna-sciana", id)) {
+            return "klika sciane bloku, ktorej nie widzi";
+        }
+        if (b.getType().isOccluding()) {
+            double os = pion ? v : f == BlockFace.EAST || f == BlockFace.WEST ? u : w;
+            double ma = f == BlockFace.UP || f == BlockFace.EAST || f == BlockFace.SOUTH ? 1.0 : 0.0;
+            if (Math.abs(os - ma) > 0.004 && s.slad("poza-sciana", 8000L) >= 2 && this.zaufanie.zle("poza-sciana", id)) return "klika obok sciany bloku";
+        }
+        double blad = oko.odPromienia(a.hx, a.hy, a.hz);
+        if (blad > 0.08) {
+            if (k.koniec || a.obrotPo) {
+                if (this.zaufanie.zle("wzrok", id)) return String.format(Locale.US, "nie patrzy na blok, ktory klika (obok o %.1f kratki)", blad);
+            } else this.sprawdzPotem(p, a, b, typ);
+        } else {
+            this.zaufanie.dobrze("wzrok", id);
+            this.zaufanie.dobrze("srodek-sciany", id);
+            this.zaufanie.dobrze("zasieg-blokow", id);
+            this.zaufanie.dobrze("niewidoczna-sciana", id);
+            this.zaufanie.dobrze("poza-sciana", id);
+        }
+        if (oko.zasloniete(p.getWorld(), b, a.hx, a.hy, a.hz)) {
+            // sam klient moze jeszcze nie wiedziec o nowym bloku, wiec blokujemy, ale liczymy dopiero powtorki
+            return s.slad("zza-sciany", 10000L) >= 3 ? "klika przez sciane" : "?klika przez sciane";
+        }
+
+        // skok celownika prosto w srodek bloku
+        if (a.obrotPo && b.getType().isOccluding()) {
+            double skok = Pakiety.kat(a.yawPrzed, a.pitchPrzed, a.yawPo, a.pitchPo);
+            if (skok >= 45.0 && Math.abs(c1 - 0.5) < 0.06 && Math.abs(c2 - 0.5) < 0.06) {
+                String pw = String.format(Locale.US, "celownik skacze o %.0f stopni prosto w srodek bloku", skok);
+                return s.slad("skok-w-srodek", 10000L) >= 2 ? pw : "?" + pw;
+            }
+        }
+        // kilka blokow pod rzad, kazdy z innym mocnym obrotem
+        float yaw = a.obrotPo ? a.yawPo : a.yawPrzed, pitch = a.obrotPo ? a.pitchPo : a.pitchPrzed;
+        double[] ost = s.seria.peekLast();
+        double obrot = ost == null ? 0.0 : Pakiety.kat((float) ost[1], (float) ost[2], yaw, pitch);
+        s.seria.addLast(new double[]{a.ms, yaw, pitch, obrot});
+        while (a.ms - s.seria.peekFirst()[0] > 600.0) s.seria.removeFirst();
+        int mocne = 0;
+        for (double[] q : s.seria) if (q[3] >= 20.0) ++mocne;
+        if (mocne >= 5) {
+            s.seria.clear();
+            return "stawia kilka blokow dookola szybciej niz czlowiek";
+        }
+        return null;
+    }
+
+    private static boolean siatka(double c) {
+        if (c < 0.02 || c > 0.98) return false;
+        double q = c * 20.0;
+        return Math.abs(q - Math.rint(q)) < 4.0E-4;
+    }
+
+    /** Starszy klient (albo pakiety rozdzielone przez siec): obrot moze dojsc chwile po kliknieciu. */
+    private void sprawdzPotem(Player p, Pakiety.Akcja a, Block b, CheckType typ) { this.sprawdzPotem(p, a, p.getLocation(), typ, 0); }
+
+    private void sprawdzPotem(Player p, Pakiety.Akcja a, Location oczy, CheckType typ, int proba) {
+        Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
+            if (!p.isOnline() || pomijaj(p)) return;
+            if (!a.obrotPo && !a.bezObrotu) {
+                // ruch z tego samego ticku jeszcze nie doszedl; gracz, ktory stoi bez ruchu, nie wysle go wcale
+                if (proba < 6) { this.sprawdzPotem(p, a, oczy, typ, proba + 1); return; }
+                if (this.lag(p) > 250L) return;
+            }
+            boolean po = a.obrotPo;
+            double blad = promien(oczy, p, a, po ? a.yawPo : a.yawPrzed, po ? a.pitchPo : a.pitchPrzed);
+            if (blad <= 0.12) return;
+            Stan s = this.stan(p);
+            if (s.slad("wzrok-potem", 6000L) < 2 || !this.zaufanie.zle("wzrok", p.getUniqueId())) return;
+            String pw = String.format(Locale.US, "nie patrzy na blok, ktory klika (obok o %.1f kratki)", blad);
+            if (this.test(p, typ, pw)) return;
+            this.zglos(p, s, typ, pw, true);
+        }, 2L);
+    }
+
+    private static double promien(Location skad, Player p, Pakiety.Akcja a, float yaw, float pitch) {
+        double naj = Double.MAX_VALUE;
+        Vector k = Spojrzenie.kierunek(yaw, pitch), k0 = Spojrzenie.kierunek(a.yawPrzed, a.pitchPrzed);
+        for (double o : new double[]{1.62, 1.27, 0.4, 1.54}) {
+            for (Vector q : new Vector[]{k, k0}) {
+                double dx = a.hx - skad.getX(), dy = a.hy - skad.getY() - o, dz = a.hz - skad.getZ();
+                double t = Math.max(0.0, dx * q.getX() + dy * q.getY() + dz * q.getZ());
+                naj = Math.min(naj, Math.sqrt(Math.pow(dx - t * q.getX(), 2) + Math.pow(dy - t * q.getY(), 2) + Math.pow(dz - t * q.getZ(), 2)));
+            }
+        }
+        return naj;
+    }
+
+    /** Ktory to cheat: zalezy od tego, co i gdzie stawia. */
+    private CheckType typ(Player p, Block b, BlockFace f, Material m) {
+        if (m == Material.END_CRYSTAL) return CheckType.CRYSTAL;
+        if (m == Material.RESPAWN_ANCHOR || b.getType() == Material.RESPAWN_ANCHOR) return CheckType.ANCHOR;
+        if (!m.isBlock() || m.isAir()) return CheckType.GHOSTHAND;
+        if (m == Material.COBWEB) return CheckType.AUTOWEB;
+        boolean zastepuje = !b.getType().isSolid() && zastepowalny(b);
+        double x = b.getX() + 0.5 + (zastepuje ? 0 : f.getModX()), y = b.getY() + (zastepuje ? 0 : f.getModY()), z = b.getZ() + 0.5 + (zastepuje ? 0 : f.getModZ());
+        Location l = p.getLocation();
+        double swoj = Math.hypot(x - l.getX(), z - l.getZ());
+        double obcy = 99.0;
+        for (Player o : p.getWorld().getPlayers()) {
+            if (o == p || o.getGameMode() == GameMode.SPECTATOR) continue;
+            Location q = o.getLocation();
+            if (y > q.getY() + 3.0 || y < q.getY() - 1.5) continue;
+            obcy = Math.min(obcy, Math.hypot(x - q.getX(), z - q.getZ()));
+        }
+        boolean podNogami = y < Math.floor(l.getY() + 0.01) - 0.5;
+        if (obcy <= 2.2 && (!podNogami || obcy < swoj)) return CheckType.AUTOTRAP;
+        if (podNogami) return CheckType.SCAFFOLD;
+        return swoj <= 1.9 && y <= l.getY() + 2.6 ? CheckType.SELFTRAP : CheckType.SCAFFOLD;
+    }
+
+    private static boolean zastepowalny(Block b) {
+        try { return b.isReplaceable(); } catch (RuntimeException | LinkageError e) { return b.isLiquid(); }
+    }
+
+    private static int numer(BlockFace f) {
+        return switch (f) { case DOWN -> 0; case UP -> 1; case NORTH -> 2; case SOUTH -> 3; case WEST -> 4; case EAST -> 5; default -> -1; };
+    }
+
+    // ==================================================================================
+    //  POSTAWIONY BLOK
+    // ==================================================================================
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onBlok(BlockPlaceEvent e) {
+        Player p = e.getPlayer();
+        if (pomijaj(p)) return;
+        Stan s = this.stan(p);
+        long now = System.currentTimeMillis();
+        if (now < s.blokadaDo) {
+            e.setCancelled(true);
+            this.przypomnij(p, s, now);
+            return;
+        }
+        // biegnie sprintem do tylu po ziemi i doklada bloki pod nogi: sprint dziala tylko do przodu
+        if (e.getBlockPlaced().getY() < p.getLocation().getY() - 0.4 && this.plugin.panelAktywny(CheckType.SCAFFOLD)
+                && this.plugin.ruch().sprintTylem(p) && s.slad("sprint-tylem", 5000L) >= 2) {
+            String pw = "buduje most sprintem tylem do kierunku biegu";
+            if (this.test(p, CheckType.SCAFFOLD, pw)) return;
+            e.setCancelled(true);
+            this.zglos(p, s, CheckType.SCAFFOLD, pw, true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPostawiony(BlockPlaceEvent e) {
+        Player p = e.getPlayer();
+        if (pomijaj(p)) return;
+        Stan s = this.stan(p);
+        long now = System.currentTimeMillis();
+        ItemStack item = e.getItemInHand().clone();
+        item.setAmount(1);
+        s.postawione.addLast(new Stawiony(e.getBlockPlaced(), e.getBlockReplacedState(), item, now));
+        while (s.postawione.size() > 40 || now - s.postawione.peekFirst().ms > 3000L) s.postawione.removeFirst();
+    }
+
+    /** Zdejmij bloki postawione przed chwila przez cheata (gracz dostaje je z powrotem do ekwipunku). */
+    private void cofnijBloki(Player p, Stan s, long ile) {
+        long now = System.currentTimeMillis();
+        for (Iterator<Stawiony> i = s.postawione.descendingIterator(); i.hasNext(); ) {
+            Stawiony b = i.next();
+            if (now - b.ms > ile) break;
+            i.remove();
+            if (b.blok.getType() != b.typ || b.blok.getState() instanceof TileState) continue;
+            BlockData dane = b.blok.getBlockData();
+            if (dane instanceof Bisected || dane instanceof Bed) continue;      // drzwi i lozka maja druga polowe
+            b.przed.update(true, false);
+            p.getInventory().addItem(b.item);
+        }
+    }
+
+    // ==================================================================================
+    //  KOPANIE
+    // ==================================================================================
+
+    private void kopStart(PlayerInteractEvent e, Block b) {
+        Player p = e.getPlayer();
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.KOP_START, q -> q.tenBlok(b));
+        if (pomijaj(p)) return;
+        Stan s = this.stan(p);
+        s.kop = b;
+        s.kopV = predkosc(b, p);
+        s.kopNarzedzie = p.getInventory().getItemInMainHand().getType();
+        if (a == null || !this.plugin.panelAktywny(CheckType.NUKER)) return;
+        String zle = this.ocenKopanie(p, s, a, b);
+        if (zle == null || this.test(p, CheckType.NUKER, zle)) return;
+        this.odmow(e);
+        this.zglos(p, s, CheckType.NUKER, zle, false);
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onZniszczenie(BlockBreakEvent e) {
+        Player p = e.getPlayer();
+        Block b = e.getBlock();
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.KOP_STOP, q -> q.tenBlok(b));
+        if (pomijaj(p)) return;
+        Stan s = this.stan(p);
+        if (a == null) {
+            // gra dokonczyla kopanie sama. Zwykle to w porzadku, ale nie po sfalszowanym koncu kopania (SpeedMine)
+            if (b.equals(s.zlyStop) && System.currentTimeMillis() < s.zlyStopDo) {
+                e.setCancelled(true);
+                this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.SPEEDMINE, "blok skopany bez trzymania myszki");
+            }
+            return;                                 // blok zniszczony od jednego uderzenia ocenil juz kopStart
+        }
+        String zle;
+        if (this.plugin.panelAktywny(CheckType.NUKER) && (zle = this.ocenKopanie(p, s, a, b)) != null && !this.test(p, CheckType.NUKER, zle)) {
+            e.setCancelled(true);
+            this.zglos(p, s, CheckType.NUKER, zle, false);
+            return;
+        }
+        if (this.plugin.panelAktywny(CheckType.SPEEDMINE) && (zle = this.zaSzybko(p, s, a, b)) != null && !this.test(p, CheckType.SPEEDMINE, zle)) {
+            e.setCancelled(true);
+            this.zglos(p, s, CheckType.SPEEDMINE, zle, false);
+        }
+    }
+
+    private String ocenKopanie(Player p, Stan s, Pakiety.Akcja a, Block b) {
+        Pakiety.Klatka k = a.klatka;
+        if (k.koniec && k.starty >= 2) return "kopie " + k.starty + " bloki naraz";
+        if (k.wieloruch()) return "w jednej chwili obraca sie na blok i z powrotem";
+        Spojrzenie oko = Spojrzenie.z(p, a.yawPrzed, a.pitchPrzed, a.obrotPo, a.yawPo, a.pitchPo);
+        double zasieg = Spojrzenie.zasiegBlokow(p) + 0.15;
+        Vector w = oko.wejscie(BoundingBox.of(b).expand(0.06), zasieg);
+        if (w == null) {
+            boolean pewne = k.koniec || a.obrotPo;
+            if (!this.zaufanie.zle("wzrok-kopanie", p.getUniqueId())) return null;
+            if (pewne) return "kopie blok, na ktory nie patrzy";
+            return s.slad("kopanie-potem", 5000L) >= 3 ? "kopie blok, na ktory nie patrzy" : null;
+        }
+        this.zaufanie.dobrze("wzrok-kopanie", p.getUniqueId());
+        if (oko.zasloniete(p.getWorld(), b, w.getX(), w.getY(), w.getZ())) {
+            return s.slad("kopie-zza-sciany", 10000L) >= 3 ? "kopie blok za sciana" : "?kopie blok za sciana";
+        }
+        return null;
+    }
+
+    private String zaSzybko(Player p, Stan s, Pakiety.Akcja a, Block b) {
+        if (a.klatka.slotWrocil) return "podmienia narzedzie tylko na chwile zniszczenia bloku";
+        Pakiety.Akcja z = a.zrodlo;
+        if (z == null) return null;
+        if (!z.tenBlok(b)) return a.klatka.koniec ? "niszczy blok, ktorego nie kopal" : null;
+        if (!b.equals(s.kop)) return null;
+        Material wRece = p.getInventory().getItemInMainHand().getType();
+        if (wRece != s.kopNarzedzie) return s.slad("inne-narzedzie", 10000L) >= 2 ? "zmienia narzedzie w trakcie kopania" : "?zmienia narzedzie w trakcie kopania";
+        s.kopV = Math.max(s.kopV, predkosc(b, p));
+        if (s.kopV <= 0.0 || s.kopV >= 1.0) return null;
+        if (!a.klatka.koniec) return this.zaSzybkoStarszy(p, s, a, z);
+        long ticki = a.klatka.nr - z.klatka.nr + 1L;
+        double trzeba = 1.0 / s.kopV;
+        if (trzeba - ticki < 1.5 || ticki * s.kopV >= 0.92) return null;
+        String pw = String.format(Locale.US, "kopie x%.1f szybciej (%d tickow zamiast %.0f)", trzeba / ticki, ticki, Math.ceil(trzeba));
+        return s.slad("szybkie-kopanie", 20000L) >= 2 ? pw : "?" + pw;
+    }
+
+    /**
+     * Starszy klient nie liczy nam tickow, wiec mierzymy czas, a ten zalezy od lacza. Pojedyncza roznica nic nie znaczy,
+     * ale u zwyklego gracza roznice sie znosza, a u cheatera z kazdym blokiem rosna.
+     */
+    private String zaSzybkoStarszy(Player p, Stan s, Pakiety.Akcja a, Pakiety.Akcja z) {
+        long lag = this.lag(p);
+        if (lag < 0L || lag >= 150L) { s.kopDlug = 0.0; return null; }
+        double trzeba = 1.0 / s.kopV, bylo = (a.ms - z.ms) / 50.0 + 1.0, brak = trzeba - bylo;
+        s.kopDlug = Math.max(0.0, Math.min(12.0, s.kopDlug + brak));
+        if (brak < 1.5 || bylo * s.kopV >= 0.85) return null;
+        int ile = s.slad("szybkie-kopanie", 20000L);
+        if (s.kopDlug < 4.5 && ile < 3) return null;
+        String pw = String.format(Locale.US, "kopie x%.1f szybciej (%.1f s zamiast %.1f s)", trzeba / Math.max(1.0, bylo), bylo / 20.0, trzeba / 20.0);
+        return ile >= 3 ? pw : "?" + pw;
+    }
+
+    private static double predkosc(Block b, Player p) {
+        try { return predkoscKopania.applyAsDouble(b, p); } catch (Throwable t) { return 0.0; }
+    }
+
+    // ==================================================================================
+    //  CO TICK
+    // ==================================================================================
+
+    /** Celownik skoczyl na blok tylko na chwile stawiania; predkosc kopania probkowana, bo efekty i skok ja zmieniaja. */
+    void powrot(Player p, Pakiety.Akcja w) {
+        Pakiety.Akcja a = w.zrodlo;
+        if (pomijaj(p)) return;
+        Stan s = this.stan(p);
+        Block b = p.getWorld().getBlockAt(a.x, a.y, a.z);
+        BlockFace[] sciany = {BlockFace.DOWN, BlockFace.UP, BlockFace.NORTH, BlockFace.SOUTH, BlockFace.WEST, BlockFace.EAST};
+        if (a.sciana < 0 || a.sciana > 5) return;
+        Material m = p.getInventory().getItemInMainHand().getType();
+        CheckType typ = this.typ(p, b, sciany[a.sciana], m.isBlock() ? m : Material.STONE);
+        if (!this.plugin.panelAktywny(typ) || s.slad("powrot", 8000L) < (w.kat >= 60.0 ? 2 : 3)) return;
+        String pw = String.format(Locale.US, "celownik skacze na blok tylko na chwile (%.0f stopni i z powrotem)", w.kat);
+        if (this.test(p, typ, pw)) return;
+        this.zglos(p, s, typ, pw, true);
+    }
+
+    /** Koniec kopania, po ktorym blok NIE zniknal: zwykla gra wysyla go dopiero, gdy blok jest skopany w calosci. */
+    private void koniecBezSkutku(Player p, Stan s, Pakiety.Akcja a) {
+        if (pomijaj(p) || !this.plugin.panelAktywny(CheckType.SPEEDMINE) || a.zrodlo == null) return;
+        Block b = p.getWorld().getBlockAt(a.x, a.y, a.z);
+        if (b.getType().isAir()) return;
+        String zle = this.zaSzybko(p, s, a, b);
+        if (zle == null || this.test(p, CheckType.SPEEDMINE, zle)) return;
+        s.zlyStop = b;
+        s.zlyStopDo = System.currentTimeMillis() + 15000L;
+        this.zglos(p, s, CheckType.SPEEDMINE, zle, false);
+    }
+
+    private long lag(Player p) {
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        return str == null ? 0L : str.lagMs(System.currentTimeMillis());
+    }
+
+    public void tick(Player p) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null) return;
+        Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
+        if (str != null) for (Pakiety.Akcja a; (a = str.wez(Pakiety.Typ.KOP_STOP)) != null; ) this.koniecBezSkutku(p, s, a);
+        if (s.kop == null) return;
+        if (s.kop.getType().isAir()) { s.kop = null; return; }
+        if (s.kop.getWorld() == p.getWorld()) s.kopV = Math.max(s.kopV, p.getInventory().getItemInMainHand().getType() == s.kopNarzedzie ? predkosc(s.kop, p) : 0.0);
+    }
+
+    // ==================================================================================
+    //  REAKCJA
+    // ==================================================================================
+
+    private boolean test(Player p, CheckType t, String pw) {
+        if (!this.plugin.kalibracja().testuje(p)) return false;
+        this.plugin.debug(p, "<aqua>[test]</aqua> " + t.nazwaAlert() + ": " + pw);
+        return true;
+    }
+
+    /** Powod zaczynajacy sie od "?" = blokujemy i pokazujemy, ale jeszcze nie liczymy do bana. */
+    private void zglos(Player p, Stan s, CheckType t, String pw, boolean blokuj) {
+        if (pw.startsWith("?")) {
+            this.plugin.violations().blokada(p, this.plugin.data(p), t, pw.substring(1));
+            return;
+        }
+        if (blokuj) {
+            s.blokadaDo = System.currentTimeMillis() + BLOKADA_MS;
+            s.blokadaAlert = System.currentTimeMillis();
+            s.blokadaTyp = t;
+            this.cofnijBloki(p, s, 1500L);      // to, co zdazyl postawic chwile wczesniej, tez znika
+        }
+        this.plugin.violations().alertRuchBan(p, this.plugin.data(p), t, pw);
+    }
+
+    private void przypomnij(Player p, Stan s, long now) {
+        if (now - s.blokadaAlert < 500L) return;
+        s.blokadaAlert = now;
+        this.plugin.violations().blokada(p, this.plugin.data(p), s.blokadaTyp, "stawianie zablokowane po wykryciu cheata");
+    }
+}

@@ -138,12 +138,21 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.CRYSTAL, pl.bellhub.ac.check.CheckType.ANCHOR,
         pl.bellhub.ac.check.CheckType.NUKER, pl.bellhub.ac.check.CheckType.FASTPLACE,
         pl.bellhub.ac.check.CheckType.AIRPLACE, pl.bellhub.ac.check.CheckType.GHOSTHAND,
-        pl.bellhub.ac.check.CheckType.CHESTSTEALER, pl.bellhub.ac.check.CheckType.FASTUSE
+        pl.bellhub.ac.check.CheckType.CHESTSTEALER, pl.bellhub.ac.check.CheckType.FASTUSE,
+        // 1.7.108: wszystko, co ma na liscie zwykly cheat (Aura, aim assist, AutoTotem, AutoTrap, Blink...)
+        pl.bellhub.ac.check.CheckType.AIM, pl.bellhub.ac.check.CheckType.AIMLOCK, pl.bellhub.ac.check.CheckType.CRITICALS,
+        pl.bellhub.ac.check.CheckType.AUTOTOTEM, pl.bellhub.ac.check.CheckType.AUTOARMOR, pl.bellhub.ac.check.CheckType.AUTOTRAP, pl.bellhub.ac.check.CheckType.AUTOWEB,
+        pl.bellhub.ac.check.CheckType.SELFTRAP, pl.bellhub.ac.check.CheckType.SPEEDMINE, pl.bellhub.ac.check.CheckType.BLINK
     };
     private static final Set<pl.bellhub.ac.check.CheckType> W_PANELU = Set.of(PANEL_CHECKI);
     private pl.bellhub.ac.check.RuchMonitor ruch;
     /** Silnik ruchu (null, dopoki plugin nie jest aktywny). */
     public pl.bellhub.ac.check.RuchMonitor ruch() { return this.ruch; }
+
+    private pl.bellhub.ac.check.Pakiety pakiety;
+    private pl.bellhub.ac.check.Straz straz;
+    /** Kolejnosc pakietow kazdego gracza (null, dopoki plugin nie jest aktywny). */
+    public pl.bellhub.ac.check.Pakiety pakiety() { return this.pakiety; }
 
     private Webhook webhook;
 
@@ -157,7 +166,30 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.WATERWALK, pl.bellhub.ac.check.CheckType.PHASE,
         pl.bellhub.ac.check.CheckType.SPIDER, pl.bellhub.ac.check.CheckType.FASTCLIMB,
         pl.bellhub.ac.check.CheckType.NOFALL, pl.bellhub.ac.check.CheckType.STRAFE,
-        pl.bellhub.ac.check.CheckType.INVMOVE, pl.bellhub.ac.check.CheckType.AIRWALK
+        pl.bellhub.ac.check.CheckType.INVMOVE, pl.bellhub.ac.check.CheckType.AIRWALK,
+        pl.bellhub.ac.check.CheckType.SCAFFOLD,
+        pl.bellhub.ac.check.CheckType.VELOCITY,
+        pl.bellhub.ac.check.CheckType.WALLHIT,
+        pl.bellhub.ac.check.CheckType.MULTITASK,
+        pl.bellhub.ac.check.CheckType.WEAPONSWAP,
+        pl.bellhub.ac.check.CheckType.CRYSTAL,
+        pl.bellhub.ac.check.CheckType.ANCHOR,
+        pl.bellhub.ac.check.CheckType.NUKER,
+        pl.bellhub.ac.check.CheckType.FASTPLACE,
+        pl.bellhub.ac.check.CheckType.AIRPLACE,
+        pl.bellhub.ac.check.CheckType.GHOSTHAND,
+        pl.bellhub.ac.check.CheckType.CHESTSTEALER,
+        pl.bellhub.ac.check.CheckType.FASTUSE,
+        pl.bellhub.ac.check.CheckType.AIM,
+        pl.bellhub.ac.check.CheckType.AIMLOCK,
+        pl.bellhub.ac.check.CheckType.CRITICALS,
+        pl.bellhub.ac.check.CheckType.AUTOTOTEM,
+        pl.bellhub.ac.check.CheckType.AUTOARMOR,
+        pl.bellhub.ac.check.CheckType.AUTOTRAP,
+        pl.bellhub.ac.check.CheckType.AUTOWEB,
+        pl.bellhub.ac.check.CheckType.SELFTRAP,
+        pl.bellhub.ac.check.CheckType.SPEEDMINE,
+        pl.bellhub.ac.check.CheckType.BLINK
     };
 
     /**
@@ -274,9 +306,13 @@ implements Listener {
         Bukkit.getPluginManager().registerEvents((Listener)new pl.bellhub.ac.check.Zamrozenie(this), (Plugin)this);
         this.ruch = new pl.bellhub.ac.check.RuchMonitor(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.ruch, (Plugin)this);
+        this.pakiety = new pl.bellhub.ac.check.Pakiety(this);
+        Bukkit.getPluginManager().registerEvents((Listener)this.pakiety, (Plugin)this);
+        this.straz = new pl.bellhub.ac.check.Straz(this);
         this.packets = new PacketCheck(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.packets, (Plugin)this);
         Bukkit.getOnlinePlayers().forEach(this.packets::add);
+        Bukkit.getOnlinePlayers().forEach(this.pakiety::dodaj);
         for (Player pl : Bukkit.getOnlinePlayers()) {
             this.join(pl);
         }
@@ -378,6 +414,9 @@ implements Listener {
         }
         if (this.packets != null) {
             this.packets.stop();
+        }
+        if (this.pakiety != null) {
+            this.pakiety.stop();
         }
         if (this.bossBar != null) {
             this.bossBar.stop();
@@ -590,13 +629,20 @@ implements Listener {
                 playerData2.poza = object2.getPose();
                 playerData2.pozaTick = n3;
             }
+            // osobno, zeby blad w starszym checku nie wylaczal zegara, blokad scaffolda, aury itd.
+            try {
+                this.movement.timer((Player)object2, playerData2, n3);
+                this.straz.tick((Player)object2);
+            }
+            catch (RuntimeException runtimeException) {
+                this.getLogger().warning("Blad sprawdzania " + object2.getName() + ": " + String.valueOf(runtimeException));
+            }
             try {
                 this.movement.tick((Player)object2, playerData2, n3, this.lagging);
                 this.combat.tick((Player)object2, playerData2, n3);
                 this.elytra.tick((Player)object2, playerData2, n3, this.lagging);
                 this.spin.tick((Player)object2, playerData2, n3, this.lagging);
                 this.aim.tick((Player)object2, playerData2, n3, this.lagging);
-                this.movement.timer((Player)object2, playerData2, n3);
                 this.combatExtra.tick((Player)object2, playerData2, n3);
                 this.noSlow.tick((Player)object2, playerData2, n3, this.lagging);
                 this.inventory.tick((Player)object2, playerData2, n3);

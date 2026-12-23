@@ -56,17 +56,17 @@ import org.bukkit.permissions.Permissible;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.PlayerData;
 import pl.bellhub.ac.check.CheckType;
 import pl.bellhub.ac.util.Collision;
 
 public final class FlyCheck
 implements Listener {
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
 
-    public FlyCheck(BellHubAC bellHubAC) {
-        this.plugin = bellHubAC;
+    public FlyCheck(Vexorac vexorac) {
+        this.plugin = vexorac;
     }
 
     static double pion(double d, double d2) {
@@ -184,7 +184,7 @@ implements Listener {
         } else if (player.isGliding() || player.isRiptiding() || player.isInsideVehicle() || player.isDead() || player.isSleeping() || player.hasPotionEffect(PotionEffectType.LEVITATION) || player.hasPotionEffect(PotionEffectType.SLOW_FALLING)) {
             playerData.flyFree = n + 8;
         }
-        if (n < playerData.flyFree || n < playerData.specialUntil || n < playerData.exemptUntil || BellHubAC.bypass((Permissible)player)) {
+        if (n < playerData.flyFree || n < playerData.specialUntil || n < playerData.exemptUntil || Vexorac.bypass((Permissible)player)) {
             return true;
         }
         AttributeInstance attributeInstance = player.getAttribute(Attribute.GRAVITY);

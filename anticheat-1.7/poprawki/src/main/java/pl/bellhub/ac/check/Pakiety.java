@@ -1,0 +1,873 @@
+package pl.bellhub.ac.check;
+
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelDuplexHandler;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelPipeline;
+import io.netty.channel.ChannelPromise;
+import io.netty.util.ReferenceCountUtil;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import pl.bellhub.ac.PlayerData;
+import pl.bellhub.ac.Vexorac;
+
+/**
+ * Co klient zrobil w JEDNYM swoim ticku. Zwykla gra w ticku raz wybiera, na co patrzy, raz wysyla ruch i obrot,
+ * a potem konczy tick. Cheat w tym samym ticku obraca sie na blok, stawia go i wraca, klika kilka slotow naraz,
+ * bije i stawia jednoczesnie. Z samych zdarzen Bukkita tego nie widac, wiec czytamy kolejnosc pakietow.
+ *
+ * Pakiety, ktore cos robia (klik w blok, cios, kopanie, ekwipunek), czekaja tu do konca ticku klienta (zwykle
+ * ulamek milisekundy). Dzieki temu blokada dziala juz przy PIERWSZEJ probie, a nie po fakcie.
+ */
+public final class Pakiety implements Listener {
+    private static final String NAZWA = "vexorac_klient";
+    private static final long KEEPALIVE = 0x5645584F00000000L;
+    private static final long ZYWY_CEL = 0x5645585000000000L;
+    private static final int PING_CEL = 0x5AD00000;
+
+
+    public enum Typ { BLOK, UZYCIE, ATAK, KOP_START, KOP_STOP, KLIK, SWAP, POWROT, WIELORUCH, BLINK }
+
+    /** Jeden tick klienta. */
+    public static final class Klatka {
+        public final long nr;
+        public final long ms;
+        public volatile int ruchy, obroty, bloki, blokiRozne, ataki, atakiRozne, starty, sloty, zamkniecia, kliki, klikiRozne;
+        public volatile boolean teleport;           // potwierdzenie teleportu dokłada do ticku jeszcze jeden ruch
+        public volatile boolean koniec;             // widzielismy koniec ticku, wiec klatka jest kompletna
+        public volatile boolean slotWrocil;         // slot zmieniony i przywrocony w tym samym ticku
+        public volatile boolean poprzedniaWalka;    // tick wczesniej jeszcze celowal albo bil (czyli nie mial otwartego ekwipunku)
+        int slotPrzed = -1, slotTeraz = -1;
+        boolean naInnym;                            // zrobil cos, trzymajac przez chwile inny slot
+        Akcja pierwszyBlok, pierwszyStart;
+        int pierwszyAtak = Integer.MIN_VALUE, pierwszyKlik = Integer.MIN_VALUE;
+
+        Klatka(long nr, long ms) { this.nr = nr; this.ms = ms; }
+
+        /** Dwa ruchy w jednym ticku: zwykly klient wysyla dokladnie jeden. */
+        public boolean wieloruch() { return this.koniec && !this.teleport && this.ruchy >= 2; }
+    }
+
+    /** Jedna czynnosc klienta razem z tym, gdzie wtedy patrzyl. */
+    public static final class Akcja {
+        public final Typ typ;
+        public final Klatka klatka;
+        public final long ms;
+        public int x, y, z, sciana;
+        public double hx, hy, hz;
+        public boolean wewnatrz;
+        public int encja;
+        public int slot, przycisk;
+        public float yawPrzed, pitchPrzed;
+        public volatile float yawPo, pitchPo;
+        public volatile boolean obrotPo;            // obrot, ktory klient wyslal zaraz po tej czynnosci
+        public volatile boolean bezObrotu;          // klient skonczyl ten tick, nie obracajac sie: patrzyl tak jak przed czynnoscia
+        public double kat;                          // POWROT: o ile stopni skoczyl celownik
+        public boolean szybko;                      // POWROT: tam i z powrotem w ulamku jednego ticku
+        public Akcja zrodlo;                        // POWROT: czynnosc, dla ktorej celownik skoczyl; KOP_STOP: ostatni poczatek kopania
+        public int slotReki = -1;                   // ktory slot gracz trzymal wedlug pakietow
+        public double px, py, pz;                   // BLINK: gdzie stal, zanim przestal nadawac
+        public int ile;
+
+        Akcja(Typ typ, Klatka klatka, long ms) { this.typ = typ; this.klatka = klatka; this.ms = ms; }
+
+        public boolean tenBlok(org.bukkit.block.Block b) { return b != null && b.getX() == this.x && b.getY() == this.y && b.getZ() == this.z; }
+    }
+
+    // ==================================================================================
+    //  STRUMIEN: z kolejnych pakietow sklada ticki klienta (jeden watek sieciowy na gracza)
+    // ==================================================================================
+
+    public static final class Strumien {
+        private final Map<Typ, ConcurrentLinkedQueue<Akcja>> kolejki = new EnumMap<Typ, ConcurrentLinkedQueue<Akcja>>(Typ.class);
+        /** Starszy klient (przed 1.21.2) nie mowi, kiedy konczy tick: granica jest ruch albo chwila ciszy. */
+        public volatile boolean stary;
+        private Klatka klatka = new Klatka(0L, 0L);
+        private long nr;
+        private long ostMs;
+        private boolean maObrot;
+        private float yaw, pitch;
+        private double x = Double.NaN, y, z;
+        private final List<Akcja> bezObrotu = new ArrayList<Akcja>();
+        private boolean teleportCzeka;
+        private final java.util.concurrent.atomic.AtomicInteger teleporty = new java.util.concurrent.atomic.AtomicInteger();
+        private volatile long wolneDo;
+
+        // skoki celownika: tam, czynnosc, z powrotem
+        private float yawKlatki, pitchKlatki;       // obrot na koncu poprzedniej klatki
+        private boolean skok;
+        private Akcja skokAkcja;
+        private float skokYaw, skokPitch;
+        private double skokKat;
+        private long skokNr, skokMs;
+
+        // cisza (blink): klient zyje, ale nic nie nadaje
+        private static final int PACZKA = 16;       // 10 nadrabianych tickow + 3 zwykle + zapas
+        private long ciszaOd;
+        private int zywyWCiszy;
+        private double cx = Double.NaN, cy, cz;
+        private int poCiszy;
+        private long poCiszyMs, ciszaMs;
+        private boolean blinkZgloszony;
+
+        // lag wedlug odpowiedzi na nasze pingi
+        private volatile long ostPong;
+        private final ArrayDeque<long[]> dziury = new ArrayDeque<long[]>();
+        private volatile long lagMs = -1L, lagKiedy;
+        /** Celownik w walce (aim assist). */
+        final Celownik celownik = new Celownik();
+        private double xPrzed = Double.NaN, zPrzed, pongPrzed;
+
+        public Strumien() {
+            for (Typ t : Typ.values()) this.kolejki.put(t, new ConcurrentLinkedQueue<Akcja>());
+        }
+
+        /** Nastepna czynnosc danego typu pasujaca do zdarzenia; starsze, ktorych serwer nie obsluzyl, znikaja. */
+        public Akcja wez(Typ t, Predicate<Akcja> pasuje) {
+            ConcurrentLinkedQueue<Akcja> q = this.kolejki.get(t);
+            for (Akcja a : q) {
+                if (!pasuje.test(a)) continue;
+                Akcja b;
+                while ((b = q.poll()) != null && b != a) { }
+                return a;
+            }
+            return null;
+        }
+
+        public Akcja wez(Typ t) { return this.kolejki.get(t).poll(); }
+
+        private void dodaj(Akcja a) {
+            ConcurrentLinkedQueue<Akcja> q = this.kolejki.get(a.typ);
+            q.add(a);
+            if (q.size() > 120) q.poll();
+        }
+
+        /** Najwieksza dziura w odpowiedziach klienta z ostatnich 3 s (lag albo zawieszony klient). -1 = nie wiadomo. */
+        public long lagMs(long teraz) {
+            long o = this.ostPong;
+            if (o == 0L) return -1L;
+            long l = Math.max(0L, teraz - o - this.okres);
+            return Math.max(l, teraz - this.lagKiedy < 3000L ? this.lagMs : 0L);
+        }
+
+        public Klatka klatka() { return this.klatka; }
+
+        private Akcja nowa(Typ t, long ms) {
+            Akcja a = new Akcja(t, this.klatka, ms);
+            a.yawPrzed = this.yaw;
+            a.pitchPrzed = this.pitch;
+            a.slotReki = this.klatka.slotTeraz;
+            if (t != Typ.KLIK && this.klatka.sloty > 0 && this.klatka.slotTeraz != this.klatka.slotPrzed) this.klatka.naInnym = true;
+            return a;
+        }
+
+        /** Przed kazdym pakietem: starszy klient, ktory chwile milczal, zaczal juz nastepny tick. */
+        private void czas(long ms) {
+            if (this.stary && this.ostMs != 0L && ms - this.ostMs > 15L) this.zamknij(ms, false);
+            this.ostMs = ms;
+        }
+
+        private void zamknij(long ms, boolean znacznik) {
+            Klatka k = this.klatka;
+            // znacznikom konca ticku ufamy dopiero, gdy klient wyslal kilka PUSTYCH tickow. ViaVersion moze dorabiac je
+            // starszym klientom przy kazdym ruchu i wtedy jeden "tick" to tak naprawde kilka.
+            if (znacznik && k.ruchy == 0 && this.puste < 3) ++this.puste;
+            k.koniec = znacznik && this.puste >= 3;
+            if (k.wieloruch()) {
+                Akcja a = new Akcja(Typ.WIELORUCH, k, ms);
+                a.ile = k.ruchy;
+                this.dodaj(a);
+            }
+            this.powrot(k, ms);
+            if (znacznik) this.bezObrotu.clear();
+            else if (this.bezObrotu.size() > 40) this.bezObrotu.clear();
+            this.yawKlatki = this.yaw;
+            this.pitchKlatki = this.pitch;
+            Klatka n = new Klatka(++this.nr, ms);
+            n.slotPrzed = n.slotTeraz = k.slotTeraz;
+            n.poprzedniaWalka = k.obroty > 0 || k.ataki > 0 || k.bloki > 0;
+            this.klatka = n;
+        }
+
+        /** Celownik skoczyl na cel, cos zrobil i w kilku kolejnych tickach jednym skokiem wrocil tam, gdzie byl. */
+        private void powrot(Klatka k, long ms) {
+            Akcja a = k.pierwszyBlok != null ? k.pierwszyBlok : this.atakKlatki;
+            this.atakKlatki = null;
+            if (!this.maObrot) return;
+            double krok = kat(this.yawKlatki, this.pitchKlatki, this.yaw, this.pitch);
+            if (this.skok && a != null && this.skokAkcja == null && k.nr - this.skokNr <= 3L) this.skokAkcja = a;
+            if (this.skok && krok >= 0.6 * this.skokKat && kat(this.skokYaw, this.skokPitch, this.yaw, this.pitch) <= 0.35 * this.skokKat) {
+                if (this.skokAkcja != null) {
+                    Akcja w = new Akcja(Typ.POWROT, k, ms);
+                    w.kat = this.skokKat;
+                    w.zrodlo = this.skokAkcja;
+                    long lag = this.lagMs(ms);
+                    w.szybko = ms - this.skokMs <= 20L && lag >= 0L && lag < 150L;
+                    this.dodaj(w);
+                }
+                this.skok = false;
+                this.skokAkcja = null;
+                return;
+            }
+            if (this.skok && k.nr - this.skokNr > 5L) { this.skok = false; this.skokAkcja = null; }
+            if (krok >= 30.0 && (!this.skok || this.skokAkcja == null)) {
+                this.skok = true;
+                this.skokAkcja = null;
+                this.skokYaw = this.yawKlatki;
+                this.skokPitch = this.pitchKlatki;
+                this.skokKat = krok;
+                this.skokNr = k.nr;
+                this.skokMs = ms;
+            }
+            if (this.skok && a != null && this.skokAkcja == null && k.nr - this.skokNr <= 3L) this.skokAkcja = a;
+        }
+
+        private Akcja atakKlatki;
+        private Akcja ostStart;
+        private int puste;
+
+        // ---------------------------------------------------------------- pakiety
+
+        /** @return false = ten ruch jest nadprogramowy (drugi w jednym ticku) i serwer nie powinien go w ogole dostac */
+        public boolean ruch(boolean maPoz, double nx, double ny, double nz, boolean maObrot, float nyaw, float npitch, long ms) {
+            this.czas(ms);
+            Klatka k = this.klatka;
+            if (this.teleportCzeka) {
+                // odpowiedz na teleport: dodatkowy ruch, ktorego wymaga sama gra
+                this.teleportCzeka = false;
+                k.teleport = true;
+            }
+            if (ms < this.wolneDo) k.teleport = true;
+            ++k.ruchy;
+            // gra 1.17-1.20.6 przed uzyciem przedmiotu wysyla dodatkowy ruch z ta sama pozycja: to nie jest nowy tick
+            boolean nowyTick = k.teleport || !(maPoz && nx == this.x && ny == this.y && nz == this.z);
+            if (this.stary && !k.teleport && nowyTick) this.zegarStarszy(ms);
+            if (maPoz) { this.x = nx; this.y = ny; this.z = nz; }
+            if (maObrot) {
+                if (this.maObrot && (nyaw != this.yaw || npitch != this.pitch)) ++k.obroty;
+                this.yaw = nyaw;
+                this.pitch = npitch;
+                if (!this.maObrot) { this.yawKlatki = nyaw; this.pitchKlatki = npitch; }
+                this.maObrot = true;
+                for (Akcja a : this.bezObrotu) { a.yawPo = nyaw; a.pitchPo = npitch; a.obrotPo = true; }
+                this.bezObrotu.clear();
+            } else if (!k.teleport) {
+                for (Akcja a : this.bezObrotu) a.bezObrotu = true;
+                this.bezObrotu.clear();
+            }
+            if (this.stary) {
+                if (nowyTick) {
+                    // starszy klient nie wysyla pustych tickow: gdy miedzy ruchami minely dwa pingi, czegos brakuje
+                    this.celuj(!k.teleport && (this.falszywePongi ? this.cisza < 150L : this.pongWyslany - this.pongPrzed < 160.0));
+                    this.pongPrzed = this.pongWyslany;
+                }
+                this.zamknij(ms, false);
+                this.ozywienie(ms);
+                return true;
+            }
+            return k.teleport || k.ruchy < 2 || this.puste < 3;
+        }
+
+        /** Program liczy obrot z miejsca, w ktorym gracz stal przed ruchem, i dla celu, ktorego widzi w tym ticku. */
+        private void celuj(boolean ciagla) {
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.xPrzed, this.zPrzed, this.yaw, ciagla);
+            this.xPrzed = this.x;
+            this.zPrzed = this.z;
+        }
+
+        public void koniecTicku(long ms) {
+            this.ostMs = ms;
+            this.celuj(!this.klatka.teleport);
+            this.zamknij(ms, true);
+            this.ozywienie(ms);
+        }
+
+        /** Serwer wyslal teleport / obrot: klient odpowie na niego dodatkowym ruchem. */
+        public void teleportWyslany() { this.teleporty.incrementAndGet(); }
+
+        public void obrotWyslany(long ms) { this.wolneDo = ms + 2000L; }
+
+        /** Potwierdzenie teleportu. Bez teleportu od serwera nic nie znaczy (cheat moglby tak wylaczyc liczenie ruchow). */
+        public void teleport() {
+            if (this.teleporty.get() <= 0) return;
+            this.teleporty.decrementAndGet();
+            this.teleportCzeka = true;
+            this.klatka.teleport = true;
+        }
+
+        public void slotPoczatkowy(int s) { this.klatka.slotPrzed = this.klatka.slotTeraz = s; }
+
+        public void blok(int bx, int by, int bz, int sciana, double hx, double hy, double hz, boolean wewnatrz, long ms) {
+            this.czas(ms);
+            Klatka k = this.klatka;
+            Akcja a = this.nowa(Typ.BLOK, ms);
+            a.x = bx; a.y = by; a.z = bz; a.sciana = sciana; a.hx = hx; a.hy = hy; a.hz = hz; a.wewnatrz = wewnatrz;
+            ++k.bloki;
+            Akcja p = k.pierwszyBlok;
+            if (p == null) k.pierwszyBlok = a;
+            else if (p.x != bx || p.y != by || p.z != bz || p.sciana != sciana) k.blokiRozne = Math.max(2, k.blokiRozne + 1);
+            this.bezObrotu.add(a);
+            this.dodaj(a);
+        }
+
+        public void uzycie(long ms) {
+            this.czas(ms);
+            this.dodaj(this.nowa(Typ.UZYCIE, ms));
+        }
+
+        public void atak(int encja, long ms) {
+            this.czas(ms);
+            Klatka k = this.klatka;
+            Akcja a = this.nowa(Typ.ATAK, ms);
+            a.encja = encja;
+            ++k.ataki;
+            if (k.pierwszyAtak == Integer.MIN_VALUE) k.pierwszyAtak = encja;
+            else if (k.pierwszyAtak != encja) k.atakiRozne = Math.max(2, k.atakiRozne + 1);
+            if (this.atakKlatki == null) this.atakKlatki = a;
+            this.bezObrotu.add(a);
+            this.dodaj(a);
+        }
+
+        public void kopanie(boolean start, int bx, int by, int bz, int sciana, long ms) {
+            this.czas(ms);
+            Klatka k = this.klatka;
+            Akcja a = this.nowa(start ? Typ.KOP_START : Typ.KOP_STOP, ms);
+            a.x = bx; a.y = by; a.z = bz; a.sciana = sciana;
+            if (start) {
+                Akcja p = k.pierwszyStart;
+                if (p == null) { k.pierwszyStart = a; k.starty = 1; }
+                else if (p.x != bx || p.y != by || p.z != bz) ++k.starty;
+                this.ostStart = a;
+            } else a.zrodlo = this.ostStart;
+            this.bezObrotu.add(a);
+            this.dodaj(a);
+        }
+
+        public void slot(int s, long ms) {
+            this.czas(ms);
+            Klatka k = this.klatka;
+            ++k.sloty;
+            if (k.naInnym && s == k.slotPrzed) k.slotWrocil = true;
+            k.slotTeraz = s;
+        }
+
+        public void swap(long ms) {
+            this.czas(ms);
+            this.dodaj(this.nowa(Typ.SWAP, ms));
+        }
+
+        public void klik(int slot, int przycisk, boolean zwykly, long ms) {
+            this.czas(ms);
+            Klatka k = this.klatka;
+            Akcja a = this.nowa(Typ.KLIK, ms);
+            a.slot = slot; a.przycisk = przycisk;
+            ++k.kliki;
+            if (zwykly) {
+                if (k.pierwszyKlik == Integer.MIN_VALUE) { k.pierwszyKlik = slot; k.klikiRozne = 1; }
+                else if (k.pierwszyKlik != slot) ++k.klikiRozne;
+            }
+            this.dodaj(a);
+        }
+
+        public void zamkniecie(long ms) {
+            this.czas(ms);
+            ++this.klatka.zamkniecia;
+        }
+
+        // ---------------------------------------------------------------- zegar starszych klientow
+
+        /** Do ktorej chwili klient na pewno juz dogral (w czasie serwera), liczac jego ruchy i odpowiedzi na pingi. */
+        private double zegar = Double.NaN;
+        private double pongWyslany = Double.NaN;    // kiedy serwer wyslal ping, na ktory klient ostatnio odpowiedzial
+        private int czekaj;
+        private long ostStarszy, cisza, nadrabiaDo;
+        private volatile long okres;
+        private final long[] pingi = new long[1024];
+        private final java.util.concurrent.atomic.AtomicInteger nadmiar = new java.util.concurrent.atomic.AtomicInteger();
+
+        /**
+         * Starszy klient nie mowi o pustych tickach, ale kazdy jego ruch to jeden tick, wiec przesuwa zegar o 50 ms.
+         * Zegar nie moze byc pozniej, niz klient naprawde gra: odpowiedz na ping dowodzi, ze dozyl chwili jego wyslania,
+         * dlatego samo stanie w miejscu nie daje zapasu na pozniejsze przyspieszenie. Lag opoznia odpowiedzi tak samo
+         * jak ruchy, wiec sam sie rozlicza. Po zawieszeniu gra nadrabia do 10 tickow i wtedy zegara nie podnosimy.
+         */
+        private void zegarStarszy(long ms) {
+            this.cisza = ms - this.ostStarszy;
+            this.ostStarszy = ms;
+            if (Double.isNaN(this.pongWyslany)) return;
+            // keep-alive wraca takze z zawieszonej gry, wiec tu przerwe w grze widac tylko po ruchach
+            // (nadrabiane ticki przychodza naraz, wiec wystarczy chwila)
+            if (this.falszywePongi && this.cisza > 150L) this.nadrabiaDo = ms + 100L;
+            if (Double.isNaN(this.zegar)) this.zegar = this.pongWyslany - 250.0;
+            if (this.czekaj > 0) --this.czekaj;
+            else if (ms <= this.nadrabiaDo) { }
+            else this.zegar = Math.max(this.zegar, this.pongWyslany - 120.0);
+            this.zegar += 49.85;
+            if (this.zegar <= ms + 100.0) return;
+            this.zegar -= 50.0;
+            this.nadmiar.incrementAndGet();
+        }
+
+        /** Serwer wysyla ping o tym numerze. */
+        public void ping(int nr, long ms) { synchronized (this.pingi) { this.pingi[nr & 1023] = ms; } }
+
+        /**
+         * Gracze na 1.16.5 nie znaja pingow: ViaBackwards odpowiada za nich od razu na serwerze. Taka odpowiedz nic nie
+         * mowi o laczu, wiec u nich liczymy czas z naszych keep-alive.
+         */
+        volatile boolean falszywePongi;
+        private int szybkie;
+        private final long[] zywe = new long[256];
+        private long ostZywy, lukaKiedy;        // kiedy ostatnio takze keep-alive utknal w lagu
+
+        public void pong(int nr, long ms) {
+            long w;
+            synchronized (this.pingi) { w = this.pingi[nr & 1023]; }
+            if (w == 0L) return;
+            this.szybkie = Math.max(0, Math.min(20, this.szybkie + (ms - w <= 1L ? 1 : -2)));
+            if (this.szybkie >= 12) this.falszywePongi = true;
+            else if (this.szybkie == 0) this.falszywePongi = false;
+            if (!this.falszywePongi) this.odpowiedz(w, ms, 0L);
+        }
+
+        /** Wysylamy nasz keep-alive o tym numerze. */
+        public void zywyWyslany(int nr, long ms) { synchronized (this.zywe) { this.zywe[nr & 255] = ms; } }
+
+        public void zywy(int nr, long ms) {
+            long w;
+            synchronized (this.zywe) { w = this.zywe[nr & 255]; }
+            if (this.falszywePongi && w != 0L) this.odpowiedz(w, ms, 250L);
+            if (this.ostZywy != 0L && ms - this.ostZywy > 430L) this.lukaKiedy = ms;
+            this.ostZywy = ms;
+            this.zywy(ms);
+        }
+
+        /** @param okres co ile wysylamy pytania, poza zwyklymi dwoma tickami */
+        private void odpowiedz(long w, long ms, long okres) {
+            this.okres = okres;
+            if (!Double.isNaN(this.pongWyslany) && w - this.pongWyslany > 150.0 + okres || this.ostPong != 0L && ms - this.ostPong > 150L + okres) this.czekaj = 14;
+            this.pongWyslany = Double.isNaN(this.pongWyslany) ? w : Math.max(this.pongWyslany, w);
+            long o = this.ostPong;
+            this.ostPong = ms;
+            if (o != 0L && ms - o > 180L + okres) {
+                this.lagMs = ms - this.lagKiedy < 3000L ? Math.max(this.lagMs, ms - o) : ms - o;
+                this.lagKiedy = ms;
+            }
+        }
+
+        /** Ile tickow ponad norme przybylo od ostatniego pytania (tylko starsze wersje gry). */
+        int nadmiarTickow() { return this.nadmiar.getAndSet(0); }
+
+        // ---------------------------------------------------------------- blink
+
+        /** Nasz keep-alive wrocil: polaczenie dziala. Jesli mimo to nie ma zadnego ticku, klient je zatrzymuje. */
+        public void zywy(long ms) {
+            if (this.ostMs == 0L) return;
+            if (ms - this.ostMs < 400L) { this.zywyWCiszy = 0; return; }
+            if (this.zywyWCiszy == 0) {
+                this.ciszaOd = this.ostMs;
+                this.cx = this.x; this.cy = this.y; this.cz = this.z;
+            }
+            ++this.zywyWCiszy;
+        }
+
+        /**
+         * Koniec ciszy. Zawieszony klient po odwieszeniu nadrabia najwyzej 10 tickow (tak dziala sama gra), a blink
+         * oddaje WSZYSTKIE zatrzymane ticki naraz. Lag lacza nie wchodzi w gre, bo keep-alive caly czas wracal.
+         */
+        private void ozywienie(long ms) {
+            if (this.zywyWCiszy >= 2 && this.poCiszy == 0) {
+                this.ciszaMs = ms - this.ciszaOd;
+                this.poCiszyMs = ms;
+                this.poCiszy = 1;
+                this.blinkZgloszony = false;
+                this.zywyWCiszy = 0;
+                return;
+            }
+            if (this.poCiszy == 0) return;
+            if (ms - this.poCiszyMs > 150L) { this.poCiszy = 0; return; }
+            ++this.poCiszy;
+            // starszy klient milczy tez, gdy gracz po prostu stoi; jesli potem utknal takze keep-alive, to byl zwykly lag
+            if (this.stary && this.lukaKiedy != 0L && ms - this.lukaKiedy < 1000L) { this.poCiszy = 0; return; }
+            if (!this.blinkZgloszony && this.poCiszy > PACZKA) {
+                this.blinkZgloszony = true;
+                Akcja a = new Akcja(Typ.BLINK, this.klatka, ms);
+                a.px = this.cx; a.py = this.cy; a.pz = this.cz;
+                a.ile = (int) (this.ciszaMs / 50L);
+                this.dodaj(a);
+            }
+        }
+
+        /** Czy wlasnie wysypuje zatrzymane pakiety (ciosy z takiej paczki nie licza sie). */
+        public boolean wysypuje() { return this.poCiszy > PACZKA; }
+    }
+
+    /** Kat miedzy dwoma kierunkami patrzenia w stopniach. */
+    static double kat(float y1, float p1, float y2, float p2) {
+        double a = Math.toRadians(p1), b = Math.toRadians(p2), d = Math.toRadians(y1 - y2);
+        double c = Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(d);
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, c))));
+    }
+
+    // ==================================================================================
+    //  GRACZE
+    // ==================================================================================
+
+    private final Vexorac plugin;
+    private final Map<UUID, Strumien> gracze = new ConcurrentHashMap<UUID, Strumien>();
+    private Klasy klasy;
+    private boolean zepsute;
+
+    public Pakiety(Vexorac plugin) { this.plugin = plugin; }
+
+    /** Strumien gracza albo null, gdy na tym serwerze nie da sie czytac pakietow (zostaja checki ze zdarzen). */
+    public Strumien strumien(Player p) { return this.gracze.get(p.getUniqueId()); }
+
+    /** Do testow w symulatorze: strumien karmiony recznie zamiast przez siec. */
+    public void podlacz(Player p, Strumien s) { this.gracze.put(p.getUniqueId(), s); }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onJoin(PlayerJoinEvent e) { this.dodaj(e.getPlayer()); }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent e) { this.gracze.remove(e.getPlayer().getUniqueId()); }
+
+    public void dodaj(Player p) {
+        if (this.zepsute || bedrock(p)) return;
+        try {
+            Channel kanal = kanal(p);
+            if (this.klasy == null) this.klasy = new Klasy(p.getClass().getClassLoader(), "net.minecraft.");
+            PlayerData d = this.plugin.data(p);
+            Strumien s = new Strumien();
+            s.stary = d.staraGra;
+            s.slotPoczatkowy(p.getInventory().getHeldItemSlot());
+            this.gracze.put(p.getUniqueId(), s);
+            Obsluga o = new Obsluga(this.klasy, s, () -> d.staraGra, this.plugin::tickNow);
+            kanal.eventLoop().execute(() -> {
+                ChannelPipeline rura = kanal.pipeline();
+                if (rura.get(NAZWA) != null) rura.remove(NAZWA);
+                String przed = rura.get(STRAZNIK) != null ? STRAZNIK : "packet_handler";
+                if (rura.get(przed) != null) rura.addBefore(przed, NAZWA, o);
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            this.zepsute = true;
+            this.gracze.clear();
+            this.plugin.getLogger().warning("Vexorac: na tej wersji serwera nie moge czytac kolejnosci pakietow, dziala zwykle sprawdzanie: " + e);
+        }
+    }
+
+    private static final String STRAZNIK = "vexorac_straznik";
+
+    public void stop() {
+        if (this.zepsute) return;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            try {
+                Channel kanal = kanal(p);
+                kanal.eventLoop().execute(() -> { if (kanal.pipeline().get(NAZWA) != null) kanal.pipeline().remove(NAZWA); });
+            } catch (ReflectiveOperationException | RuntimeException ignore) {}
+        }
+    }
+
+    static boolean bedrock(Player p) { return p.getUniqueId().getMostSignificantBits() == 0L; }
+
+    private static Channel kanal(Player p) throws ReflectiveOperationException {
+        Object o = p.getClass().getMethod("getHandle").invoke(p);
+        return (Channel) pole(pole(pole(o, "connection"), "connection"), "channel");
+    }
+
+    private static Object pole(Object o, String nazwa) throws ReflectiveOperationException {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(nazwa);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException dalej) { }
+        }
+        throw new NoSuchFieldException(nazwa);
+    }
+
+    // ==================================================================================
+    //  CZYTANIE PAKIETOW SERWERA
+    // ==================================================================================
+
+    static final class Klasy {
+        final Class<?> ruch, tick, teleport, blok, uzycie, atak, kopanie, klik, zamkniecie, slot, pong, zywy;
+        final Field rx, ry, rz, ryaw, rpitch, rMaPoz, rMaObrot;
+        final Field atakId, atakAkcja, pongId;
+        final Object atakStala;
+        final Method hit, hitPoz, hitSciana, hitMiejsce, hitWewnatrz, px, py, pz;
+        final Field vx, vy, vz;
+        final Method kopAkcja, kopPoz, kopSciana, slotNr, klikSlot, klikPrzycisk, klikTryb, zywyId;
+        final Constructor<?> nowyZywy, nowyPing;
+        final Class<?> obrotSerwera, teleportSerwera, ping;
+        final Field pingId;
+        private final Class<?> eRuch, eMiejsce, eTeleport;
+        private final Field eRuchId, eRuchPoz, eMiejsceId, eTeleportId;
+
+        Klasy(ClassLoader cl, String p) throws ReflectiveOperationException {
+            String g = p + "network.protocol.game.", c = p + "network.protocol.common.";
+            this.ruch = Class.forName(g + "ServerboundMovePlayerPacket", true, cl);
+            this.rx = f(this.ruch, "x"); this.ry = f(this.ruch, "y"); this.rz = f(this.ruch, "z");
+            this.ryaw = f(this.ruch, "yRot"); this.rpitch = f(this.ruch, "xRot");
+            this.rMaPoz = f(this.ruch, "hasPos"); this.rMaObrot = f(this.ruch, "hasRot");
+            this.tick = Class.forName(g + "ServerboundClientTickEndPacket", true, cl);
+            this.teleport = Class.forName(g + "ServerboundAcceptTeleportationPacket", true, cl);
+            this.blok = Class.forName(g + "ServerboundUseItemOnPacket", true, cl);
+            this.hit = m(this.blok, "getHitResult");
+            Class<?> bhr = this.hit.getReturnType();
+            this.hitPoz = m(bhr, "getBlockPos");
+            this.hitSciana = m(bhr, "getDirection");
+            this.hitMiejsce = m(bhr, "getLocation");
+            this.hitWewnatrz = m(bhr, "isInside");
+            Class<?> bp = this.hitPoz.getReturnType();
+            this.px = m(bp, "getX"); this.py = m(bp, "getY"); this.pz = m(bp, "getZ");
+            Class<?> v = this.hitMiejsce.getReturnType();
+            this.vx = f(v, "x"); this.vy = f(v, "y"); this.vz = f(v, "z");
+            this.uzycie = Class.forName(g + "ServerboundUseItemPacket", true, cl);
+            this.atak = Class.forName(g + "ServerboundInteractPacket", true, cl);
+            this.atakId = f(this.atak, "entityId");
+            this.atakAkcja = f(this.atak, "action");
+            this.atakStala = f(this.atak, "ATTACK_ACTION").get(null);
+            this.kopanie = Class.forName(g + "ServerboundPlayerActionPacket", true, cl);
+            this.kopAkcja = m(this.kopanie, "getAction");
+            this.kopPoz = m(this.kopanie, "getPos");
+            this.kopSciana = m(this.kopanie, "getDirection");
+            this.slot = Class.forName(g + "ServerboundSetCarriedItemPacket", true, cl);
+            this.slotNr = m(this.slot, "getSlot");
+            this.klik = Class.forName(g + "ServerboundContainerClickPacket", true, cl);
+            this.klikSlot = m(this.klik, "getSlotNum", "slotNum");
+            this.klikPrzycisk = m(this.klik, "getButtonNum", "buttonNum");
+            this.klikTryb = m(this.klik, "getClickType", "clickType");
+            this.zamkniecie = Class.forName(g + "ServerboundContainerClosePacket", true, cl);
+            this.pong = Class.forName(c + "ServerboundPongPacket", true, cl);
+            this.pongId = f(this.pong, "id");
+            this.ping = Class.forName(c + "ClientboundPingPacket", true, cl);
+            this.pingId = f(this.ping, "id");
+            this.nowyPing = this.ping.getConstructor(Integer.TYPE);
+            this.eRuch = Class.forName(g + "ClientboundMoveEntityPacket", true, cl);
+            this.eRuchId = f(this.eRuch, "entityId"); this.eRuchPoz = f(this.eRuch, "hasPos");
+            this.eMiejsce = Class.forName(g + "ClientboundEntityPositionSyncPacket", true, cl);
+            this.eMiejsceId = f(this.eMiejsce, "id");
+            this.eTeleport = Class.forName(g + "ClientboundTeleportEntityPacket", true, cl);
+            this.eTeleportId = f(this.eTeleport, "id");
+            this.zywy = Class.forName(c + "ServerboundKeepAlivePacket", true, cl);
+            this.zywyId = m(this.zywy, "getId", "id");
+            this.nowyZywy = Class.forName(c + "ClientboundKeepAlivePacket", true, cl).getConstructor(Long.TYPE);
+            Class<?> os = null;
+            try { os = Class.forName(g + "ClientboundPlayerRotationPacket", true, cl); } catch (ClassNotFoundException brak) { }
+            this.obrotSerwera = os;
+            this.teleportSerwera = Class.forName(g + "ClientboundPlayerPositionPacket", true, cl);
+        }
+
+        /** Numer istoty, ktorej nowe miejsce niesie ten pakiet, albo -1. */
+        int czyjRuch(Object o) {
+            try {
+                if (this.eRuch.isInstance(o)) return this.eRuchPoz.getBoolean(o) ? this.eRuchId.getInt(o) : -1;
+                if (o.getClass() == this.eMiejsce) return this.eMiejsceId.getInt(o);
+                return o.getClass() == this.eTeleport ? this.eTeleportId.getInt(o) : -1;
+            } catch (IllegalAccessException e) { return -1; }
+        }
+
+        private static Field f(Class<?> c, String n) throws ReflectiveOperationException {
+            Field f = c.getDeclaredField(n);
+            f.setAccessible(true);
+            return f;
+        }
+
+        /** Mojang zamienia czesc pakietow na rekordy (getSlotNum -> slotNum), wiec probujemy obu nazw. */
+        private static Method m(Class<?> c, String... nazwy) throws ReflectiveOperationException {
+            for (String n : nazwy) {
+                try {
+                    Method m = c.getMethod(n);
+                    m.setAccessible(true);
+                    return m;
+                } catch (NoSuchMethodException dalej) { }
+            }
+            throw new NoSuchMethodException(c.getName() + "." + nazwy[0]);
+        }
+    }
+
+    static final class Obsluga extends ChannelDuplexHandler {
+        private final Klasy k;
+        private final Strumien s;
+        private final java.util.function.BooleanSupplier stary;
+        private final java.util.function.IntSupplier tick;
+        private final ArrayList<Object> czeka = new ArrayList<Object>();
+        private int partia;
+        private long ostZywy;
+        private int nrZywy;
+        private boolean bledy;
+
+        Obsluga(Klasy k, Strumien s, java.util.function.BooleanSupplier stary, java.util.function.IntSupplier tick) {
+            this.tick = tick;
+            this.k = k;
+            this.s = s;
+            this.stary = stary;
+        }
+
+        /** Zaraz za ruchem przeciwnika idzie pytanie: odpowiedz mowi, od ktorego ticku gracz widzi go w nowym miejscu. */
+        private void pytaj(ChannelHandlerContext ctx) {
+            int nr = this.s.celownik.wyslano(this.tick.getAsInt());
+            try {
+                ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(ZYWY_CEL | (long) nr) : this.k.nowyPing.newInstance(PING_CEL | nr), ctx.newPromise());
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                this.s.celownik.cel = -1;
+            }
+        }
+
+        /** Raz na 250 ms wlasny keep-alive: klient odpowiada na niego od razu, nawet gdy blink zatrzymuje cala reszte. */
+        private void zywy(ChannelHandlerContext ctx, long ms) {
+            if (ms - this.ostZywy < 250L) return;
+            this.ostZywy = ms;
+            try {
+                this.s.zywyWyslany(++this.nrZywy, ms);
+                ctx.write(this.k.nowyZywy.newInstance(KEEPALIVE | (long) (this.nrZywy & 0x7FFFFFFF)), ctx.newPromise());
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                this.ostZywy = Long.MAX_VALUE;
+            }
+        }
+
+        @Override
+        public void write(ChannelHandlerContext ctx, Object o, ChannelPromise obietnica) throws Exception {
+            long ms = System.currentTimeMillis();
+            int cel = this.s.celownik.cel;
+            boolean ruchCelu = cel != -1 && this.k.czyjRuch(o) == cel;
+            if (o.getClass() == this.k.teleportSerwera) this.s.teleportWyslany();
+            else if (o.getClass() == this.k.obrotSerwera) this.s.obrotWyslany(ms);
+            else if (o.getClass() == this.k.ping) {
+                int nr = this.k.pingId.getInt(o);
+                if ((nr & 0xFFF00000) == 0x5AC00000) this.s.ping(nr, ms);
+            }
+            super.write(ctx, o, obietnica);
+            if (ruchCelu) this.pytaj(ctx);
+            this.zywy(ctx, ms);
+        }
+
+        @Override
+        public void channelRead(ChannelHandlerContext ctx, Object o) throws Exception {
+            Class<?> c = o.getClass();
+            long ms = System.currentTimeMillis();
+            boolean koniec = false, trzymaj = false;
+            if (!this.bledy) try {
+                if (c == this.k.zywy) {
+                    long id = ((Number) this.k.zywyId.invoke(o)).longValue();
+                    if (id >>> 32 == KEEPALIVE >>> 32 || id >>> 32 == ZYWY_CEL >>> 32) {
+                        if (id >>> 32 == KEEPALIVE >>> 32) this.s.zywy((int) id, ms);
+                        else this.s.celownik.potwierdzono((int) id & 0xFFFFF);
+                        ReferenceCountUtil.release(o);
+                        return;
+                    }
+                } else if (c == this.k.pong) {
+                    int nr = this.k.pongId.getInt(o);
+                    if ((nr & 0xFFF00000) == PING_CEL) {
+                        this.s.celownik.potwierdzono(nr & 0xFFFFF);
+                        ReferenceCountUtil.release(o);
+                        return;
+                    }
+                    if ((nr & 0xFFF00000) == 0x5AC00000) this.s.pong(nr, ms);
+                } else {
+                    this.s.stary = this.stary.getAsBoolean();
+                    if (c == this.k.tick) {
+                        if (!this.s.stary) { this.s.koniecTicku(ms); koniec = true; }
+                    } else if (this.k.ruch.isAssignableFrom(c)) {
+                        boolean wpusc = this.s.ruch(this.k.rMaPoz.getBoolean(o), this.k.rx.getDouble(o), this.k.ry.getDouble(o), this.k.rz.getDouble(o),
+                                this.k.rMaObrot.getBoolean(o), this.k.ryaw.getFloat(o), this.k.rpitch.getFloat(o), ms);
+                        if (!wpusc) {
+                            ReferenceCountUtil.release(o);
+                            return;
+                        }
+                        koniec = this.s.stary;
+                    } else trzymaj = this.czynnosc(c, o, ms);
+                }
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                this.bledy = true;      // nigdy nie zatrzymujemy gry gracza przez wlasny blad
+                koniec = true;
+            }
+            if (this.czeka.isEmpty() && !trzymaj) {
+                ctx.fireChannelRead(o);
+                return;
+            }
+            this.czeka.add(o);
+            if (koniec || this.czeka.size() >= 60) this.oddaj(ctx);
+            else if (this.czeka.size() == 1) {
+                int n = this.partia;
+                ctx.executor().schedule(() -> { if (n == this.partia) this.oddaj(ctx); }, this.s.stary ? 15L : 150L, TimeUnit.MILLISECONDS);
+            }
+        }
+
+        private boolean czynnosc(Class<?> c, Object o, long ms) throws ReflectiveOperationException {
+            if (c == this.k.blok) {
+                Object h = this.k.hit.invoke(o), b = this.k.hitPoz.invoke(h), v = this.k.hitMiejsce.invoke(h);
+                this.s.blok((Integer) this.k.px.invoke(b), (Integer) this.k.py.invoke(b), (Integer) this.k.pz.invoke(b),
+                        ((Enum<?>) this.k.hitSciana.invoke(h)).ordinal(), this.k.vx.getDouble(v), this.k.vy.getDouble(v), this.k.vz.getDouble(v),
+                        (Boolean) this.k.hitWewnatrz.invoke(h), ms);
+                return true;
+            }
+            if (c == this.k.atak) {
+                if (this.k.atakAkcja.get(o) != this.k.atakStala) return false;
+                this.s.atak(this.k.atakId.getInt(o), ms);
+                return true;
+            }
+            if (c == this.k.kopanie) {
+                String a = ((Enum<?>) this.k.kopAkcja.invoke(o)).name();
+                if (a.equals("SWAP_ITEM_WITH_OFFHAND")) {
+                    this.s.swap(ms);
+                    return true;
+                }
+                boolean start = a.equals("START_DESTROY_BLOCK");
+                if (!start && !a.equals("STOP_DESTROY_BLOCK")) return false;
+                Object b = this.k.kopPoz.invoke(o);
+                this.s.kopanie(start, (Integer) this.k.px.invoke(b), (Integer) this.k.py.invoke(b), (Integer) this.k.pz.invoke(b),
+                        ((Enum<?>) this.k.kopSciana.invoke(o)).ordinal(), ms);
+                return true;
+            }
+            if (c == this.k.klik) {
+                String t = ((Enum<?>) this.k.klikTryb.invoke(o)).name();
+                this.s.klik(((Number) this.k.klikSlot.invoke(o)).intValue(), ((Number) this.k.klikPrzycisk.invoke(o)).intValue(),
+                        t.equals("PICKUP") || t.equals("SWAP"), ms);
+                return true;
+            }
+            if (c == this.k.uzycie) { this.s.uzycie(ms); return true; }
+            if (c == this.k.slot) { this.s.slot((Integer) this.k.slotNr.invoke(o), ms); return false; }
+            if (c == this.k.zamkniecie) { this.s.zamkniecie(ms); return false; }
+            if (c == this.k.teleport) this.s.teleport();
+            return false;
+        }
+
+        private void oddaj(ChannelHandlerContext ctx) {
+            ++this.partia;
+            Object[] t = this.czeka.toArray();
+            this.czeka.clear();
+            for (Object o : t) ctx.fireChannelRead(o);
+        }
+
+        @Override
+        public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+            this.oddaj(ctx);
+            super.channelInactive(ctx);
+        }
+
+        @Override
+        public void handlerRemoved(ChannelHandlerContext ctx) {
+            if (!this.czeka.isEmpty() && ctx.channel().isActive()) this.oddaj(ctx);
+        }
+    }
+}

@@ -23,17 +23,17 @@ import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.PlayerData;
 import pl.bellhub.ac.util.Collision;
 
 public final class CombatCheck implements Listener {
-   private final BellHubAC plugin;
+   private final Vexorac plugin;
    private int zgodne = 20;
    private int niezgodne;
    private boolean ostrzezone;
 
-   public CombatCheck(BellHubAC var1) {
+   public CombatCheck(Vexorac var1) {
       this.plugin = var1;
    }
 
@@ -43,7 +43,7 @@ public final class CombatCheck implements Listener {
    )
    public void onAttack(EntityDamageByEntityEvent var1) {
       if (var1.getDamager() instanceof Player var2) {
-         if (Bukkit.getCurrentTick() < this.plugin.data(var2).hitBlockUntil && !BellHubAC.bypass(var2)) {
+         if (Bukkit.getCurrentTick() < this.plugin.data(var2).hitBlockUntil && !Vexorac.bypass(var2)) {
             var1.setCancelled(true);
             this.debug(var2, "<red>cios zablokowany (chwilę temu wykryty cheat)");
          }
@@ -52,8 +52,8 @@ public final class CombatCheck implements Listener {
             if (var1.getEntity() instanceof LivingEntity var26) {
                if (var2.getGameMode() == GameMode.CREATIVE || var2.getGameMode() == GameMode.SPECTATOR) {
                   this.debug(var2, "<gray>pominiety: jestes w kreatywie");
-               } else if (BellHubAC.bypass(var2)) {
-                  this.debug(var2, "<gray>pominiety: masz bellhubac.bypass");
+               } else if (Vexorac.bypass(var2)) {
+                  this.debug(var2, "<gray>pominiety: masz vexorac.bypass");
                } else {
                   PlayerData var27 = this.plugin.data(var2);
                   int var5 = Bukkit.getCurrentTick();
@@ -601,7 +601,7 @@ public final class CombatCheck implements Listener {
       }
    }
 
-   private static record Settings(BellHubAC plugin, CheckType type) {
+   private static record Settings(Vexorac plugin, CheckType type) {
       boolean enabled() {
          return this.plugin.settings().check(this.type).enabled;
       }
