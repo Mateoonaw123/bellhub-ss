@@ -33,9 +33,9 @@ public final class BanListaGui implements Listener {
 
     private record Ban(String nick, UUID uuid, String check, String powod, String kiedy) {}
 
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
 
-    public BanListaGui(BellHubAC plugin) {
+    public BanListaGui(Vexorac plugin) {
         this.plugin = plugin;
     }
 

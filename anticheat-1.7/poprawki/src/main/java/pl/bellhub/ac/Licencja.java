@@ -20,13 +20,13 @@ public final class Licencja {
     /** Ten sam klucz publiczny wlasciciela co w Guard. Prywatny zostaje tylko u wlasciciela. */
     private static final String PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3LFR5WYRSwdAoKPyihlJwDK4a0GUCAOLGUT27+ZvhZX6ThK8BiTopB8tVHIRUUhpW60GQsHk+S315tSxF0sp7WCI5jui4cdd+EGxBWFbz9mAU/FrUwQgsicTqCJtFodDIc1uQWlP5m0D73akDJKz413nqYRqYlnvFL5DH928gKr04wvrXPH3MbEpBJdJoMU2Thherco1jfpkLA+OZ1j8aE3Il2Td5GCeqnlKS3BFJ2WfC1OEsZyrrum3mvBW/C4Of7vUDOJ5Z5EjcJjDasdr8/kKCwKOwtDs77M2iuvNL++1FcWxWoyj+GjSHU2LDmBMzhs3fl1N84F0bwFGC2tZ0wIDAQAB";
 
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
     private final File idFile;
     private final File licFile;
     private String serverId;
     private boolean aktywny;
 
-    public Licencja(BellHubAC plugin) {
+    public Licencja(Vexorac plugin) {
         this.plugin = plugin;
         File dir = plugin.getDataFolder();
         if (!dir.exists()) dir.mkdirs();

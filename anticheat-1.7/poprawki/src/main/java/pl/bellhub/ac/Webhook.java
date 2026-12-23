@@ -30,13 +30,13 @@ public final class Webhook {
     /** Kolory wpisow na Discordzie. */
     private static final int ZIELONY = 0x3BA55D, ZOLTY = 0xFAA61A, CZERWONY = 0xED4245;
 
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
     private final ConcurrentLinkedQueue<String> kolejka = new ConcurrentLinkedQueue<String>();
     private final AtomicInteger ile = new AtomicInteger();
     private volatile boolean ostrzezonoOBledzie;
     private HttpClient klient;
 
-    public Webhook(BellHubAC plugin) {
+    public Webhook(Vexorac plugin) {
         this.plugin = plugin;
     }
 

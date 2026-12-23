@@ -607,7 +607,7 @@ public final class KonfigAC {
     }
 
     /** Naloz "wlaczony" z plikow na panel. Sekcje, ktorych w pliku nie bylo, przejmuja dotychczasowy stan panelu. */
-    public void zastosujPanel(BellHubAC plugin) {
+    public void zastosujPanel(Vexorac plugin) {
         Map<CheckType, Boolean> stany = new EnumMap<CheckType, Boolean>(CheckType.class);
         Map<CheckType, Boolean> doPliku = new EnumMap<CheckType, Boolean>(CheckType.class);
         for (Map.Entry<String, Boolean> e : this.wlaczone.entrySet()) {

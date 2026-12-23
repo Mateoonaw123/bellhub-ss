@@ -74,7 +74,7 @@ import pl.bellhub.ac.check.Widok;
 import pl.bellhub.ac.check.WorldCheck;
 import pl.bellhub.ac.util.Kolory;
 
-public final class BellHubAC
+public final class Vexorac
 extends JavaPlugin
 implements Listener {
     private final Map<UUID, PlayerData> data = new HashMap<UUID, PlayerData>();
@@ -198,7 +198,7 @@ implements Listener {
             // mimo oryginalnego pliku. Dlatego ochrona plikow NIE blokuje juz checkow - tylko ostrzega.
             this.getLogger().warning("Vexorac: ochrona plikow nie potwierdzila podpisu (" + guardErr + "). To normalne na remapowanym serwerze. Checki dzialaja dalej.");
         }
-        this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((BellHubAC)this).getResource(arg_0), this.getLogger());
+        this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((Vexorac)this).getResource(arg_0), this.getLogger());
         this.konfig.wczytaj();
         this.konfigAC = new KonfigAC(this.getDataFolder(), this.getLogger());
         this.webhook = new Webhook(this);
@@ -234,7 +234,7 @@ implements Listener {
         }
         Bukkit.getScheduler().runTask((Plugin)this, this::takeLabel);
         // 18.12: serwer Mateusza (BellHub) dziala BEZ licencji - auto-aktywacja po ID serwera.
-        // Inne serwery dalej wymagaja /ac acces <klucz>. ID stale w plugins/BellHubAC/id.txt.
+        // Inne serwery dalej wymagaja /ac acces <klucz>. ID stale w plugins/Vexorac/id.txt.
         boolean wlascicielBellHub = "ecc74fa5-bd46-4d47-9ef5-f07d97015fe6".equals(this.licencja.serverId());
         if (this.licencja.aktywny() || wlascicielBellHub) {
             this.aktywuj();
@@ -321,7 +321,7 @@ implements Listener {
             return;
         }
         if (command != null && command.getName().equalsIgnoreCase("ac")) {
-            this.getLogger().warning("/ac zajmuje inny plugin. Uzywaj /bac albo /bellhubac.");
+            this.getLogger().warning("/ac zajmuje inny plugin. Uzywaj /bac albo /vexorac.");
             return;
         }
         map.put("ac", pluginCommand);
@@ -686,7 +686,7 @@ implements Listener {
     }
 
     public static boolean bypass(Permissible permissible) {
-        return permissible.hasPermission("bellhubac.bypass") && !permissible.hasPermission("bellhubac.gwiazdka.test");
+        return permissible.hasPermission("vexorac.bypass") && !permissible.hasPermission("vexorac.gwiazdka.test");
     }
 
     void cleanup() {

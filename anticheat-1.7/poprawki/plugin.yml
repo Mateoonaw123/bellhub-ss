@@ -1,6 +1,6 @@
 name: Vexorac
-version: '1.7.106'
-main: pl.bellhub.ac.BellHubAC
+version: '1.7.107'
+main: pl.bellhub.ac.Vexorac
 api-version: '1.21'
 softdepend: [BellCore]
 author: BellHub
@@ -8,92 +8,87 @@ description: Vexorac - antycheat PvP
 commands:
   ac:
     description: Panel antycheata Vexorac (GUI)
-    usage: /bellhubac gui
-    aliases: [vexorac, bellhubac, anticheat, bac]
+    usage: /ac gui
+    aliases: [vexorac, anticheat]
 permissions:
   vexorac.*:
-    description: To samo co bellhubac.* (nowa nazwa antycheata).
-    default: op
-    children:
-      bellhubac.*: true
-  bellhubac.*:
     description: Wszystko z antycheata (alerty + wszystkie komendy). NIE daje bypassu.
     default: op
     children:
-      bellhubac.alerts: true
-      bellhubac.bossbar: true
-      bellhubac.command.*: true
-  bellhubac.command.*:
+      vexorac.alerts: true
+      vexorac.bossbar: true
+      vexorac.command.*: true
+  vexorac.command.*:
     description: Wszystkie komendy /ac
     default: op
     children:
-      bellhubac.command.alerts: true
-      bellhubac.command.bossbar: true
-      bellhubac.command.info: true
-      bellhubac.command.reset: true
-      bellhubac.command.reload: true
-      bellhubac.command.debug: true
-      bellhubac.command.name: true
-      bellhubac.command.prefix: true
-      bellhubac.command.reason: true
-      bellhubac.command.message: true
-      bellhubac.command.acces: true
-      bellhubac.command.id: true
-      bellhubac.command.testuj: true
-  bellhubac.alerts:
+      vexorac.command.alerts: true
+      vexorac.command.bossbar: true
+      vexorac.command.info: true
+      vexorac.command.reset: true
+      vexorac.command.reload: true
+      vexorac.command.debug: true
+      vexorac.command.name: true
+      vexorac.command.prefix: true
+      vexorac.command.reason: true
+      vexorac.command.message: true
+      vexorac.command.acces: true
+      vexorac.command.id: true
+      vexorac.command.testuj: true
+  vexorac.alerts:
     description: Widzi alerty i bany antycheata
     default: op
-  bellhubac.bossbar:
+  vexorac.bossbar:
     description: Widzi BossBar antycheata
     default: op
-  bellhubac.command.bossbar:
+  vexorac.command.bossbar:
     description: /ac bossbar - pokaz/ukryj BossBar
     default: op
-  bellhubac.command.alerts:
+  vexorac.command.alerts:
     description: /ac alerts - wlacza alerty, /ac alerts off - wylacza
     default: op
-  bellhubac.command.info:
+  vexorac.command.info:
     description: /ac info <gracz>
     default: op
-  bellhubac.command.reset:
+  vexorac.command.reset:
     description: /ac reset <gracz>
     default: op
-  bellhubac.command.reload:
+  vexorac.command.reload:
     description: /ac reload
     default: op
-  bellhubac.command.debug:
+  vexorac.command.debug:
     description: /ac debug
     default: op
-  bellhubac.command.name:
+  vexorac.command.name:
     description: /ac name - zmiana nazwy antycheata
     default: op
-  bellhubac.command.prefix:
+  vexorac.command.prefix:
     description: /ac prefix - zmiana prefixu
     default: op
-  bellhubac.command.reason:
+  vexorac.command.reason:
     description: /ac reason - zmiana powodu bana
     default: op
-  bellhubac.command.message:
+  vexorac.command.message:
     description: /ac message - zmiana wiadomosci
     default: op
-  bellhubac.command.acces:
+  vexorac.command.acces:
     description: /ac acces - aktywuje plugin licencja
     default: op
-  bellhubac.command.id:
+  vexorac.command.id:
     description: /ac id - pokazuje ID serwera
     default: op
-  bellhubac.command.testuj:
+  vexorac.command.testuj:
     description: /ac testuj - tryb nauki (uczy sie co jest poprawne, bez banow)
     default: op
-  bellhubac.admin:
+  vexorac.admin:
     description: Stara permisja - daje wszystkie komendy /ac
     default: op
-  bellhubac.noban:
+  vexorac.noban:
     description: Antycheat pokazuje alerty o graczu, ale go nie banuje
     default: op
-  bellhubac.gwiazdka.test:
+  vexorac.gwiazdka.test:
     description: Nie nadawaj. Po niej antycheat poznaje, ze ktos ma gwiazdke, a nie prawdziwy bypass
     default: false
-  bellhubac.bypass:
+  vexorac.bypass:
     description: Antycheat calkiem ignoruje gracza (tylko do testow / zaufanych)
     default: false

@@ -56,7 +56,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.permissions.Permissible;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffectType;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.Kary;
 import pl.bellhub.ac.PlayerData;
 import pl.bellhub.ac.Settings;
@@ -67,7 +67,7 @@ public final class ViolationManager {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final int LOG_QUEUE_MAX = 5000;
     private static final long LOG_FILE_MAX = 0xA00000L;
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
     private final MiniMessage mm = MiniMessage.miniMessage();
     private final ConcurrentLinkedQueue<String> logQueue = new ConcurrentLinkedQueue();
     private final AtomicInteger logSize = new AtomicInteger();
@@ -438,7 +438,7 @@ public final class ViolationManager {
 
     /** Czy gracz jest teraz zamrozony (monitory maja go trzymac w miejscu). */
     public boolean zamrozony(Player p) {
-        if (p == null || BellHubAC.bypass((Permissible) p)) return false;
+        if (p == null || Vexorac.bypass((Permissible) p)) return false;
         Long d = this.zamrozenieDo.get(p.getUniqueId());
         return d != null && System.currentTimeMillis() < d.longValue();
     }
@@ -447,7 +447,7 @@ public final class ViolationManager {
     public void mroz(Player p, CheckType czemu) {
         KonfigAC kf = this.plugin.konfigAC();
         if (kf == null || !kf.zamrozenieWlaczone) return;
-        if (p == null || BellHubAC.bypass((Permissible) p) || p.hasPermission("bellhubac.noban")) return;
+        if (p == null || Vexorac.bypass((Permissible) p) || p.hasPermission("vexorac.noban")) return;
         long doMs = System.currentTimeMillis() + Math.max(250L, kf.zamrozenieMs);
         this.zamrozenieDo.put(p.getUniqueId(), Long.valueOf(doMs));
         final int ticki = (int) Math.max(5L, kf.zamrozenieMs / 50L);
@@ -548,7 +548,7 @@ public final class ViolationManager {
      * Zwraca true gdy gracz zostal wlasnie zbanowany.
      */
     public boolean naliczNaruszenie(Player player, PlayerData playerData, CheckType checkType, String powod, boolean ruch) {
-        if (playerData.banned || BellHubAC.bypass((Permissible)player)) {
+        if (playerData.banned || Vexorac.bypass((Permissible)player)) {
             return false;
         }
         if (trybNauki || this.plugin.lagging() || this.plugin.kalibracja().testuje(player)) {
@@ -638,8 +638,8 @@ public final class ViolationManager {
     /** JEDYNA droga do automatycznego bana (licznik X/5 i potwierdzony lot). */
     private boolean zbanuj(Player player, PlayerData playerData, CheckType checkType, String opis, String powod, int prog, String wlasnaKomenda, Component ogloszenie) {
         UUID id = player.getUniqueId();
-        if (player.hasPermission("bellhubac.noban")) {
-            this.naglosnij(player.getName() + " | dostalby bana (" + opis + "), ale ma uprawnienie bellhubac.noban");
+        if (player.hasPermission("vexorac.noban")) {
+            this.naglosnij(player.getName() + " | dostalby bana (" + opis + "), ale ma uprawnienie vexorac.noban");
             EnumMap<CheckType, double[]> vm = this.vlBan.get(id);
             if (vm != null) vm.remove(checkType);
             this.naruszeniaDirty = true;
@@ -704,7 +704,7 @@ public final class ViolationManager {
      */
     public boolean banFlyPotwierdzony(Player player, PlayerData playerData, double sekundy, String diagnostyka) {
         KonfigAC k = this.plugin.konfigAC();
-        if (playerData.banned || BellHubAC.bypass((Permissible) player) || this.plugin.lagging() || trybNauki
+        if (playerData.banned || Vexorac.bypass((Permissible) player) || this.plugin.lagging() || trybNauki
                 || this.plugin.kalibracja().testuje(player) || k != null && !k.banujeFor(CheckType.FLY)) {
             return false;
         }
@@ -751,8 +751,8 @@ public final class ViolationManager {
         return (last = LEWITACJA.get(playerData)) != null && l - last < 3000L;
     }
 
-    public ViolationManager(BellHubAC bellHubAC) {
-        this.plugin = bellHubAC;
+    public ViolationManager(Vexorac vexorac) {
+        this.plugin = vexorac;
     }
 
     public void flag(Player player, PlayerData playerData, CheckType checkType, String string) {
@@ -786,7 +786,7 @@ public final class ViolationManager {
         Long l2;
         Settings settings = this.plugin.settings();
         Settings.CheckSettings checkSettings = settings.check(checkType);
-        if (!checkSettings.enabled || playerData.banned || BellHubAC.bypass((Permissible)player)) {
+        if (!checkSettings.enabled || playerData.banned || Vexorac.bypass((Permissible)player)) {
             return;
         }
         long l = System.currentTimeMillis();
@@ -870,7 +870,7 @@ public final class ViolationManager {
     public void spam(Player player, PlayerData playerData, String string, boolean bl) {
         this.flag(player, playerData, CheckType.PACKETSPAM, string, true);
         Settings settings = this.plugin.settings();
-        if (bl && settings.banEnabled && !playerData.banned && settings.check((CheckType)CheckType.PACKETSPAM).enabled && !BellHubAC.bypass((Permissible)player)) {
+        if (bl && settings.banEnabled && !playerData.banned && settings.check((CheckType)CheckType.PACKETSPAM).enabled && !Vexorac.bypass((Permissible)player)) {
             this.ban(player, playerData, CheckType.PACKETSPAM, settings);
         }
     }
@@ -896,7 +896,7 @@ public final class ViolationManager {
     }
 
     public void alertOnly(Player player, PlayerData playerData, CheckType checkType, String string) {
-        if (!this.plugin.settings().check((CheckType)checkType).enabled || BellHubAC.bypass((Permissible)player)) {
+        if (!this.plugin.settings().check((CheckType)checkType).enabled || Vexorac.bypass((Permissible)player)) {
             return;
         }
         if (this.alert(player, playerData, checkType, playerData.vl(checkType), string, System.currentTimeMillis())) {
@@ -907,7 +907,7 @@ public final class ViolationManager {
 
     /** Zablokowany ruch, ktory widac na alertach, ale ktory NIE liczy sie do bana (np. pojedyncze cofniecie). */
     public void blokada(Player player, PlayerData playerData, CheckType checkType, String powod) {
-        if (playerData == null || playerData.banned || BellHubAC.bypass((Permissible) player)) return;
+        if (playerData == null || playerData.banned || Vexorac.bypass((Permissible) player)) return;
         KonfigAC k = this.plugin.konfigAC();
         if (k != null && !k.alertKazdaBlokada) return;
         long now = System.currentTimeMillis();
@@ -927,7 +927,7 @@ public final class ViolationManager {
      * bana w sekunde), a cofniecia pomiedzy nimi i tak pokazuja sie na alertach.
      */
     public void alertRuchBan(Player player, PlayerData playerData, CheckType checkType, String string) {
-        if (BellHubAC.bypass((Permissible) player)) {
+        if (Vexorac.bypass((Permissible) player)) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -945,8 +945,8 @@ public final class ViolationManager {
     private void ban(Player player, PlayerData playerData, CheckType checkType, Settings settings) {
         String string = ViolationManager.reason(settings, playerData, checkType);
         playerData.blatantHits.clear();
-        if (player.hasPermission("bellhubac.noban")) {
-            this.notifyStaff("<white>" + player.getName() + "</white> <gray>dosta\u0142by bana, ale ma</gray> <yellow>bellhubac.noban</yellow>");
+        if (player.hasPermission("vexorac.noban")) {
+            this.notifyStaff("<white>" + player.getName() + "</white> <gray>dosta\u0142by bana, ale ma</gray> <yellow>vexorac.noban</yellow>");
             return;
         }
         playerData.banned = true;
@@ -1002,7 +1002,7 @@ public final class ViolationManager {
     }
 
     public static boolean seesAlerts(Player player) {
-        return player.hasPermission("bellhubac.alerts") || player.hasPermission("bellhubac.command.alerts") || player.hasPermission("bellhubac.admin");
+        return player.hasPermission("vexorac.alerts") || player.hasPermission("vexorac.command.alerts") || player.hasPermission("vexorac.admin");
     }
 
     private void notifyStaff(String string) {

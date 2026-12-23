@@ -7,21 +7,21 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
-import pl.bellhub.ac.BellHubAC;
+import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.util.Kolory;
 
 /**
- * 1.7.59: caly antycheat w GUI (/bellhubac gui). Zostaja TYLKO dwie komendy licencji,
+ * 1.7.59: caly antycheat w GUI (/ac gui). Zostaja TYLKO dwie komendy licencji,
  * bo sa potrzebne do wdrazania na innych serwerach:
  *   /ac id            - pokazuje ID serwera (do wygenerowania licencji)
  *   /ac acces <klucz> - aktywuje plugin licencja
  * Wszystko inne (checki, tryb nauki, reload, alerty, bossbar) jest w GUI.
  */
 public final class AcCommand implements TabExecutor {
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
 
-    public AcCommand(BellHubAC bellHubAC) {
-        this.plugin = bellHubAC;
+    public AcCommand(Vexorac vexorac) {
+        this.plugin = vexorac;
     }
 
     private String msg(String string, String string2) {
@@ -33,7 +33,7 @@ public final class AcCommand implements TabExecutor {
     }
 
     private boolean can(CommandSender s, String perm) {
-        return s.hasPermission("bellhubac.command." + perm) || s.hasPermission("bellhubac.admin");
+        return s.hasPermission("vexorac.command." + perm) || s.hasPermission("vexorac.admin");
     }
 
     public boolean onCommand(CommandSender commandSender, Command command, String label, String[] args) {
@@ -81,7 +81,7 @@ public final class AcCommand implements TabExecutor {
         // /ac flydebug [nick] - wlacz/wylacz podglad wartosci Fly na czacie (diagnostyka).
         // Mozna z konsoli z nickiem (gdy latasz na koncie bez OP): /ac flydebug TwojNick
         if (sub.equals("flydebug") || sub.equals("debug")) {
-            boolean adminOk = commandSender.hasPermission("bellhubac.admin")
+            boolean adminOk = commandSender.hasPermission("vexorac.admin")
                     || this.can(commandSender, "reload") || !(commandSender instanceof Player);
             if (!adminOk) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
@@ -122,7 +122,7 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, "<gray>Liste otworzysz w grze: <white>/ac list");
                 return true;
             }
-            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "list")) {
+            if (!commandSender.hasPermission("vexorac.admin") && !this.can(commandSender, "list")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
@@ -136,7 +136,7 @@ public final class AcCommand implements TabExecutor {
 
         // /ac nazwa <nazwa> - ustaw nazwe antycheata (alerty, ban) i zapisz do configu
         if (sub.equals("nazwa") || sub.equals("name")) {
-            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "nazwa")) {
+            if (!commandSender.hasPermission("vexorac.admin") && !this.can(commandSender, "nazwa")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
@@ -165,7 +165,7 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, "<gray>Alerty on/off dziala tylko w grze.");
                 return true;
             }
-            if (!commandSender.hasPermission("bellhubac.admin") && !commandSender.hasPermission("bellhubac.alerts")
+            if (!commandSender.hasPermission("vexorac.admin") && !commandSender.hasPermission("vexorac.alerts")
                     && !this.can(commandSender, "alerts")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
@@ -189,7 +189,7 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, "<gray>Bossbar dziala tylko w grze.");
                 return true;
             }
-            if (!commandSender.hasPermission("bellhubac.admin") && !commandSender.hasPermission("bellhubac.bossbar")
+            if (!commandSender.hasPermission("vexorac.admin") && !commandSender.hasPermission("vexorac.bossbar")
                     && !this.can(commandSender, "bossbar")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
@@ -202,7 +202,7 @@ public final class AcCommand implements TabExecutor {
 
         // /ac reload - UKRYTE (nie w liscie), przeladowuje config/anticheat.yml
         if (sub.equals("reload")) {
-            if (!this.can(commandSender, "reload") && !commandSender.hasPermission("bellhubac.admin")) {
+            if (!this.can(commandSender, "reload") && !commandSender.hasPermission("vexorac.admin")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
@@ -212,7 +212,7 @@ public final class AcCommand implements TabExecutor {
 
         // KALIBRACJA: test czysty vs test cheat -> AC sam policzy co blokowac
         if (sub.equals("test") || sub.equals("kalibracja")) {
-            boolean ok = commandSender.hasPermission("bellhubac.admin")
+            boolean ok = commandSender.hasPermission("vexorac.admin")
                     || this.can(commandSender, "reload") || !(commandSender instanceof Player);
             if (!ok) { this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144.")); return true; }
             this.test(commandSender, args);
@@ -221,7 +221,7 @@ public final class AcCommand implements TabExecutor {
 
         // /ac historia <nick> - co gracz robil (z historia.log)
         if (sub.equals("historia") || sub.equals("history")) {
-            if (!commandSender.hasPermission("bellhubac.admin") && !this.can(commandSender, "list")) {
+            if (!commandSender.hasPermission("vexorac.admin") && !this.can(commandSender, "list")) {
                 this.send(commandSender, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
                 return true;
             }
@@ -235,14 +235,14 @@ public final class AcCommand implements TabExecutor {
 
         // wszystko inne (brak argumentu lub 'gui') -> otworz panel GUI
         if (!(commandSender instanceof Player)) {
-            this.send(commandSender, "<gray>Panel otworzysz w grze: <white>/bellhubac gui");
+            this.send(commandSender, "<gray>Panel otworzysz w grze: <white>/ac gui");
             return true;
         }
         Player player = (Player)commandSender;
-        if (!(player.hasPermission("bellhubac.admin")
-                || player.hasPermission("bellhubac.command.id")
-                || player.hasPermission("bellhubac.command.reload")
-                || player.hasPermission("bellhubac.bossbar"))) {
+        if (!(player.hasPermission("vexorac.admin")
+                || player.hasPermission("vexorac.command.id")
+                || player.hasPermission("vexorac.command.reload")
+                || player.hasPermission("vexorac.bossbar"))) {
             this.send(player, this.msg("no-permission", "<red>Brak uprawnie\u0144."));
             return true;
         }

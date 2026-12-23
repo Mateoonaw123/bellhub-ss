@@ -104,9 +104,9 @@ public class GuiMenu implements Listener {
     private static final int S_ON = 37, S_OFF = 38, S_NAUKA = 39, S_RELOAD = 40, S_ALERTY = 41, S_BOSSBAR = 42, S_BANY = 43;
     private static final int S_POWROT = 49;
 
-    private final BellHubAC plugin;
+    private final Vexorac plugin;
 
-    public GuiMenu(BellHubAC plugin) {
+    public GuiMenu(Vexorac plugin) {
         this.plugin = plugin;
     }
 
@@ -123,7 +123,7 @@ public class GuiMenu implements Listener {
     }
 
     private static boolean mozeZmieniac(Player p) {
-        return p.hasPermission("bellhubac.admin") || p.hasPermission("bellhubac.command.reload");
+        return p.hasPermission("vexorac.admin") || p.hasPermission("vexorac.command.reload");
     }
 
     private String nazwaAC() { return this.plugin.konfigAC().nazwaAC; }
@@ -332,7 +332,7 @@ public class GuiMenu implements Listener {
                 this.raportReload(p);
             }
             case S_BANY -> {
-                if (!p.hasPermission("bellhubac.admin") && !p.hasPermission("bellhubac.command.list")) { this.brakPraw(p); return; }
+                if (!p.hasPermission("vexorac.admin") && !p.hasPermission("vexorac.command.list")) { this.brakPraw(p); return; }
                 this.klik(p);
                 this.plugin.banLista().otworz(p);
                 return;
@@ -371,7 +371,7 @@ public class GuiMenu implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
-        if (this.plugin.aktywowany() || !p.hasPermission("bellhubac.admin")) return;
+        if (this.plugin.aktywowany() || !p.hasPermission("vexorac.admin")) return;
         p.sendMessage(Kolory.tekst(
                 "<red><bold>Vexorac: BRAK LICENCJI!</bold></red> <white>Plugin jest WYLACZONY - nikt nie jest sprawdzany."));
         p.sendMessage(Kolory.tekst(
