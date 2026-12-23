@@ -518,6 +518,8 @@ public final class ViolationManager {
             }
         }
         Bukkit.getConsoleSender().sendMessage(Kolory.tekst(this.mm.escapeTags(linia)));
+        Webhook wh = this.plugin.webhook();
+        if (wh != null) wh.wykrycie(player, nazwa, x, prog, powod, x >= prog);
     }
 
     /** Zbuduj komende bana z anticheat.yml (kazdy serwer ma inny plugin). Placeholdery:

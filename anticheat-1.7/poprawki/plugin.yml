@@ -1,16 +1,21 @@
-name: BellHubAC
-version: '1.7.105'
+name: Vexorac
+version: '1.7.106'
 main: pl.bellhub.ac.BellHubAC
 api-version: '1.21'
 softdepend: [BellCore]
 author: BellHub
-description: Antycheat PvP dla serwera BellHub
+description: Vexorac - antycheat PvP
 commands:
   ac:
-    description: Panel antycheata BellHubAC (GUI)
+    description: Panel antycheata Vexorac (GUI)
     usage: /bellhubac gui
-    aliases: [bellhubac, anticheat, bac]
+    aliases: [vexorac, bellhubac, anticheat, bac]
 permissions:
+  vexorac.*:
+    description: To samo co bellhubac.* (nowa nazwa antycheata).
+    default: op
+    children:
+      bellhubac.*: true
   bellhubac.*:
     description: Wszystko z antycheata (alerty + wszystkie komendy). NIE daje bypassu.
     default: op

@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 2;
+    static final int WERSJA = 3;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -24,6 +24,15 @@ final class Szablony {
 
         alerty:
           kazda-blokada: true     # pokazuj na alertach KAZDE cofniecie/zablokowanie ruchu
+
+        # --- DISCORD (webhook) ---
+        # Wklej tu link webhooka z Discorda: ustawienia kanalu -> Integracje -> Webhooki -> Kopiuj link.
+        discord:
+          webhook-url: ""         # puste = nic nie wysylamy
+          wejscia: true           # kto wszedl: nick, launcher, wersja gry, ping
+          wykrycia: true          # co antycheat wykryl
+          bany: true              # automatyczne bany
+          od-ilu-naruszen: 1      # wysylaj wykrycia dopiero od tego naruszenia (2 = mniej spamu)
         """;
 
     static final String CHECKI = """
@@ -43,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 2
+        wersja-configu: 3
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -194,7 +203,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 2
+        wersja-configu: 3
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -213,6 +222,17 @@ final class Szablony {
         alerty:
           kazda-blokada: true       # pokazuj KAZDE cofniecie i zablokowanie ruchu
           throttle-blokady-ms: 0    # 0 = doslownie kazde; np. 500 = najwyzej 2 na sekunde
+
+        # --- DISCORD (webhook) ---
+        # Link webhooka: w Discordzie ustawienia kanalu -> Integracje -> Webhooki -> Nowy webhook -> Kopiuj link.
+        # Wejscie pokazuje nick, launcher (nazwe klienta, ktora przysyla gra), wersje gry i ping.
+        # Uwaga: nazwe launchera podaje sam klient, wiec cheat moze ja podmienic - to poszlaka, nie dowod.
+        discord:
+          webhook-url: ""         # puste = nic nie wysylamy
+          wejscia: true
+          wykrycia: true
+          bany: true
+          od-ilu-naruszen: 1      # 1 = kazde wykrycie, 2 = dopiero od drugiego (mniej spamu)
 
         # --- ZAMROZENIE (kto zbliza sie do bana, stoi w miejscu) ---
         kara:

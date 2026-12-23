@@ -144,6 +144,10 @@ implements Listener {
     private pl.bellhub.ac.check.RuchMonitor ruch;
     /** Silnik ruchu (null, dopoki plugin nie jest aktywny). */
     public pl.bellhub.ac.check.RuchMonitor ruch() { return this.ruch; }
+
+    private Webhook webhook;
+
+    public Webhook webhook() { return this.webhook; }
     private static final pl.bellhub.ac.check.CheckType[] PANEL_DOMYSLNE = {
         pl.bellhub.ac.check.CheckType.HITBOX, pl.bellhub.ac.check.CheckType.REACH,
         pl.bellhub.ac.check.CheckType.MULTIAURA, pl.bellhub.ac.check.CheckType.ELYTRA,
@@ -156,8 +160,35 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.INVMOVE, pl.bellhub.ac.check.CheckType.AIRWALK
     };
 
+    /**
+     * Plugin nazywa sie teraz Vexorac, wiec serwer da mu folder plugins/Vexorac. Stare ustawienia
+     * (plugins/BellHubAC z licencja, configami i historia) przenosimy, zeby nic nie przepadlo.
+     */
+    @Override
+    public void onLoad() {
+        try {
+            java.io.File nowy = this.getDataFolder();
+            java.io.File stary = new java.io.File(nowy.getParentFile(), "BellHubAC");
+            if (!nowy.exists() && stary.isDirectory()) {
+                if (stary.renameTo(nowy)) {
+                    this.getLogger().info("Vexorac: ustawienia przeniesione z plugins/BellHubAC do plugins/" + nowy.getName() + ".");
+                } else {
+                    this.getLogger().warning("Vexorac: nie moge przeniesc plugins/BellHubAC do plugins/" + nowy.getName()
+                            + ". Przenies ten folder recznie, inaczej plugin zacznie od pustych ustawien.");
+                }
+            }
+        } catch (RuntimeException e) {
+            this.getLogger().warning("Vexorac: blad przy przenoszeniu starego folderu: " + e);
+        }
+    }
+
     public void onEnable() {
         this.wersjaCache = this.getDescription().getVersion();
+        for (org.bukkit.plugin.Plugin inny : Bukkit.getPluginManager().getPlugins()) {
+            if (inny != this && inny.getName().equalsIgnoreCase("BellHubAC")) {
+                this.getLogger().warning("UWAGA: na serwerze jest jeszcze stary plugin BellHubAC. Usun stary jar z folderu plugins i zrob restart.");
+            }
+        }
         // Guard NIE wylacza juz calego pluginu (bo /ac id musi zawsze dzialac). Przy problemie
         // z podpisem tylko ostrzega i nie wlacza checkow (jak brak licencji). Komendy dzialaja zawsze.
         String guardErr = Guard.check(this);
@@ -170,6 +201,7 @@ implements Listener {
         this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((BellHubAC)this).getResource(arg_0), this.getLogger());
         this.konfig.wczytaj();
         this.konfigAC = new KonfigAC(this.getDataFolder(), this.getLogger());
+        this.webhook = new Webhook(this);
         this.konfigAC.wczytaj();
         this.settings = new Settings(this.getConfig());
         // nazwa antycheata z anticheat.yml (nazwaAC) jest JEDNYM zrodlem prawdy: nadpisuje
@@ -251,6 +283,8 @@ implements Listener {
         Bukkit.getScheduler().runTaskTimer((Plugin)this, this::tick, 1L, 1L);
         this.scheduleDecay();
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::flushLog, 40L, 40L);
+        // Discord: paczka wpisow najwyzej raz na 2 s, zawsze poza glownym watkiem
+        Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, () -> { if (this.webhook != null) this.webhook.wyslijCzekajace(); }, 60L, 40L);
         // trwaly licznik naruszen zapisywany co 10 s (jesli cos sie zmienilo) - przezywa restart
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.violations::zapiszNaruszenia, 200L, 200L);
         // samouczenie: nauczona baza czystego ruchu zapisywana co 30 s (przezywa restart)
@@ -353,6 +387,7 @@ implements Listener {
             this.violations.zapiszNaruszenia();
         }
         if (this.konfigAC != null) this.konfigAC.zapiszNauke();
+        if (this.webhook != null) this.webhook.zamknij();
         this.data.clear();
         this.mobHistory.clear();
         this.mobSeen.clear();
@@ -587,6 +622,7 @@ implements Listener {
     public void onJoin(PlayerJoinEvent playerJoinEvent) {
         this.join(playerJoinEvent.getPlayer());
         this.bossBar.refreshViewer(playerJoinEvent.getPlayer());
+        if (this.webhook != null) this.webhook.wejscie(playerJoinEvent.getPlayer());
     }
 
     @EventHandler(priority=EventPriority.LOWEST)

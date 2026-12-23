@@ -56,6 +56,10 @@ public final class KonfigAC {
     public volatile boolean zamrozenieWlaczone;
     public volatile long zamrozenieMs;
     public volatile int zamrozenieOdVl;
+    // --- webhook na Discorda ---
+    public volatile String webhookUrl = "";
+    public volatile boolean webhookWejscia = true, webhookWykrycia = true, webhookBany = true;
+    public volatile int webhookOdVl = 1;
 
     // --- walka ---
     public volatile double reachMax;                    // z ilu kratek gracz moze uderzyc
@@ -108,7 +112,8 @@ public final class KonfigAC {
     /** Ustawienia z anticheat.yml, ktore sa tez w mozg.yml. */
     private static final String[] GLOBALNE = {
         "nazwa", "ban.prog-naruszen", "ban.wygasanie-sekund", "ban.dni-bana", "ban.komenda", "ban.unban-komenda",
-        "alerty.kazda-blokada", "alerty.throttle-blokady-ms", "kara.zamrozenie", "kara.zamrozenie-ms", "kara.zamrozenie-od-vl"
+        "alerty.kazda-blokada", "alerty.throttle-blokady-ms", "kara.zamrozenie", "kara.zamrozenie-ms", "kara.zamrozenie-od-vl",
+        "discord.webhook-url", "discord.wejscia", "discord.wykrycia", "discord.bany", "discord.od-ilu-naruszen"
     };
 
     /** Pola z dawnych wersji, ktore nic juz nie zmieniaja (liczy je fizyka gry) - znikaja przy przenoszeniu pliku. */
@@ -199,6 +204,9 @@ public final class KonfigAC {
         this.zamrozenieWlaczone = true;
         this.zamrozenieMs = 2000L;
         this.zamrozenieOdVl = 2;
+        this.webhookUrl = "";
+        this.webhookWejscia = this.webhookWykrycia = this.webhookBany = true;
+        this.webhookOdVl = 1;
         this.hitboxTolGracz = 0.04;
         this.hitboxTolOgolna = 0.2;
         this.naukaWlaczona = true;
@@ -285,6 +293,13 @@ public final class KonfigAC {
                 c = nowe[1];
                 zmM = zmC = true;
             }
+            if (staryMozg) {
+                // nowe ustawienia globalne (np. sekcja discord) maja sie pojawic takze w anticheat.yml
+                YamlConfiguration fab = zTekstu(Szablony.MOZG);
+                for (String kl : GLOBALNE) {
+                    if (!g.isSet(kl) && fab.isSet(kl)) { g.set(kl, fab.get(kl)); zmG = true; }
+                }
+            }
             YamlConfiguration ost = this.plikOstatnie.exists() ? this.czytaj(this.plikOstatnie) : null;
             if (ost == null) ost = new YamlConfiguration();
             boolean[] zm = this.wyrownaj(g, m, c, ost);
@@ -328,6 +343,12 @@ public final class KonfigAC {
         this.zamrozenieWlaczone = c.getBoolean("kara.zamrozenie", this.zamrozenieWlaczone);
         this.zamrozenieMs = c.getLong("kara.zamrozenie-ms", this.zamrozenieMs);
         this.zamrozenieOdVl = c.getInt("kara.zamrozenie-od-vl", this.zamrozenieOdVl);
+        String wh = c.getString("discord.webhook-url", "");
+        if (wh != null && !wh.isBlank()) this.webhookUrl = wh.trim();
+        this.webhookWejscia = c.getBoolean("discord.wejscia", this.webhookWejscia);
+        this.webhookWykrycia = c.getBoolean("discord.wykrycia", this.webhookWykrycia);
+        this.webhookBany = c.getBoolean("discord.bany", this.webhookBany);
+        this.webhookOdVl = Math.max(1, c.getInt("discord.od-ilu-naruszen", this.webhookOdVl));
         this.hitboxTolGracz = c.getDouble("hitbox.tolerancja-gracz", this.hitboxTolGracz);
         this.hitboxTolOgolna = c.getDouble("hitbox.tolerancja-ogolna", this.hitboxTolOgolna);
         this.naukaWlaczona = c.getBoolean("nauka.wlaczona", this.naukaWlaczona);
