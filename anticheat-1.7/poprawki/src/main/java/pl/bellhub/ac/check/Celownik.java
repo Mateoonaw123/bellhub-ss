@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public final class Celownik {
     /** Tick klienta: gdzie stal przed ruchem (x, z) i po nim (px, pz), gdzie patrzyl i ktory ping serwera juz znal. */
-    record Klatka(double x, double y, double z, double px, double pz, float yaw, float pitch, long znany, boolean ciagla, boolean spada, int czyn, long ms) {}
+    record Klatka(double x, double y, double z, double px, double pz, float yaw, float pitch, long znany, boolean ciagla, boolean spada, boolean leci, int czyn, boolean biegnie, long ms) {}
     /** Ruch celu wyslany do klienta; zaraz za nim idzie pytanie o tym numerze. */
     private record Wyslany(long nr, int tick) {}
 
@@ -33,12 +33,12 @@ public final class Celownik {
         this.znany = Math.max(this.znany, n);
     }
 
-    void tick(double x, double z, double px, double pz, float yaw, boolean ciagla) { this.tick(System.currentTimeMillis(), x, Double.NaN, z, px, pz, yaw, 0f, ciagla, false, Spust.NIC); }
+    void tick(double x, double z, double px, double pz, float yaw, boolean ciagla) { this.tick(System.currentTimeMillis(), x, Double.NaN, z, px, pz, yaw, 0f, ciagla, false, false, Spust.NIC, false); }
 
-    /** @param y wysokosc przed ruchem (NaN = nie znamy); @param spada czy przed tym tickiem opadal; @param czyn co zrobil (Spust) */
-    void tick(long ms, double x, double y, double z, double px, double pz, float yaw, float pitch, boolean ciagla, boolean spada, int czyn) {
+    /** @param y wysokosc przed ruchem (NaN = nie znamy); @param spada czy przed tym tickiem opadal; @param leci czy lecial w gore; @param czyn co zrobil (Spust); @param biegnie czy na koncu ticku mial sprint */
+    void tick(long ms, double x, double y, double z, double px, double pz, float yaw, float pitch, boolean ciagla, boolean spada, boolean leci, int czyn, boolean biegnie) {
         if (this.cel == -1) return;
-        this.klatki.add(new Klatka(x, y, z, px, pz, yaw, pitch, this.znany, ciagla, spada, czyn, ms));
+        this.klatki.add(new Klatka(x, y, z, px, pz, yaw, pitch, this.znany, ciagla, spada, leci, czyn, biegnie, ms));
         while (this.klatki.size() > 80) this.klatki.poll();
         while (this.wyslane.size() > 200) this.wyslane.poll();
     }
@@ -57,7 +57,50 @@ public final class Celownik {
     final Przyklejenie klej = new Przyklejenie();
     final Trzymanie trzyma = new Trzymanie();
     final Plynie plynie = new Plynie();
-    final Spust spust = new Spust();
+    final Zegarek spust = new Zegarek();
+
+    /**
+     * Ciosy w czasie liczone na dwa sposoby naraz: tak, jak padly, i tak, jak zdecydowal o nich program, ktory przed ciosem
+     * na jeden tick puszcza sprint ("Legit sprint"): u niego chwila ciosu to puszczenie sprintu, a nie samo uderzenie.
+     */
+    static final class Zegarek {
+        private final Spust wprost = new Spust(), sprint = new Spust();
+        private boolean[] pop;              // ciagla, na, blisko, spada, leci, biegnie: tick, ktory czeka na to, czy zaraz po nim padnie cios
+        private int popCzyn;
+        private boolean bieglWczesniej, zeruj;
+
+        void ladowanie(int ile) { this.wprost.ladowanie = this.sprint.ladowanie = ile; }
+
+        void tick(boolean ciagla, boolean na, boolean blisko, boolean spada, boolean leci, int czyn, boolean biegnie) {
+            this.wprost.tick(ciagla, na, blisko, spada, leci, czyn);
+            boolean[] p = this.pop;
+            if (p != null) {
+                // sprint zgasl w poprzednim ticku, a w tym pada cios
+                boolean puscil = czyn == Spust.CIOS && this.popCzyn == Spust.NIC && this.bieglWczesniej && !p[5];
+                this.sprint.tick(p[0], p[1], p[2], p[3], p[4], puscil ? Spust.CIOS : this.popCzyn);
+                if (this.zeruj) this.sprint.odTeraz();
+                this.zeruj = puscil;
+                if (puscil) czyn = Spust.NIC;
+                this.bieglWczesniej = p[5];
+            }
+            this.pop = new boolean[]{ciagla, na, blisko, spada, leci, biegnie};
+            this.popCzyn = czyn;
+        }
+
+        double suma() { return Math.max(this.wprost.suma(), this.sprint.suma()); }
+        double rytm() { return Math.max(this.wprost.rytm(), this.sprint.rytm()); }
+
+        String wyrok(double pewne) {
+            String o = this.wprost.wyrok(pewne);
+            if (o == null) o = this.sprint.wyrok(pewne);
+            if (o != null) this.reset();
+            return o;
+        }
+
+        void przerwa() { this.wprost.przerwa(); this.sprint.przerwa(); this.pop = null; this.zeruj = this.bieglWczesniej = false; }
+        void reset() { this.wprost.reset(); this.sprint.reset(); }
+        String stan() { return this.wprost.stan() + " / sprint " + this.sprint.stan(); }
+    }
     /** Wysokosc oczu i zasieg ciosu gracza (ustawia serwer przed licz). */
     double oko = 1.62, zasieg = 3.0;
 
@@ -144,7 +187,7 @@ public final class Celownik {
         double oy = k.y + this.oko, dx = this.pcx - k.x, dz = this.pcz - k.z;
         boolean na = ciagla && promien(k.x, oy, k.z, k.yaw, k.pitch, this.pcx, this.pcy, this.pcz, this.wys) <= this.zasieg;
         boolean blisko = Math.hypot(dx, dz) < 5.0 && Math.abs(Sledzenie.wrap(k.yaw - kat(this.pcx, this.pcz, k.x, k.z))) < 35.0;
-        this.spust.tick(ciagla, na, blisko, k.spada, k.czyn);
+        this.spust.tick(ciagla, na, blisko, k.spada, k.leci, k.czyn, k.biegnie);
     }
 
     /** Odleglosc od oka do hitboxa gracza stojacego w (cx, cy, cz) wzdluz wzroku albo nieskonczonosc. */
@@ -170,7 +213,7 @@ public final class Celownik {
     private static final double OD_RAZU = 0.35;
     private static final int OKNO = 400;
     private int probek;
-    private double poprzednieOkno;
+    private double poprzednieOkno, pewnoscReakcji;
 
     /** Co jest nie tak z celownikiem albo null. Domyslnie blad 0.35 stopnia i pewnosc 9 (w dwoch oknach z rzedu 6). */
     String wyrok(double maxBlad, double pewne) {
@@ -178,12 +221,12 @@ public final class Celownik {
             double q = this.klej.percentyl(0.85);
             if (q < maxBlad) {
                 this.reset();
-                return String.format(java.util.Locale.US, "celownik przyklejony do gracza (blad %.1f stopnia)", Math.max(0.1, q));
+                return String.format(java.util.Locale.US, "celownik trzyma się gracza za dokładnie (myli się o %.1f stopnia)", Math.max(0.1, q));
             }
         }
         if (this.reakcja.ile() < 100) return null;
         double[] w = this.reakcja.wynik();
-        double pewnosc = w[0] >= OD_RAZU ? w[1] : 0.0;
+        double pewnosc = this.pewnoscReakcji = w[0] >= OD_RAZU ? w[1] : 0.0;
         boolean zle = pewnosc >= pewne;
         if (this.probek >= OKNO && this.reakcja.ile() >= OKNO) {
             zle |= Math.min(pewnosc, this.poprzednieOkno) >= pewne * 2.0 / 3.0;
@@ -192,7 +235,7 @@ public final class Celownik {
         }
         if (!zle) return null;
         this.reset();
-        return "celownik rusza za graczem szybciej, niz czlowiek zdazy zareagowac";
+        return "celownik rusza za graczem, zanim człowiek zdążyłby zareagować";
     }
 
     /**
@@ -207,7 +250,25 @@ public final class Celownik {
         return q * 100.0;
     }
 
+    /**
+     * Dwa niezalezne slady naraz: celownik reaguje szybciej niz czlowiek i ciosy padaja co do ticku. Kazdy z osobna jest
+     * jeszcze za slaby na wyrok, ale u czlowieka nigdy nie pojawiaja sie razem (0 na 92 zapisane walki, najblizszy mial 0).
+     *
+     * @return suma sladow (kazdy jako czesc wlasnego progu) albo 0
+     */
+    double obaNaraz() {
+        double klik = this.spust.suma();
+        return this.pewnoscReakcji < 1.5 || klik < 2.0 || this.reakcja.ile() < 100 ? 0.0 : this.pewnoscReakcji / 9.0 + klik / 10.0;
+    }
+
+    /** Po policzonym wykryciu oba slady zbieramy od nowa. */
+    void policzOba() {
+        this.reset();
+        this.spust.reset();
+    }
+
     private void reset() {
+        this.pewnoscReakcji = 0.0;
         this.klej.reset();
         this.reakcja.reset();
         this.probek = 0;
@@ -291,7 +352,7 @@ public final class Celownik {
 
         private static final double MIN_BOK = 0.2;
 
-        String stan() { return this.ile[0] + " prob, dryf " + String.format(java.util.Locale.US, "%.3f", this.percentyl(0.85, 5)); }
+        String stan() { return this.ile[0] + " prób, dryf " + String.format(java.util.Locale.US, "%.3f", this.percentyl(0.85, 5)); }
 
         /** Percentyl przesuniecia (kratki na tick) dla najlepiej pasujacego sposobu, z co najmniej tylu prob. */
         double percentyl(double q, int prob) {

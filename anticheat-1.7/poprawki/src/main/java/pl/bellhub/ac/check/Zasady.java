@@ -69,7 +69,9 @@ public final class Zasady implements Listener {
     private Stan stan(Player p) { return this.stany.computeIfAbsent(p.getUniqueId(), k -> new Stan()); }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onQuit(PlayerQuitEvent e) { this.stany.remove(e.getPlayer().getUniqueId()); }
+    public void onQuit(PlayerQuitEvent e) { this.zapomnij(e.getPlayer().getUniqueId()); }
+
+    void zapomnij(UUID id) { this.stany.remove(id); }
 
     // ==================================================================================
     //  CO TICK
@@ -118,13 +120,13 @@ public final class Zasady implements Listener {
         }
         if (!str.prawdziweTicki() || str.wTeleporcie(a)) return false;
         if (a.poRuchu && str.dobraKolejnosc >= DOWOD && this.plugin.panelAktywny(CheckType.PACKETORDER) && this.zaufanie.zle("kolejnosc", p.getUniqueId())) {
-            return this.odmow(p, CheckType.PACKETORDER, "kolejnosc", this.plugin.konfigAC().kolejnoscIle, czynnosc + " juz po wyslaniu ruchu, zwykla gra robi to przed nim");
+            return this.odmow(p, CheckType.PACKETORDER, "kolejnosc", this.plugin.konfigAC().kolejnoscIle, czynnosc + " już po wysłaniu ruchu, a zwykła gra robi to przed nim");
         }
         Pakiety.Klatka k = a.klatka;
         boolean uderza = a.typ == Pakiety.Typ.ATAK || a.typ == Pakiety.Typ.KOP_START;
         if (uderza && k.koniec && !k.teleport && k.machniecia == 0 && str.dobreMachniecia >= DOWOD
                 && this.plugin.panelAktywny(CheckType.NOSWING) && this.zaufanie.zle("machanie", p.getUniqueId())) {
-            return this.odmow(p, CheckType.NOSWING, "machanie", this.plugin.konfigAC().machanieIle, czynnosc + " bez machniecia reka");
+            return this.odmow(p, CheckType.NOSWING, "machanie", this.plugin.konfigAC().machanieIle, czynnosc + " bez machnięcia ręką");
         }
         return false;
     }
@@ -139,7 +141,7 @@ public final class Zasady implements Listener {
         long lag = str.lagMs(System.currentTimeMillis());
         if (lag < 0L || lag >= 150L || p.getActiveItemUsedTime() * 50L < this.plugin.ping(p) + 200L || p.getActiveItemRemainingTime() < 5) return null;
         String co = p.getActiveItem().getType().name();
-        return co.contains("SPEAR") ? null : co.equals("SHIELD") ? " zza podniesionej tarczy" : " w trakcie jedzenia, picia albo celowania";
+        return co.contains("SPEAR") ? null : co.equals("SHIELD") ? " zza podniesionej tarczy" : ", jedząc, pijąc albo celując z łuku";
     }
 
     private boolean odmow(Player p, CheckType t, String regula, int od, String pw) {
@@ -156,11 +158,11 @@ public final class Zasady implements Listener {
     private void nieswoj(Player p, Pakiety.Strumien str) {
         if (str.dobraKolejnosc == 0 && str.zlaKolejnosc >= 20) {
             str.zlaKolejnosc = 0;
-            this.podejrzany(p, CheckType.PACKETORDER, "od wejscia bije i stawia dopiero po wyslaniu ruchu");
+            this.podejrzany(p, CheckType.PACKETORDER, "od wejścia na serwer bije i stawia dopiero po wysłaniu ruchu");
         }
         if (str.dobreMachniecia == 0 && str.zleMachniecia >= 20) {
             str.zleMachniecia = 0;
-            this.podejrzany(p, CheckType.NOSWING, "od wejscia ani razu nie machnal reka przy uderzeniu");
+            this.podejrzany(p, CheckType.NOSWING, "od wejścia na serwer ani razu nie machnął ręką przy uderzeniu");
         }
     }
 
@@ -180,7 +182,7 @@ public final class Zasady implements Listener {
             long lag = str == null ? -1L : str.lagMs(now);
             s.slady.remove("rzut");
             if (lag < 0L || lag >= 150L || this.plugin.lagging()) return;
-            String pw = "rzuca szybciej niz " + max + " razy na sekunde";
+            String pw = "rzuca częściej niż " + max + " razy na sekundę";
             if (this.test(p, CheckType.FASTUSE, pw)) return;
             s.rzutyDo = now + 2000L;
             this.zglos(p, CheckType.FASTUSE, pw);
@@ -216,8 +218,8 @@ public final class Zasady implements Listener {
             return;
         }
         String pw = null;
-        if (now - s.najedzonyOst > 1000L + 2L * this.plugin.ping(p)) pw = "biegnie sprintem, choc jest na to za glodny";
-        else if (!doPrzodu(p)) pw = "biegnie sprintem, choc nie idzie do przodu (OmniSprint)";
+        if (now - s.najedzonyOst > 1000L + 2L * this.plugin.ping(p)) pw = "biegnie sprintem, choć jest na to za głodny";
+        else if (!doPrzodu(p)) pw = "biegnie sprintem bokiem albo tyłem (OmniSprint)";
         if (pw == null) { s.sprintTicki = 0; return; }
         if (++s.sprintTicki == 1) s.sprintOd = p.getLocation();
         if (s.sprintTicki < this.plugin.konfigAC().sprintTicki) return;
@@ -242,7 +244,7 @@ public final class Zasady implements Listener {
         if (++s.ukrytyTicki == 1) s.ukrytyOd = p.getLocation();
         if (s.ukrytyTicki < this.plugin.konfigAC().sprintTicki + this.plugin.ping(p) / 25) return;
         s.ukrytyTicki = 0;
-        String pw = "biegnie z predkoscia sprintu, choc mowi, ze idzie";
+        String pw = "biegnie tak szybko jak sprintem, a udaje, że idzie";
         if (this.test(p, CheckType.SPRINT, pw)) return;
         this.cofnij(p, pw, s.ukrytyOd);
     }
@@ -273,7 +275,7 @@ public final class Zasady implements Listener {
         if (slepota == null) { this.stan(p).slady.remove("slepota"); return; }
         Stan s = this.stan(p);
         if (s.slad("slepota", 5000L) < 3) return;
-        String pw = "wlacza sprint, choc jest oslepiony";
+        String pw = "włącza sprint, choć jest oślepiony";
         if (this.test(p, CheckType.SPRINT, pw)) return;
         e.setCancelled(true);
         this.zglos(p, CheckType.SPRINT, "?" + pw);
@@ -309,7 +311,7 @@ public final class Zasady implements Listener {
         s.lodkaOd = y;
         s.lodkaTicki = 0;
         if (spadla >= powinna) return;
-        String pw = String.format(java.util.Locale.US, "lodka wisi w powietrzu (przez %.1f s spadla o %.1f kratki)", ile / 20.0, Math.max(0.0, spadla));
+        String pw = String.format(java.util.Locale.US, "łódka wisi w powietrzu (przez %.1f s spadła tylko o %.1f kratki)", ile / 20.0, Math.max(0.0, spadla));
         if (this.test(p, CheckType.BOATFLY, pw)) return;
         p.leaveVehicle();
         v.setVelocity(new org.bukkit.util.Vector(0.0, -0.4, 0.0));
@@ -350,7 +352,7 @@ public final class Zasady implements Listener {
         double[] stad = s.droga.removeFirst();
         wolno = wolno * this.plugin.konfigAC().jazdaZapas + 3.0 * naj + 1.0;
         if (jest <= wolno) return;
-        String pw = String.format(java.util.Locale.US, lodka ? "lodka plynie za szybko (%.1f kr/s, max %.1f)" : "wierzchowiec biegnie za szybko (%.1f kr/s, max %.1f)", jest, wolno);
+        String pw = String.format(java.util.Locale.US, lodka ? "łódka płynie %.1f kratki/s (gra pozwala na %.1f)" : "wierzchowiec biegnie %.1f kratki/s (gra pozwala na %.1f)", jest, wolno);
         s.droga.clear();
         if (this.test(p, typ, pw)) return;
         p.leaveVehicle();

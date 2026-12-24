@@ -1,18 +1,18 @@
 name: Vexorac
-version: 1.7.116
+version: 1.7.117
 main: pl.bellhub.ac.Vexorac
 api-version: '1.21'
 softdepend: [BellCore]
 author: Vexorac
-description: Vexorac - antycheat PvP
+description: Antycheat Vexorac dla serwerów PvP
 commands:
   ac:
-    description: Panel antycheata Vexorac (GUI)
+    description: Otwiera panel antycheata Vexorac
     usage: /ac gui
     aliases: [vexorac, anticheat]
 permissions:
   vexorac.*:
-    description: Wszystko z antycheata (alerty + wszystkie komendy). NIE daje bypassu.
+    description: Alerty i wszystkie komendy. Antycheat dalej sprawdza tego gracza.
     default: op
     children:
       vexorac.alerts: true
@@ -27,6 +27,7 @@ permissions:
       vexorac.command.info: true
       vexorac.command.reset: true
       vexorac.command.reload: true
+      vexorac.command.ustaw: true
       vexorac.command.debug: true
       vexorac.command.name: true
       vexorac.command.prefix: true
@@ -42,53 +43,56 @@ permissions:
     description: Widzi BossBar antycheata
     default: op
   vexorac.command.bossbar:
-    description: /ac bossbar - pokaz/ukryj BossBar
+    description: /ac bossbar - pokazuje albo chowa BossBar
     default: op
   vexorac.command.alerts:
-    description: /ac alerts - wlacza alerty, /ac alerts off - wylacza
+    description: /ac alerts - włącza albo wyłącza alerty na czacie
     default: op
   vexorac.command.info:
-    description: /ac info <gracz>
+    description: /ac info <gracz> - co antycheat wie o graczu
     default: op
   vexorac.command.reset:
-    description: /ac reset <gracz>
+    description: /ac reset <gracz> - zeruje licznik wykryć
     default: op
   vexorac.command.reload:
-    description: /ac reload
+    description: /ac reload - wczytuje zmienione ustawienia
+    default: op
+  vexorac.command.ustaw:
+    description: Zmienianie wszystkich ustawień w /ac gui i komendami (licencji i tak nie da się usunąć)
     default: op
   vexorac.command.debug:
-    description: /ac debug
+    description: /ac debug - pokazuje na czacie, co liczy antycheat
     default: op
   vexorac.command.name:
-    description: /ac name - zmiana nazwy antycheata
+    description: /ac nazwa - zmienia nazwę antycheata
     default: op
   vexorac.command.prefix:
-    description: /ac prefix - zmiana prefixu
+    description: /ac prefix - zmienia początek wiadomości
     default: op
   vexorac.command.reason:
-    description: /ac reason - zmiana powodu bana
+    description: /ac reason - zmienia powód bana
     default: op
   vexorac.command.message:
-    description: /ac message - zmiana wiadomosci
+    description: /ac message - zmienia wiadomości
     default: op
   vexorac.command.acces:
-    description: /ac acces - aktywuje plugin licencja
+    description: /ac acces - włącza plugin kluczem licencji
     default: op
   vexorac.command.id:
     description: /ac id - pokazuje ID serwera
     default: op
   vexorac.command.testuj:
-    description: /ac testuj - tryb nauki (uczy sie co jest poprawne, bez banow)
+    description: /ac testuj - tryb nauki, bez banów
     default: op
   vexorac.admin:
-    description: Stara permisja - daje wszystkie komendy /ac
+    description: Dawne uprawnienie, daje wszystkie komendy /ac
     default: op
   vexorac.noban:
-    description: Antycheat pokazuje alerty o graczu, ale go nie banuje
+    description: Antycheat pokazuje alerty o tym graczu, ale go nie banuje
     default: op
   vexorac.gwiazdka.test:
-    description: Nie nadawaj. Po niej antycheat poznaje, ze ktos ma gwiazdke, a nie prawdziwy bypass
+    description: Nie nadawaj. Po tym antycheat poznaje, że ktoś ma gwiazdkę, a nie prawdziwy bypass
     default: false
   vexorac.bypass:
-    description: Antycheat calkiem ignoruje gracza (tylko do testow / zaufanych)
+    description: Antycheat w ogóle nie sprawdza tego gracza (tylko dla zaufanych)
     default: false

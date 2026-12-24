@@ -51,9 +51,9 @@ public final class CombatCheck implements Listener {
          if (var1.getCause() == DamageCause.ENTITY_ATTACK) {
             if (var1.getEntity() instanceof LivingEntity var26) {
                if (var2.getGameMode() == GameMode.CREATIVE || var2.getGameMode() == GameMode.SPECTATOR) {
-                  this.debug(var2, "<gray>pominiety: jestes w kreatywie");
+                  this.debug(var2, "<gray>pominięty: jesteś w kreatywie");
                } else if (Vexorac.bypass(var2)) {
-                  this.debug(var2, "<gray>pominiety: masz vexorac.bypass");
+                  this.debug(var2, "<gray>pominięty: masz vexorac.bypass");
                } else {
                   PlayerData var27 = this.plugin.data(var2);
                   int var5 = Bukkit.getCurrentTick();
@@ -82,7 +82,7 @@ public final class CombatCheck implements Listener {
                         double var7 = var27.addBuffer(CheckType.CRITICALS, 1.0);
                         if (var7 >= 3.0) {
                            var27.setBuffer(CheckType.CRITICALS, 1.0);
-                           this.plugin.violations().flag(var2, var27, CheckType.CRITICALS, "krytyk bez skoku");
+                           this.plugin.violations().flag(var2, var27, CheckType.CRITICALS, "zadaje krytyka bez skoku");
                         }
                      } else if (var1.isCritical()) {
                         var27.addBuffer(CheckType.CRITICALS, -0.5);
@@ -95,7 +95,7 @@ public final class CombatCheck implements Listener {
                      if (!(var26 instanceof Player)) {
                         String var28 = this.skipReason(var26);
                         if (var28 != null) {
-                           this.debug(var2, "<gray>pominiety mob: " + var28);
+                           this.debug(var2, "<gray>pominięty mob: " + var28);
                            return;
                         }
                      }
@@ -118,7 +118,7 @@ public final class CombatCheck implements Listener {
                            double var_reachMax = var_kf != null ? var_kf.reachMax : var29.d("max-distance", 3.1);
                            double var17 = var_reachMax + var15 + this.fast(var26);
                            double var19 = var17 + var29.d("leniency", 0.3);
-                           String var21 = String.format("%.2f kratki (ping %d)", var11, var2.getPing());
+                           String var21 = String.format("bije z %.2f kratki (ping %d)", var11, var2.getPing());
                            if (var11 > var19) {
                               double var22 = var27.addBuffer(CheckType.REACH, 1.0);
                               if (var29.b("cancel-hits", true)) {
@@ -148,7 +148,7 @@ public final class CombatCheck implements Listener {
                                  var27.setBuffer(CheckType.REACH, 0.5);
                                  this.plugin
                                     .violations()
-                                    .flag(var2, var27, CheckType.REACH, var21 + " raz za razem", var27.repeat(CheckType.REACH, 60000L) >= 3);
+                                    .flag(var2, var27, CheckType.REACH, var21 + ", raz za razem", var27.repeat(CheckType.REACH, 60000L) >= 3);
                               } else {
                                  this.plugin.violations().alertOnly(var2, var27, CheckType.REACH, var21 + " - cios zablokowany");
                               }
@@ -201,7 +201,7 @@ public final class CombatCheck implements Listener {
                               // Kazdy taki zablokowany cios (ghost hit) ma sie TERAZ wyswietlac na AC I liczyc do bana.
                               // flag() -> HITBOX jest w ALERTOWE (alert) + POTWIERDZ need=1 (od razu) + liczy sie do 5 wykryc = tempban 7d.
                               // Bramka buffer>=0.5 ponizej chroni przed pojedyncza falszywka (musi byc juz wczesniejszy chybiony cios).
-                              this.plugin.violations().flag(var2, var27, CheckType.HITBOX, "bije z powiekszonym hitboxem (ghost hit)");
+                              this.plugin.violations().flag(var2, var27, CheckType.HITBOX, "trafia obok gracza (powiększony hitbox)");
                            }
 
                            if (!var39) {
@@ -221,7 +221,7 @@ public final class CombatCheck implements Listener {
                            }
                         }
                      } else {
-                        this.debug(var2, "<gray>pominiety: pojazd");
+                        this.debug(var2, "<gray>pominięty: pojazd");
                      }
                   }
                }
@@ -299,7 +299,7 @@ public final class CombatCheck implements Listener {
                   this.plugin
                      .getLogger()
                      .warning(
-                        "Dokladne hitboxy nie zgadzaja sie z gra (" + this.niezgodne + "/" + (this.zgodne + this.niezgodne) + "), zostaje zwykle sprawdzanie."
+                        "Dokładne hitboxy nie zgadzają się z grą (" + this.niezgodne + "/" + (this.zgodne + this.niezgodne) + "), zostaje zwykłe sprawdzanie."
                      );
                }
 
@@ -352,7 +352,7 @@ public final class CombatCheck implements Listener {
                               var1,
                               var2,
                               var34,
-                              var40 ? "bije z za daleka" : (var41 ? "bije przez blok" : (var29 ? "lekko powiększony hitbox" : "bije obok gracza")),
+                              var40 ? "bije ze zbyt dużej odległości" : (var41 ? "bije przez blok" : (var29 ? "lekko powiększony hitbox" : "bije obok gracza")),
                               var2.repeat(var34, 120000L) >= 2
                            );
                         return true;
@@ -442,7 +442,7 @@ public final class CombatCheck implements Listener {
          if (var10 > var6.d("min-angle", 70.0)) {
             var5 = true;
             if (var2.addBuffer(CheckType.MULTIAURA, 1.0) >= 2.0) {
-               this.plugin.violations().flag(var1, var2, CheckType.MULTIAURA, String.format("2 cele w 1 ticku, kąt %.0f°", var10), var10 > 120.0);
+               this.plugin.violations().flag(var1, var2, CheckType.MULTIAURA, String.format("bije 2 cele w jednym ticku (kąt %.0f°)", var10), var10 > 120.0);
             }
          }
       }
@@ -459,13 +459,13 @@ public final class CombatCheck implements Listener {
          return "check-mobs: false";
       } else if (!(var1 instanceof ComplexLivingEntity) && !(var1 instanceof ComplexEntityPart)) {
          if (var2.section != null && var2.section.getStringList("ignored-mobs").stream().anyMatch(var1x -> var1x.equalsIgnoreCase(var1.getType().name()))) {
-            return "na liscie ignored-mobs";
+            return "na liście ignored-mobs";
          } else if (var1.isInvisible()) {
             return "niewidzialny (custom model)";
          } else if (var1.customName() != null) {
-            return "ma wlasna nazwę (boss / mob z pluginu)";
+            return "ma własną nazwę (boss / mob z pluginu)";
          } else if (!var1.getPassengers().isEmpty()) {
-            return "ma pasazera";
+            return "ma pasażera";
          } else {
             AttributeInstance var3 = var1.getAttribute(Attribute.SCALE);
             return var3 != null && Math.abs(var3.getValue() - 1.0) > 0.001 ? "zmieniony rozmiar" : null;

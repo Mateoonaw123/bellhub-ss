@@ -71,6 +71,6 @@ final class Sciana implements Listener {
         Long ost = this.alert.get(p.getUniqueId());
         if (q.size() < Math.max(PROB, this.plugin.konfigAC().phasePod - 1) || ost != null && now - ost < 1000L) return;
         this.alert.put(p.getUniqueId(), now);
-        this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.PHASE, "wchodzi w sciane (" + q.size() + " prob w 4 sekundy)");
+        this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.PHASE, "próbuje przejść przez ścianę (" + q.size() + " razy w 4 sekundy)");
     }
 }

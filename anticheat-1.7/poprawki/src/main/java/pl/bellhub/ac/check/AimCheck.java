@@ -106,9 +106,9 @@ public final class AimCheck implements Listener {
             if (n5 >= n7) {
                playerData.aimFails[n2] = 0;
                if (bl4) {
-                  this.flag(player, playerData, n, "aim assist: w walce obroty nie są z myszki", true);
+                  this.flag(player, playerData, n, "aim assist: w walce celownikiem nie rusza myszka", true);
                } else if (!bl2) {
-                  this.flag(player, playerData, n, "obroty bez kroku myszki (wyliczane przez cheata)", false);
+                  this.flag(player, playerData, n, "celownikiem rusza program, a nie myszka", false);
                }
             }
          }
@@ -298,7 +298,7 @@ public final class AimCheck implements Listener {
             if (d >= Math.max(0.995, checkSettings.d("formula", 0.99))) {
                playerData.reakcja.reset();
                playerData.reakcjaPoz = null;
-               this.flag(player, playerData, n, "aim assist: celownik prowadzony przez program", true);
+               this.flag(player, playerData, n, "aim assist: celownik prowadzi program", true);
             } else if (playerData.reakcja.ile() >= 100) {
                double[] dArray = playerData.reakcja.wynik();
                this.plugin
@@ -314,7 +314,7 @@ public final class AimCheck implements Listener {
                if (!(dArray[1] < Math.max(12.0, checkSettings.d("reaction-certainty", 8.0))) && !(dArray[0] < checkSettings.d("reaction-part", 0.5))) {
                   playerData.reakcja.reset();
                   playerData.reakcjaPoz = null;
-                  this.flag(player, playerData, n, "aim assist: celownik reaguje szybciej niż człowiek", true);
+                  this.flag(player, playerData, n, "aim assist: celownik reaguje szybciej, niż potrafi człowiek", true);
                }
             }
          }
@@ -365,7 +365,7 @@ public final class AimCheck implements Listener {
                this.plugin.debug(player, "<red>[aim] celownik wrócił po ciosie o " + (int)d2 + "° (licznik " + n2 + "/" + n3 + ")");
                if (n2 >= n3) {
                   playerData.aimSnapBacks = 0;
-                  this.flag(player, playerData, n, "celownik skacze na cel tylko na cios (silent aim)", true);
+                  this.flag(player, playerData, n, "celownik przeskakuje na gracza tylko na chwilę ciosu (silent aim)", true);
                }
             }
 

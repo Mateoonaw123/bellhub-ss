@@ -88,11 +88,11 @@ public final class BanListaGui implements Listener {
     private void rysuj(Holder h, int stron) {
         ItemStack ramka = GuiMenu.item(Material.RED_STAINED_GLASS_PANE, " ", List.of(), false);
         for (int i = NA_STRONE; i < 54; ++i) h.inv.setItem(i, ramka);
-        if (h.bany.isEmpty()) h.inv.setItem(22, GuiMenu.item(Material.LIME_DYE, "<green><bold>Nikt nie jest zbanowany", List.of("<gray>Tu pojawia sie bany antycheata"), false));
+        if (h.bany.isEmpty()) h.inv.setItem(22, GuiMenu.item(Material.LIME_DYE, "<green><bold>Nikt nie jest zbanowany", List.of("<gray>Tu pojawią się bany od antycheata"), false));
         for (int i = 0; i < NA_STRONE && h.strona * NA_STRONE + i < h.bany.size(); ++i) h.inv.setItem(i, this.glowa(h, i));
         if (h.strona > 0) h.inv.setItem(S_WSTECZ, GuiMenu.item(Material.ARROW, "<white><bold>Nowsze", List.of(), false));
         if (h.strona < stron - 1) h.inv.setItem(S_DALEJ, GuiMenu.item(Material.ARROW, "<white><bold>Starsze", List.of(), false));
-        h.inv.setItem(S_PANEL, GuiMenu.item(Material.NETHER_STAR, "<white><bold>Panel", List.of("<gray>Wroc do /ac gui"), false));
+        h.inv.setItem(S_PANEL, GuiMenu.item(Material.NETHER_STAR, "<white><bold>Panel", List.of("<gray>Wróć do panelu"), false));
     }
 
     private ItemStack glowa(Holder h, int slot) {
@@ -100,11 +100,11 @@ public final class BanListaGui implements Listener {
         boolean pewny = h.doOdbanowania == slot;
         List<String> lore = new ArrayList<String>();
         lore.add("<gray>Za: <red>" + GuiMenu.esc(b.check()));
-        if (!b.powod().isBlank()) lore.add("<gray>Co zrobil: <white>" + GuiMenu.esc(b.powod().length() > 60 ? b.powod().substring(0, 57) + "..." : b.powod()));
+        if (!b.powod().isBlank()) lore.add("<gray>Co robił: <white>" + GuiMenu.esc(b.powod().length() > 60 ? b.powod().substring(0, 57) + "..." : b.powod()));
         lore.add("<gray>Kiedy: <white>" + b.kiedy());
         lore.add("");
-        lore.add("<yellow>Lewy klik:</yellow> <gray>pokaz jego historie na czacie");
-        lore.add(pewny ? "<red><bold>Kliknij prawym jeszcze raz, aby odbanowac" : "<yellow>Prawy klik:</yellow> <gray>odbanuj");
+        lore.add("<yellow>Lewy klik:</yellow> <gray>pokaż historię na czacie");
+        lore.add(pewny ? "<red><bold>Na pewno? Kliknij prawym jeszcze raz" : "<yellow>Prawy klik:</yellow> <gray>odbanuj");
         ItemStack it = GuiMenu.item(Material.PLAYER_HEAD, (pewny ? "<red>" : "<white>") + "<bold>" + b.nick(), lore, pewny);
         // z UUID, bo szukanie po samym nicku potrafi zatrzymac serwer na zapytanie do Mojanga
         if (b.uuid() != null && it.getItemMeta() instanceof SkullMeta meta) {
@@ -145,7 +145,7 @@ public final class BanListaGui implements Listener {
             }
             this.plugin.violations().odbanuj(b.nick(), b.uuid());
             admin.sendMessage(Kolory.tekst(this.plugin.settings().prefix + "<green>Odbanowano <white>" + b.nick()
-                    + "</white> i wyzerowano jego naruszenia."));
+                    + "</white>. Licznik wykryć tego gracza zaczyna od zera."));
             this.otworz(admin, h.strona);
         }
     }
@@ -155,7 +155,7 @@ public final class BanListaGui implements Listener {
         List<String> linie = this.plugin.violations().historiaGracza(nick, 400);
         String prefix = this.plugin.settings().prefix;
         if (linie.isEmpty()) {
-            komu.sendMessage(Kolory.tekst(prefix + "<gray>Brak wykryc gracza <white>" + GuiMenu.esc(nick)));
+            komu.sendMessage(Kolory.tekst(prefix + "<gray>Antycheat nic nie ma na gracza <white>" + GuiMenu.esc(nick)));
             return;
         }
         Map<String, Integer> ile = new HashMap<String, Integer>();

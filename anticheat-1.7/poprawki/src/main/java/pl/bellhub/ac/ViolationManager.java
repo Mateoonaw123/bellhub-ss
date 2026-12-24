@@ -170,7 +170,7 @@ public final class ViolationManager {
             }
         }
         catch (Exception exception) {
-            this.plugin.getLogger().warning("Nie moge wczytac nauka-testuj.yml: " + exception.getMessage());
+            this.plugin.getLogger().warning("Nie mogę wczytać nauka-testuj.yml: " + exception.getMessage());
         }
     }
 
@@ -180,14 +180,14 @@ public final class ViolationManager {
             Files.createDirectories(dir, new FileAttribute[0]);
             Path p = dir.resolve("nauka-testuj.yml");
             StringBuilder sb = new StringBuilder();
-            sb.append("# Wyuczone (poprawne) maksymalne wartosci - tryb /ac testuj\n");
+            sb.append("# Wyuczone (poprawne) maksymalne wartości - tryb /ac testuj\n");
             for (Map.Entry<CheckType, Double> e : WYUCZONE.entrySet()) {
                 sb.append(((CheckType)e.getKey()).name()).append(": ").append(e.getValue()).append("\n");
             }
             Files.write(p, sb.toString().getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         }
         catch (Exception exception) {
-            this.plugin.getLogger().warning("Nie moge zapisac nauka-testuj.yml: " + exception.getMessage());
+            this.plugin.getLogger().warning("Nie mogę zapisać nauka-testuj.yml: " + exception.getMessage());
         }
     }
 
@@ -281,7 +281,7 @@ public final class ViolationManager {
                 } catch (Exception ignore) {}
             }
         } catch (Exception e) {
-            this.plugin.getLogger().warning("Nie moge wczytac naruszenia.yml: " + e.getMessage());
+            this.plugin.getLogger().warning("Nie mogę wczytać naruszenia.yml: " + e.getMessage());
         }
     }
 
@@ -292,7 +292,7 @@ public final class ViolationManager {
             Path dir = this.plugin.getDataFolder().toPath();
             Files.createDirectories(dir, new FileAttribute[0]);
             long now = System.currentTimeMillis();
-            StringBuilder sb = new StringBuilder("# Trwaly licznik naruszen PER CHEAT (uuid|cheat: VL). Prog bana z anticheat.yml.\n");
+            StringBuilder sb = new StringBuilder("# Trwały licznik naruszeń PER CHEAT (uuid|cheat: VL). Próg bana z anticheat.yml.\n");
             for (Map.Entry<UUID, EnumMap<CheckType, double[]>> e : this.vlBan.entrySet()) {
                 for (CheckType t : e.getValue().keySet()) {
                     double v = this.vlTeraz(e.getKey(), t, now);
@@ -306,7 +306,7 @@ public final class ViolationManager {
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
             this.naruszeniaDirty = false;
         } catch (Exception e) {
-            this.plugin.getLogger().warning("Nie moge zapisac naruszenia.yml: " + e.getMessage());
+            this.plugin.getLogger().warning("Nie mogę zapisać naruszenia.yml: " + e.getMessage());
         }
     }
 
@@ -362,7 +362,7 @@ public final class ViolationManager {
                 String naglowek = e.getKey().endsWith(".csv") && !Files.exists(f) ? CSV_NAGLOWEK : "";
                 Files.writeString(f, naglowek + e.getValue(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             } catch (IOException ex) {
-                this.plugin.getLogger().warning("Nie moge zapisac " + e.getKey() + ": " + ex.getMessage());
+                this.plugin.getLogger().warning("Nie mogę zapisać " + e.getKey() + ": " + ex.getMessage());
             }
         }
     }
@@ -383,7 +383,7 @@ public final class ViolationManager {
             try {
                 if (Files.exists(p)) wynik.addAll(Files.readAllLines(p, StandardCharsets.UTF_8));
             } catch (IOException ex) {
-                this.plugin.getLogger().warning("Nie moge odczytac " + p.getFileName() + ": " + ex.getMessage());
+                this.plugin.getLogger().warning("Nie mogę odczytać " + p.getFileName() + ": " + ex.getMessage());
             }
         }
         return wynik;
@@ -416,7 +416,7 @@ public final class ViolationManager {
                 com.destroystokyo.paper.profile.PlayerProfile profil = Bukkit.createProfile(uuid, nick);
                 if (lista.isBanned(profil)) lista.pardon(profil);
             } catch (RuntimeException ex) {
-                this.plugin.getLogger().warning("Nie moge zdjac bana serwera z " + nick + ": " + ex);
+                this.plugin.getLogger().warning("Nie mogę zdjąć bana serwera z " + nick + ": " + ex);
             }
         });
         this.dopisz("historia.log", "[" + LocalDateTime.now().format(TIME) + "] " + nick + " (" + (uuid == null ? "" : uuid) + ") | ODBANOWANY\n");
@@ -437,7 +437,7 @@ public final class ViolationManager {
                 viewer.sendMessage(c);
             }
         }
-        Bukkit.getConsoleSender().sendMessage(c);
+        Bukkit.getConsoleSender().sendMessage(Slowa.konsola(c));
     }
 
     /** Nazwa antycheata z configu (do prefixu alertow). */
@@ -486,7 +486,7 @@ public final class ViolationManager {
             String nazwa = this.plugin.konfigAC() != null ? this.plugin.konfigAC().nazwaBezpieczna(checkType) : checkType.nazwaAlert();
             net.kyori.adventure.text.Component tytul = Kolory.tekst("<red><bold>⚠ " + this.mm.escapeTags(this.nazwaAC()) + " ⚠</bold></red>");
             net.kyori.adventure.text.Component pod = Kolory.tekst("<white>" + this.mm.escapeTags(winowajca.getName())
-                    + "</white> <gray>zbanowany za</gray> <yellow>" + this.mm.escapeTags(nazwa) + "</yellow>");
+                    + "</white> <gray>dostaje bana za</gray> <yellow>" + this.mm.escapeTags(nazwa) + "</yellow>");
             net.kyori.adventure.title.Title t = net.kyori.adventure.title.Title.title(tytul, pod,
                     net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(200),
                             java.time.Duration.ofMillis(2500), java.time.Duration.ofMillis(600)));
@@ -498,7 +498,7 @@ public final class ViolationManager {
         } catch (Exception ignore) {}
     }
 
-    private void alertSpec(Player player, CheckType checkType, int x, int prog, String powod) {
+    private void alertSpec(Player player, CheckType checkType, int x, int prog, String powod, boolean liczy) {
         KonfigAC kf = this.plugin.konfigAC();
         // NAZWA checka z fallbackiem (mozg.yml nazwy: -> nazwaAlert() -> klucz); NIGDY pusta/"Unknown".
         String nazwa = kf != null ? kf.nazwaBezpieczna(checkType) : checkType.nazwaAlert();
@@ -515,8 +515,10 @@ public final class ViolationManager {
                     .replace("{cheat}", nazwa)
                     .replace("{typ}", checkType.key())
                     .replace("{uuid}", player.getUniqueId().toString())
+                    .replace("{ping}", String.valueOf(player.getPing()))
                     .replace("{x}", String.valueOf(x))
-                    .replace("{prog}", String.valueOf(prog));
+                    .replace("{prog}", String.valueOf(prog))
+                    .replace("{powod}", powod == null ? "-" : powod);
             c = Kolory.tekst(Kolory.mm(tekst));   // obsluga kodow & (np. &c) na kolory
             linia = tekst;
         } else {
@@ -525,16 +527,21 @@ public final class ViolationManager {
                 + this.mm.escapeTags(nazwa) + "</red> <dark_gray>|</dark_gray> <gray>Alert:</gray> <yellow>"
                 + x + "/" + prog + "</yellow>");
         }
-        // powod i ping sa po najechaniu myszka, klik teleportuje - sama linia zostaje krotka
-        c = c.hoverEvent((HoverEventSource) HoverEvent.showText(Kolory.tekst("<gray>Powod: <white>" + this.mm.escapeTags(powod == null ? "-" : powod)
-                        + "</white>\n<gray>Ping: <white>" + player.getPing() + " ms</white>\n<yellow>Kliknij, aby sie przeteleportowac")))
+        // powod, ping i licznik sa po najechaniu myszka, klik teleportuje - sama linia zostaje krotka
+        boolean banuje = kf == null || kf.banujeFor(checkType);
+        int ping = player.getPing();
+        c = c.hoverEvent((HoverEventSource) HoverEvent.showText(Kolory.tekst("<red><bold>" + this.mm.escapeTags(nazwa) + "</bold></red>"
+                        + "\n<gray>Co robił: <white>" + this.mm.escapeTags(powod == null ? "-" : powod)
+                        + "</white>\n<gray>Ping: " + (ping < 100 ? "<green>" : ping < 250 ? "<yellow>" : "<red>") + ping + " ms"
+                        + "\n<gray>Ban: " + (!banuje ? "<yellow>nie, za to tylko blokuje" : liczy ? "<red>" + x + " z " + prog + " wykryć" : "<yellow>to nie liczy się do bana, tylko zablokowane")
+                        + "\n\n<yellow>Kliknij, aby przenieść się do tego gracza")))
                 .clickEvent(ClickEvent.runCommand("/tp " + player.getName()));
         for (Player viewer : Bukkit.getOnlinePlayers()) {
             if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) {
                 viewer.sendMessage(c);
             }
         }
-        Bukkit.getConsoleSender().sendMessage(Kolory.tekst(this.mm.escapeTags(linia)));
+        Bukkit.getConsoleSender().sendMessage(Kolory.tekst(this.mm.escapeTags(Slowa.konsola(linia))));
         Webhook wh = this.plugin.webhook();
         // ostatnie wykrycie przed banem idzie na Discorda juz jako ban (z zbanuj), zeby nie bylo dwoch wiadomosci
         boolean zarazBan = x >= prog && kf != null && kf.banujeFor(checkType) && !player.hasPermission("vexorac.noban");
@@ -595,7 +602,7 @@ public final class ViolationManager {
         this.naruszeniaDirty = true;
         int c = (int) Math.ceil(nowy);
         // DOKLADNY format: [NAZWA] Gracz: NICK | Check: CHEAT | Alert: X/5 (kazde wykrycie/blokada/setback)
-        this.alertSpec(player, checkType, c, prog, powod);
+        this.alertSpec(player, checkType, c, prog, powod, true);
         this.historia(player, checkType, powod, c, false, ruch);
         this.historiaDetal(player, checkType, powod, nowy, false, true);
         // ZAMROZENIE: kto zbliza sie do bana, stoi w miejscu (tylko checki, ktore moga banowac)
@@ -621,7 +628,7 @@ public final class ViolationManager {
         }
         if (!koniec) return false;
         // gdy na ostatnim poziomie jest wlasna komenda bana, uzywamy jej ZAMIAST ogolnej (bez podwojnego bana)
-        return this.zbanuj(player, playerData, checkType, prog + "/" + prog + " naruszen (" + checkType.display() + ")", powod, prog, kara, null);
+        return this.zbanuj(player, playerData, checkType, prog + "/" + prog + " wykryć (" + checkType.display() + ")", powod, prog, kara, null);
     }
 
     private static String pierwszeSlowo(String cmd) {
@@ -642,14 +649,14 @@ public final class ViolationManager {
         if (nazwa.isEmpty()) return false;
         if (Bukkit.getCommandMap().getCommand(nazwa) == null) {
             if (this.nieznaneKomendy.add(nazwa)) {
-                this.plugin.getLogger().warning("Serwer nie zna komendy \"" + nazwa + "\" (ustawienie: " + skad + "). Popraw ja w mozg.yml.");
+                this.plugin.getLogger().warning("Serwer nie zna komendy \"" + nazwa + "\" (ustawienie: " + skad + "). Popraw ją w pliku mozg.yml.");
             }
             return false;
         }
         try {
             return Bukkit.dispatchCommand((CommandSender) Bukkit.getConsoleSender(), c);
         } catch (RuntimeException ex) {
-            this.plugin.getLogger().warning("Komenda \"" + c + "\" (ustawienie: " + skad + ") zakonczyla sie bledem: " + ex);
+            this.plugin.getLogger().warning("Komenda \"" + c + "\" (ustawienie: " + skad + ") zakończyła się błędem: " + ex);
             return false;
         }
     }
@@ -658,7 +665,7 @@ public final class ViolationManager {
     private boolean zbanuj(Player player, PlayerData playerData, CheckType checkType, String opis, String powod, int prog, String wlasnaKomenda, Component ogloszenie) {
         UUID id = player.getUniqueId();
         if (player.hasPermission("vexorac.noban")) {
-            this.naglosnij(player.getName() + " | dostalby bana (" + opis + "), ale ma uprawnienie vexorac.noban");
+            this.naglosnij(player.getName() + " miałby teraz bana (" + opis + "), ale ma uprawnienie vexorac.noban");
             EnumMap<CheckType, double[]> vm = this.vlBan.get(id);
             if (vm != null) vm.remove(checkType);
             this.naruszeniaDirty = true;
@@ -668,7 +675,7 @@ public final class ViolationManager {
         this.plugin.markBan();
         this.plugin.bossBar().ban();
         if (ogloszenie != null) this.rozeslij(ogloszenie);
-        else this.naglosnij(player.getName() + " | AUTOMATIC BAN | " + prog + "/" + prog + " za " + checkType.display());
+        else this.naglosnij(player.getName() + " dostaje automatycznego bana za " + checkType.display() + " (" + prog + "/" + prog + ")");
         this.historia(player, checkType, opis, prog, true, false);
         this.historiaDetal(player, checkType, powod, prog, true, true);
         this.tytulBan(player, checkType);
@@ -694,7 +701,7 @@ public final class ViolationManager {
                 playerData.banned = false;
                 this.plugin.data(dalej).banned = false;
                 if (!toBan(cmd)) return;    // ktos celowo ustawil lagodniejsza kare niz ban
-                this.plugin.getLogger().warning("Komenda bana \"" + cmd + "\" nie wyrzucila gracza " + dalej.getName() + ". Banuje zwyklym banem serwera.");
+                this.plugin.getLogger().warning("Komenda bana \"" + cmd + "\" nie wyrzuciła gracza " + dalej.getName() + ", więc daję zwykłego bana serwera.");
                 this.banZapasowy(dalej, this.plugin.data(dalej), dni);
             }, 60L);
         });
@@ -715,7 +722,7 @@ public final class ViolationManager {
             player.ban("Cheaty - " + this.nazwaAC(), dni > 0 ? Duration.ofDays(dni) : (Duration) null, this.nazwaAC(), true);
         } catch (RuntimeException ex) {
             playerData.banned = false;
-            this.plugin.getLogger().warning("Nie udalo sie zbanowac " + nick + ": " + ex);
+            this.plugin.getLogger().warning("Nie udało się zbanować " + nick + ": " + ex);
         }
     }
 
@@ -733,13 +740,12 @@ public final class ViolationManager {
             return false;
         }
         int dur = (int) Math.round(sekundy);
-        // DOKLADNY format spec: [VEXORAC] Gracz: NICK | Check: Fly | Reason: Airborne Violation | Duration: 2s | Action: BAN
+        // DOKLADNY format spec: [NAZWA] Gracz: NICK | Check: Fly | Powód: latał bez przerwy przez 2 sekundy | Kara: BAN
         String linia = "<gold>[" + this.mm.escapeTags(this.nazwaAC()) + "]</gold> <gray>Gracz:</gray> <white>"
                 + this.mm.escapeTags(player.getName()) + "</white> <dark_gray>|</dark_gray> <gray>Check:</gray> <red>Fly</red>"
-                + " <dark_gray>|</dark_gray> <gray>Reason:</gray> <red>Airborne Violation</red>"
-                + " <dark_gray>|</dark_gray> <gray>Duration:</gray> <yellow>" + dur + "s</yellow>"
-                + " <dark_gray>|</dark_gray> <gray>Action:</gray> <red>BAN</red>";
-        boolean ban = this.zbanuj(player, playerData, CheckType.FLY, "Airborne Violation, " + dur + "s", "Fly (Airborne Violation)",
+                + " <dark_gray>|</dark_gray> <gray>Powód:</gray> <red>latał bez przerwy przez " + Slowa.ile(dur, "sekundę", "sekundy", "sekund") + "</red>"
+                + " <dark_gray>|</dark_gray> <gray>Kara:</gray> <red><bold>BAN</bold></red>";
+        boolean ban = this.zbanuj(player, playerData, CheckType.FLY, "latał bez przerwy przez " + Slowa.ile(dur, "sekundę", "sekundy", "sekund"), "latał bez przerwy przez " + Slowa.ile(dur, "sekundę", "sekundy", "sekund"),
                 this.progBan(CheckType.FLY), null, Kolory.tekst(linia));
         if (ban && diagnostyka != null && !diagnostyka.isEmpty()) {
             this.dopisz("historia.log", "    diagnostyka: " + diagnostyka.replace('\n', ' ') + "\n");
@@ -751,7 +757,7 @@ public final class ViolationManager {
         for (Player viewer : Bukkit.getOnlinePlayers()) {
             if (ViolationManager.seesAlerts(viewer) && !this.alertsDisabled.contains(viewer.getUniqueId())) viewer.sendMessage(c);
         }
-        Bukkit.getConsoleSender().sendMessage(c);
+        Bukkit.getConsoleSender().sendMessage(Slowa.konsola(c));
     }
 
     private static boolean lewituje(LivingEntity e) {
@@ -804,7 +810,7 @@ public final class ViolationManager {
         }
         Long evUntil = EVENTOWKA.get(playerData);
         if (evUntil != null && System.currentTimeMillis() < evUntil) {
-            this.plugin.debug(player, "<gray>[eventowka] pominiete - gracz pod wplywem eventowki (" + checkType.display() + ")");
+            this.plugin.debug(player, "<gray>[eventówka] pominięte, bo działa na gracza eventówka (" + checkType.display() + ")");
             return;
         }
         Long l2;
@@ -814,7 +820,7 @@ public final class ViolationManager {
             return;
         }
         if (LICZA_SZYBKOSC.contains(checkType) && (this.plugin.zacina(player) || this.plugin.laguje(player))) {
-            this.plugin.debug(player, "<gray>[lag] pominiete: " + checkType.display() + " (" + object + ")");
+            this.plugin.debug(player, "<gray>[lag] pominięte: " + checkType.display() + " (" + object + ")");
             return;
         }
         // predkosc na elytrze jest liczona z tickow serwera, a po lagu kilka tickow gracza przychodzi naraz
@@ -838,7 +844,7 @@ public final class ViolationManager {
         KonfigAC kf = this.plugin.konfigAC();
         boolean oczywisty = checkType == CheckType.REACH && kf != null && wartosc > kf.reachMax + 0.6;
         if (!oczywisty && this.lewitacja(player, playerData, l)) {
-            this.plugin.debug(player, "<gray>[knock] pominiete: lewitacja / lod na patyku (" + checkType.display() + ")");
+            this.plugin.debug(player, "<gray>[odrzut] pominięte, bo działa lewitacja albo lód na patyku (" + checkType.display() + ")");
             return;
         }
         if (trybNauki) {
@@ -850,13 +856,13 @@ public final class ViolationManager {
                     this.zapiszNauke();
                 }
             }
-            this.plugin.debug(player, "<aqua>[nauka] zapamietane jako POPRAWNE: " + checkType.display() + " " + (Double.isNaN(wartosc) ? "" : String.valueOf(wartosc)));
+            this.plugin.debug(player, "<aqua>[nauka] zapamiętane jako poprawne: " + checkType.display() + " " + (Double.isNaN(wartosc) ? "" : String.valueOf(wartosc)));
             return;
         }
         Double prog = WYUCZONE.get(checkType);
         if (prog != null && checkType == CheckType.REACH) prog = Math.min(prog, NAUKA_REACH_MAX);
         if (prog != null && !Double.isNaN(wartosc) && wartosc <= prog + 1.0E-4) {
-            this.plugin.debug(player, "<gray>[nauka] pominiete (wyuczone jako poprawne): " + checkType.display() + " " + wartosc + " <= " + prog);
+            this.plugin.debug(player, "<gray>[nauka] pominięte (wyuczone jako poprawne): " + checkType.display() + " " + wartosc + " <= " + prog);
             return;
         }
         ArrayDeque hist = (ArrayDeque)SETBACK_HIST.computeIfAbsent(playerData, k -> new EnumMap(CheckType.class)).computeIfAbsent(checkType, k -> new ArrayDeque());
@@ -881,7 +887,7 @@ public final class ViolationManager {
                 q.removeFirst();
             }
             if (q.size() < n) {
-                this.alertOnly(player, playerData, checkType, (String)object + (String)(checkType == CheckType.TRIGGERBOT ? " (tylko ostrzezenie)" : " (ostrzezenie " + q.size() + "/" + need + ")"));
+                this.alertOnly(player, playerData, checkType, (String)object + (String)(checkType == CheckType.TRIGGERBOT ? " (tylko ostrzeżenie)" : " (ostrzezenie " + q.size() + "/" + need + ")"));
                 return;
             }
         }
@@ -912,7 +918,7 @@ public final class ViolationManager {
     /** Zalewa serwer pakietami: nadmiar jest juz wyrzucony, tu zostaje alert i licznik do bana. */
     public void spam(Player player, PlayerData playerData, String string, boolean bl) {
         if (playerData.banned || !this.plugin.panelAktywny(CheckType.PACKETSPAM)) return;
-        String powod = "zalewa serwer pakietami: " + string;
+        String powod = "zalewa serwer pakietami (" + string + ")";
         if (bl) this.alertRuchBan(player, playerData, CheckType.PACKETSPAM, powod);
         else this.blokada(player, playerData, CheckType.PACKETSPAM, powod);
     }
@@ -960,7 +966,7 @@ public final class ViolationManager {
         if (lb != null && now - lb < thr) return;
         bm.put(checkType, now);
         double vl = this.vlTeraz(id, checkType, now);
-        this.alertSpec(player, checkType, (int) Math.ceil(vl), this.progBan(checkType), powod);
+        this.alertSpec(player, checkType, (int) Math.ceil(vl), this.progBan(checkType), powod, false);
         this.historiaDetal(player, checkType, powod, vl, false, false);
     }
 
@@ -987,7 +993,7 @@ public final class ViolationManager {
 
     private final Map<UUID, EnumMap<CheckType, Integer>> wykryciaWLagu = new java.util.concurrent.ConcurrentHashMap<UUID, EnumMap<CheckType, Integer>>();
 
-    private String przyLagu(Player p) { return " - przy duzym lagu (ping " + this.plugin.ping(p) + ")"; }
+    private String przyLagu(Player p) { return " (gracz ma laga, ping " + this.plugin.ping(p) + ")"; }
 
     /** Gracz z lagiem: blokujemy i pokazujemy wszystko, ale do bana liczy sie tylko co ktores wykrycie. */
     private boolean darowane(Player p, CheckType t) {
@@ -1026,7 +1032,7 @@ public final class ViolationManager {
             Bukkit.dispatchCommand((CommandSender)Bukkit.getConsoleSender(), (String)string3);
         }
         catch (RuntimeException runtimeException) {
-            this.plugin.getLogger().warning("Komenda bana nie zadzialala: " + String.valueOf(runtimeException));
+            this.plugin.getLogger().warning("Komenda bana nie zadziałała: " + String.valueOf(runtimeException));
             return false;
         }
         Bukkit.getScheduler().runTaskLater((Plugin)this.plugin, () -> {
@@ -1048,11 +1054,11 @@ public final class ViolationManager {
     public String banInfo() {
         Settings settings = this.plugin.settings();
         KonfigAC k = this.plugin.konfigAC();
-        if (k == null) return "Bany: brak konfiguracji.";
+        if (k == null) return "Bany: nie wczytano jeszcze ustawień.";
         String nazwa = pierwszeSlowo(k.banKomenda);
         boolean jest = Bukkit.getCommandMap().getCommand(nazwa) != null;
-        return "Ban na " + k.dniBana + " dni po " + k.progBan + " wykryciach tego samego cheata, komenda: " + nazwa
-                + (jest ? " (serwer ja zna)." : " - UWAGA: serwer jej NIE ZNA, uzyje " + (this.coreReady(settings) ? "komendy z BellCore." : "zwyklego bana serwera."));
+        return "Ban na " + (k.dniBana <= 0 ? "zawsze" : Slowa.dni(k.dniBana)) + " po " + Slowa.ile(k.progBan, "wykryciu", "wykryciach", "wykryciach") + " tego samego cheata, komendą \"" + nazwa + "\""
+                + (jest ? "." : ". UWAGA: serwer nie zna tej komendy, więc użyję " + (this.coreReady(settings) ? "komendy z BellCore." : "zwykłego bana serwera."));
     }
 
     public static boolean seesAlerts(Player player) {
@@ -1065,7 +1071,7 @@ public final class ViolationManager {
             if (!ViolationManager.seesAlerts(player)) continue;
             player.sendMessage(component);
         }
-        Bukkit.getConsoleSender().sendMessage(component);
+        Bukkit.getConsoleSender().sendMessage(Slowa.konsola(component));
     }
 
     private boolean alert(Player player, PlayerData playerData, CheckType checkType, double d, String string, long l) {
@@ -1075,7 +1081,7 @@ public final class ViolationManager {
         }
         playerData.lastAlert.put(checkType, l);
         double vl = this.vlTeraz(player.getUniqueId(), checkType, l);
-        this.alertSpec(player, checkType, (int) Math.ceil(vl), this.progBan(checkType), string);
+        this.alertSpec(player, checkType, (int) Math.ceil(vl), this.progBan(checkType), string, false);
         this.historiaDetal(player, checkType, string, vl, false, false);
         return true;
     }
@@ -1147,7 +1153,7 @@ public final class ViolationManager {
             Files.writeString(pathO, (CharSequence)stringBuilder, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         }
         catch (IOException iOException) {
-            this.plugin.getLogger().warning("Nie moge zapisac violations.log: " + iOException.getMessage());
+            this.plugin.getLogger().warning("Nie mogę zapisać violations.log: " + iOException.getMessage());
         }
     }
 }

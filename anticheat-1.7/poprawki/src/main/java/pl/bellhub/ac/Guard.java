@@ -35,7 +35,7 @@ public final class Guard {
     public static String check(Object plugin) {
         try {
             java.io.File file = oryginalnyJar(plugin);
-            if (file == null || !file.isFile()) return "nie moge znalezc pliku jar (" + file + ")";
+            if (file == null || !file.isFile()) return "nie mogę znaleźć pliku jar (" + file + ")";
             byte[] sig;
             String canon;
             try (JarFile jar = new JarFile(file)) {
@@ -49,10 +49,10 @@ public final class Guard {
             Signature v = Signature.getInstance("SHA256withRSA");
             v.initVerify(key);
             v.update(canon.getBytes(StandardCharsets.UTF_8));
-            if (!v.verify(sig)) return "podpis sie nie zgadza - pliki w srodku zostaly zmienione";
+            if (!v.verify(sig)) return "podpis się nie zgadza - pliki w środku zostały zmienione";
             return null;
         } catch (Exception e) {
-            return "blad sprawdzania podpisu: " + e;
+            return "błąd sprawdzania podpisu: " + e;
         }
     }
 

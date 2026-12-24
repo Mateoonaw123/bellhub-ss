@@ -83,7 +83,7 @@ public final class KonfigAC {
     public volatile long scaffoldOknoMs;
 
     // odrzut, celownik, ekwipunek, stawianie i kopanie
-    public volatile double jazdaZapas, kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, strafeNadmiar, speedWoda, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile double jazdaZapas, kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, auraPewnosc, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, strafeNadmiar, speedWoda, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
     public volatile int kbIle, kbOddaj, auraCele, skokIle, auraProste, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja,
             badIle, kolejnoscIle, machanieIle, sprintTicki, lodkaTicki, rzutyNaSekunde;
     public volatile long kbZapasMs;
@@ -133,6 +133,7 @@ public final class KonfigAC {
         new Prog("checki.aimlock.ciosy-z-przelaczanym-sprintem", 2, 1, 20, (k, v) -> k.sprintIle = (int) v),
         new Prog("checki.aimlock.kroki-w-inna-strone", 8, 5, 16, (k, v) -> k.krokIle = (int) v),
         new Prog("checki.aimlock.proste-tory-celownika", 5, 3, 30, (k, v) -> k.auraProste = (int) v),
+        new Prog("checki.aimlock.pewnosc-aury", 0.7, 0.6, 10, (k, v) -> k.auraPewnosc = v),
         new Prog("checki.aimlock.max-dryf-celownika", 0.075, 0.02, 0.09, (k, v) -> k.auraDryf = v),
         new Prog("checki.cheststealer.przedmioty-naraz", 3, 2, 54, (k, v) -> k.skrzyniaNaraz = (int) v),
         new Prog("checki.cheststealer.przedmioty-na-sekunde", 15, 5, 100, (k, v) -> k.skrzyniaNaSekunde = (int) v),
@@ -293,7 +294,7 @@ public final class KonfigAC {
         this.komendaCheck.clear(); this.wiadomoscCheck.clear(); this.nazwyFallback.clear(); this.punishmenty.clear();
     }
 
-    private static YamlConfiguration zTekstu(String tekst) {
+    static YamlConfiguration zTekstu(String tekst) {
         YamlConfiguration c = new YamlConfiguration();
         try { c.loadFromString(tekst); }
         catch (InvalidConfigurationException e) { throw new IllegalStateException(e); }
@@ -307,7 +308,7 @@ public final class KonfigAC {
             c.load(f);
             return c;
         } catch (IOException | InvalidConfigurationException e) {
-            this.log.severe("Blad w pliku " + f.getName() + " - zostaja poprzednie ustawienia. Popraw plik i wpisz /ac reload. "
+            this.log.severe("Jest błąd w pliku " + f.getName() + ", więc zostają poprzednie ustawienia. Popraw go i wpisz /ac reload. "
                     + String.valueOf(e.getMessage()).lines().limit(4L).reduce("", (a, b) -> a + "\n  " + b));
             return null;
         }
@@ -318,7 +319,7 @@ public final class KonfigAC {
             f.getParentFile().mkdirs();
             c.save(f);
         } catch (IOException e) {
-            this.log.warning("Nie moge zapisac " + f.getName() + ": " + e.getMessage());
+            this.log.warning("Nie mogę zapisać " + f.getName() + ": " + e.getMessage());
         }
     }
 
@@ -334,7 +335,7 @@ public final class KonfigAC {
             Files.copy(f.toPath(), new File(this.folderKopie, kiedy + "_" + f.getName()).toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            this.log.warning("Nie moge zrobic kopii " + f.getName() + ": " + e.getMessage());
+            this.log.warning("Nie mogę zrobić kopii " + f.getName() + ": " + e.getMessage());
         }
     }
 
@@ -371,10 +372,15 @@ public final class KonfigAC {
             }
             if (staryMozg) {
                 // nowe ustawienia globalne (np. sekcja discord) maja sie pojawic takze w anticheat.yml
-                YamlConfiguration fab = zTekstu(Szablony.MOZG);
+                // i z nowymi opisami; wartosci wpisane przez admina zostaja
+                YamlConfiguration fab = zTekstu(Szablony.MOZG), ng = zTekstu(Szablony.ANTICHEAT);
+                this.kopia(this.plik);
+                this.przepisz(g, ng);
                 for (String kl : GLOBALNE) {
-                    if (!g.isSet(kl) && fab.isSet(kl)) { g.set(kl, fab.get(kl)); zmG = true; }
+                    if (!g.isSet(kl) && fab.isSet(kl)) ng.set(kl, m.isSet(kl) ? m.get(kl) : fab.get(kl));
                 }
+                g = ng;
+                zmG = true;
             }
             YamlConfiguration ost = this.plikOstatnie.exists() ? this.czytaj(this.plikOstatnie) : null;
             if (ost == null) ost = new YamlConfiguration();
@@ -399,8 +405,9 @@ public final class KonfigAC {
             if (zmM) this.zapisz(m, this.plikMozg);
             if (zmC) this.zapisz(c, this.plikChecki);
             this.zapamietaj(m, c, ost);
+            this.widok = liscie(c, g, m);
         } catch (Exception e) {
-            this.log.warning("Nie moge wczytac ustawien: " + e);
+            this.log.warning("Nie mogę wczytać ustawień: " + e);
             bledy.add(String.valueOf(e.getMessage()));
         }
         return bledy;
@@ -449,11 +456,11 @@ public final class KonfigAC {
             Object o = c.get(p.sciezka);
             double v = o instanceof Number n ? n.doubleValue() : Double.NaN;
             if (Double.isNaN(v)) {
-                this.log.warning(p.sciezka + ": \"" + o + "\" to nie jest liczba, uzywam " + p.domyslna);
+                this.log.warning(p.sciezka + ": \"" + o + "\" to nie jest liczba, używam " + p.domyslna);
                 v = p.domyslna;
             } else if (v < p.min || v > p.max) {
                 double ok = Math.max(p.min, Math.min(p.max, v));
-                this.log.warning(p.sciezka + ": " + v + " jest poza zakresem " + p.min + " - " + p.max + ", uzywam " + ok);
+                this.log.warning(p.sciezka + ": " + v + " jest poza zakresem " + p.min + " - " + p.max + ", używam " + ok);
                 v = ok;
             }
             p.ustaw.accept(this, v);
@@ -485,7 +492,7 @@ public final class KonfigAC {
                         String kom = p.getString(vl, "");
                         if (kom != null && !kom.isBlank()) mapa.put(Integer.parseInt(vl.trim()), kom.trim());
                     } catch (NumberFormatException e) {
-                        this.log.warning("checki." + k + ".punishments: \"" + vl + "\" to nie jest poziom naruszen (liczba)");
+                        this.log.warning("checki." + k + ".punishments: \"" + vl + "\" to nie jest poziom naruszeń (liczba)");
                     }
                 }
                 if (!mapa.isEmpty()) this.punishmenty.put(k, mapa);
@@ -524,7 +531,7 @@ public final class KonfigAC {
             }
             this.zPanelu.remove(klucz);     // plik niesie wybor admina, wiec wygrywa z panelem
             this.kopia(stary);
-            if (!stary.delete()) this.log.warning("Nie moge usunac " + stary.getName());
+            if (!stary.delete()) this.log.warning("Nie mogę usunąć " + stary.getName());
             cokolwiek = true;
         }
         if (cokolwiek) this.log.info("Scalono stare pliki wykrywanie/*.yml w jeden checki.yml (kopie w folderze kopie/).");
@@ -587,7 +594,7 @@ public final class KonfigAC {
                     wl.add(k);
                 }
                 for (String k : BAN_4) nc.set("checki." + k + ".ban.banowac", true);
-                if (!wl.isEmpty()) this.log.info("Vexorac 1.7.108: wlaczone wykrywanie " + String.join(", ", wl) + " (wylaczysz je w /ac gui).");
+                if (!wl.isEmpty()) this.log.info("Vexorac 1.7.108: włączone wykrywanie " + String.join(", ", wl) + " (wyłączysz je w /ac gui).");
             }
         }
         for (Map.Entry<String, Object> e : progi.entrySet()) {
@@ -600,7 +607,7 @@ public final class KonfigAC {
             nm.set(p.sciezka, d);
             nc.set(p.sciezka, d);
         }
-        this.log.info("mozg.yml i wykrywanie/checki.yml przeniesione do nowego ukladu. Stare wersje sa w folderze kopie/.");
+        this.log.info("mozg.yml i wykrywanie/checki.yml przeniesione do nowego układu. Stare wersje są w folderze kopie/.");
         return new YamlConfiguration[]{nm, nc};
     }
 
@@ -647,12 +654,12 @@ public final class KonfigAC {
         if (wygrywaInny) { m.set(k, vi); zm[1] = true; }
         else { inny.set(k, vm); zm[ktory] = true; }
         String nazwa = ktory == 0 ? "anticheat.yml" : "checki.yml";
-        this.log.info("Ustawienie " + k + ": w mozg.yml bylo " + vm + ", w " + nazwa + " " + vi + ". Uzywam " + (wygrywaInny ? vi : vm) + ".");
+        this.log.info("Ustawienie " + k + ": w mozg.yml było " + vm + ", w " + nazwa + " " + vi + ". Używam " + (wygrywaInny ? vi : vm) + ".");
     }
 
     private void zapamietaj(YamlConfiguration m, YamlConfiguration c, YamlConfiguration ost) {
         YamlConfiguration n = new YamlConfiguration();
-        n.options().setHeader(List.of("Plik pomocniczy - nie edytuj. Dzieki niemu antycheat wie, w ktorym pliku ostatnio cos zmieniono."));
+        n.options().setHeader(List.of("Plik pomocniczy - nie edytuj. Dzięki niemu antycheat wie, w którym pliku ostatnio coś zmieniono."));
         for (String k : GLOBALNE) if (m.isSet(k)) n.set(k, m.get(k));
         for (String k : wspolneChecki(m, c)) n.set(k, m.get(k));
         if (!n.saveToString().equals(ost.saveToString())) this.zapisz(n, this.plikOstatnie);
@@ -674,6 +681,80 @@ public final class KonfigAC {
         if (zmM) this.zapisz(m, this.plikMozg);
         if (d != null) this.zapisz(d, drugi);
         if (ost != null) this.zapisz(ost, this.plikOstatnie);
+        this.doWidoku(zmiany);
+    }
+
+    // ===================== ZMIANY Z GRY (/ac gui, /ac ustaw) =====================
+
+    /** Co jest teraz w plikach (sciezka -> wartosc), zeby panel nie czytal ich przy kazdym kliknieciu. */
+    private volatile Map<String, Object> widok = Map.of();
+    public Map<String, Object> widok() { return this.widok; }
+
+    private static Map<String, Object> liscie(YamlConfiguration... pliki) {
+        Map<String, Object> w = new ConcurrentHashMap<String, Object>();
+        for (YamlConfiguration y : pliki) for (String k : y.getKeys(true)) if (!y.isConfigurationSection(k) && y.get(k) != null) w.put(k, y.get(k));
+        return w;
+    }
+
+    private void doWidoku(Map<String, Object> zmiany) {
+        Map<String, Object> w = new ConcurrentHashMap<String, Object>(this.widok);
+        for (Map.Entry<String, Object> e : zmiany.entrySet()) if (e.getValue() == null) w.remove(e.getKey()); else w.put(e.getKey(), e.getValue());
+        this.widok = w;
+    }
+
+    /** Dozwolone zakresy wszystkich progow. */
+    static Map<String, double[]> zakresy() {
+        Map<String, double[]> z = new LinkedHashMap<String, double[]>();
+        for (Prog p : PROGI) z.put(p.sciezka, new double[]{p.min, p.max});
+        return z;
+    }
+
+    synchronized void kopie() { for (File f : new File[]{this.plik, this.plikMozg, this.plikChecki}) if (f.exists()) this.kopia(f); }
+
+    /** Ta sama rzecz pod dawna nazwa: gdyby zostala w pliku, wygralaby z nowa wartoscia. */
+    private static String dawna(String k) {
+        return k.equals("ban.prog-naruszen") ? "ban.po-ilu-wykryciach"
+                : k.startsWith("checki.") && k.endsWith(".ban.po-ilu-wykryciach") ? k.replace("po-ilu-wykryciach", "prog-naruszen") : null;
+    }
+
+    /** Zapisuje ustawienia tam, gdzie ich miejsce, i od razu je wlacza. Wartosc null usuwa linie z pliku. @return null albo blad */
+    synchronized String zapiszPola(Map<String, Object> zmiany) {
+        YamlConfiguration m = this.czytaj(this.plikMozg), g = this.czytaj(this.plik), c = this.czytaj(this.plikChecki);
+        if (m == null || g == null || c == null) return "jest błąd w pliku " + (m == null ? "mozg.yml" : g == null ? "anticheat.yml" : "wykrywanie/checki.yml") + ", najpierw go popraw";
+        YamlConfiguration ost = this.plikOstatnie.exists() ? this.czytaj(this.plikOstatnie) : null;
+        if (ost == null) ost = new YamlConfiguration();
+        YamlConfiguration fm = zTekstu(Szablony.MOZG), fc = zTekstu(Szablony.CHECKI), teraz = new YamlConfiguration();
+        Set<String> globalne = Set.of(GLOBALNE);
+        boolean zmM = false, zmG = false, zmC = false, proste = true;
+        for (Map.Entry<String, Object> e : zmiany.entrySet()) {
+            String k = e.getKey(), d = dawna(k);
+            Object v = e.getValue();
+            if (d != null) {
+                if (m.isSet(d)) { m.set(d, null); zmM = true; }
+                if (g.isSet(d)) { g.set(d, null); zmG = true; }
+                if (c.isSet(d)) { c.set(d, null); zmC = true; }
+            }
+            boolean wM = m.isSet(k) || v != null && fm.isSet(k), wG = g.isSet(k) || v != null && globalne.contains(k);
+            boolean wC = c.isSet(k) || v != null && k.startsWith("checki.") && (fc.isSet(k) || !wM);
+            if (wM) { m.set(k, v); zmM = true; }
+            if (wG) { g.set(k, v); zmG = true; }
+            if (wC) { c.set(k, v); zmC = true; }
+            if (ost.isSet(k)) ost.set(k, v);
+            proste &= v instanceof Number || v instanceof Boolean;
+            teraz.set(k, v);
+        }
+        if (zmM) this.zapisz(m, this.plikMozg);
+        if (zmG) this.zapisz(g, this.plik);
+        if (zmC) this.zapisz(c, this.plikChecki);
+        this.zapisz(ost, this.plikOstatnie);
+        if (!proste) {
+            this.wczytaj();
+            return null;
+        }
+        this.czytajGlobalne(teraz);
+        this.czytajChecki(teraz);
+        this.doWidoku(zmiany);
+        return null;
     }
 
     /** Zmiana nazwy antycheata w locie (/ac nazwa). */
@@ -728,7 +809,7 @@ public final class KonfigAC {
         this.zTestu(kal, raport, zmiany, "speed-ziemia", "checki.speed.ziemia", "Speed (ziemia)", "kr/tick");
         this.zTestu(kal, raport, zmiany, "speed-powietrze", "checki.speed.powietrze", "Speed (powietrze)", "kr/tick");
         this.zTestu(kal, raport, zmiany, "speed-nadmiar", "checki.speed.nadmiar", "Speed (nadmiar)", "kratki");
-        this.zTestu(kal, raport, zmiany, "skok-wysokosc", "checki.fly.max-wzniesienie-krat", "Fly (wysokosc)", "kratki");
+        this.zTestu(kal, raport, zmiany, "skok-wysokosc", "checki.fly.max-wzniesienie-krat", "Fly (wysokość)", "kratki");
         this.zTestu(kal, raport, zmiany, "timer-ratio", "checki.timer.ban-ratio", "Timer", "x");
         Object ban = zmiany.get("checki.timer.ban-ratio");
         if (ban != null) zmiany.put("checki.timer.deny-ratio", zaokr(Math.max(1.03, 1.0 + (((Double) ban) - 1.0) * 0.5)));
@@ -736,7 +817,7 @@ public final class KonfigAC {
             this.zapiszUstawienia(zmiany, false);
             this.wczytaj();
         }
-        if (raport.isEmpty()) raport.add("Brak danych - najpierw zrob test czysty i test cheat.");
+        if (raport.isEmpty()) raport.add("Nie ma danych. Najpierw zrób test czysty i test cheat.");
         return raport;
     }
 
@@ -744,7 +825,7 @@ public final class KonfigAC {
         if (kal.czysteProbki(metryka) <= 0L) return;
         double cz = kal.czystyMax(metryka), ch = kal.cheatMax(metryka);
         if (!kal.rozroznialna(metryka)) {
-            raport.add(nazwa + ": bez zmian (czysty " + zaokr(cz) + ", cheat " + zaokr(ch) + " - nie widac roznicy)");
+            raport.add(nazwa + ": bez zmian, bo nie widać różnicy (czysty " + zaokr(cz) + ", cheat " + zaokr(ch) + ")");
             return;
         }
         double prog = kal.proponowanyProg(metryka);
@@ -802,8 +883,8 @@ public final class KonfigAC {
         if (!this.naukaDirty) return;
         this.naukaDirty = false;
         YamlConfiguration c = new YamlConfiguration();
-        c.options().setHeader(List.of("Vexorac - czego antycheat nauczyl sie o zwyklym ruchu na tym serwerze.",
-                "Ustawienia nauki sa w mozg.yml (sekcja nauka). Usun ten plik, zeby uczyl sie od nowa."));
+        c.options().setHeader(List.of("Vexorac - czego antycheat nauczył się o zwykłym ruchu na tym serwerze.",
+                "Ustawienia nauki są w mozg.yml (sekcja nauka). Usuń ten plik, żeby uczył się od nowa."));
         c.set("wersja", NAUKA_WERSJA);
         for (Map.Entry<String, double[]> e : this.nauka.entrySet()) {
             c.set("baza." + e.getKey() + ".szczyt", e.getValue()[0]);

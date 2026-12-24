@@ -18,7 +18,7 @@ final class Spust {
     private static final int WCALE = 99;
 
     // Wagi dowodow: ln(jak czesto robi tak program / jak czesto robi tak najlepszy czlowiek), zmierzone w symulatorze.
-    static final double ZGODNY = 0.5, OBOK = -0.7, NIEZGODNY = -1.7, OPAD_ZGODNY = 0.25, ROWNO = 0.55, NIEROWNO = -1.6, CHYBIONY = -0.8;
+    static final double ZGODNY = 0.5, OBOK = -0.7, NIEZGODNY = -1.7, OPAD_ZGODNY = 0.25, ROWNO = 0.55, NIEROWNO = -1.6, POZNO = -0.5, CHYBIONY = -0.8;
 
     /** Suma dowodow dla programu o jednym, stalym opoznieniu. */
     private static final class Dowody {
@@ -53,6 +53,7 @@ final class Spust {
         boolean osadzone;           // ta okazja ma juz swoj dowod
         private final int[] odstepy = new int[12];
         private int ileOdstepow;
+        final Rytm rytm = new Rytm();
         /** [opoznienie][0 = z rownym naladowaniem, 1 = same wejscia celownika (program z losowa przerwa miedzy ciosami)] */
         final Dowody[][] dowody = new Dowody[OPOZNIEN][2];
 
@@ -73,14 +74,17 @@ final class Spust {
 
         void wejscie(int wiek) { for (int i = 0; i < OPOZNIEN; ++i) for (Dowody d : this.dowody[i]) d.wejscie(wiek, i, this.opad); }
 
-        void naladowanie(boolean rowno) {
+        /** @param ile o ile tickow pozniej (albo wczesniej, na minusie) niz zwykle padl cios */
+        void naladowanie(int ile) {
+            boolean rowno = ile == 0;
+            this.rytm.dodaj(rowno ? Rytm.ROWNO : ile > 0 ? Rytm.POZNO : Rytm.NIEROWNO, rowno);
             for (Dowody[] d : this.dowody) {
                 if (rowno) ++d[0].rowne;
-                d[0].dodaj(rowno ? ROWNO : NIEROWNO);
+                d[0].dodaj(rowno ? ROWNO : ile > 0 ? POZNO : NIEROWNO);
             }
         }
 
-        void chybiony() { for (Dowody[] d : this.dowody) for (Dowody e : d) e.dodaj(CHYBIONY); }
+        void chybiony() { this.rytm.dodaj(false); for (Dowody[] d : this.dowody) for (Dowody e : d) e.dodaj(CHYBIONY); }
 
         void przerwij() {
             this.otwarta = false;
@@ -140,8 +144,27 @@ final class Spust {
         void reset() { this.przerwa(); this.naBron = this.seria = this.urywa = 0.0; this.ile = 0; }
     }
 
+    /**
+     * Sam rowny rytm: aura stoi celownikiem na przeciwniku i bije co do ticku tak samo czesto. Najrowniejszy czlowiek trafia
+     * w ten sam tick 3 razy na 4, zwykly raz na dwa. Za wczesnie program nie bije nigdy, wiec taki cios kasuje kilka rownych;
+     * troche za pozno moze sie zdarzyc i jemu, gdy na chwile zgubi cel.
+     */
+    private static final class Rytm {
+        static final double ROWNO = 0.3, NIEROWNO = -2.5, POZNO = -1.2;
+        double suma;
+        int rowne;
+
+        void dodaj(boolean rowno) { this.dodaj(rowno ? ROWNO : NIEROWNO, rowno); }
+
+        void dodaj(double waga, boolean rowno) {
+            this.suma = Math.max(0.0, this.suma + waga);
+            this.rowne = this.suma == 0.0 ? 0 : this.rowne + (rowno ? 1 : 0);
+        }
+    }
+
     private final Losowo losowo = new Losowo();
-    private final Brama[] bramy = {new Brama(), new Brama()};
+    /** Na co czeka program: na sam celownik, na opadanie (same krytyki) albo na to, zeby nie leciec w gore (woli krytyki). */
+    private final Brama[] bramy = {new Brama(), new Brama(), new Brama()};
     private int od = 100;                   // ticki od ostatniego zamachu
     private boolean naPrzed;
     /** Po ilu tickach bron jest naladowana. */
@@ -152,17 +175,22 @@ final class Spust {
      * @param na      celownik na przeciwniku i przeciwnik w zasiegu, tak jak widzial to gracz w chwili klikania
      * @param blisko  celownik niedaleko przeciwnika (chybienie jest wtedy proba ciosu)
      * @param spada   gracz opadal, wiec cios bylby krytykiem
+     * @param leci    gracz lecial w gore, wiec za chwile bedzie krytyk
      */
-    void tick(boolean ciagla, boolean na, boolean blisko, boolean spada, int czyn) {
+    void tick(boolean ciagla, boolean na, boolean blisko, boolean spada, boolean leci, int czyn) {
         if (this.od < 1000) ++this.od;
         if (ciagla) {
             this.losowo.tick(na, blisko, czyn, this.od, this.ladowanie);
             this.licz(this.bramy[0], na, na, blisko, czyn);
             this.licz(this.bramy[1], na && spada, na, blisko, czyn);
+            this.licz(this.bramy[2], na && !leci, na, blisko, czyn);
         } else this.przerwa();
         this.naPrzed = na;
         if (czyn != NIC) this.od = 0;
     }
+
+    /** Ostatni cios padl naprawde w tym ticku: od niego laduje sie bron. */
+    void odTeraz() { this.od = 0; }
 
     private void licz(Brama b, boolean otwarta, boolean na, boolean blisko, int czyn) {
         int wzor = b.wzor(), zapas = this.od - (wzor > 0 ? wzor : this.ladowanie + 1);
@@ -194,7 +222,7 @@ final class Spust {
                     b.wejscie(WCALE);
                     b.osadzone = true;
                 } else if (!b.wejscie && wzor > 0 && b.wiek >= 5 && this.od == wzor + 3) {
-                    b.naladowanie(false);
+                    b.naladowanie(3);
                     b.osadzone = true;
                 }
             }
@@ -206,7 +234,7 @@ final class Spust {
         if (b.wejscie) { b.wejscie(b.wiek); return; }
         // celownik juz byl na przeciwniku, wiec program czekal tylko na bron
         if (b.wiek < 2 || this.ladowanie < 10 || this.od < 0.7 * this.ladowanie || this.od > 60) return;
-        if (wzor > 0) b.naladowanie(this.od == wzor);
+        if (wzor > 0) b.naladowanie(this.od - wzor);
         b.odstep(this.od);
     }
 
@@ -216,30 +244,42 @@ final class Spust {
         return s;
     }
 
+    double rytm() {
+        double s = 0.0;
+        for (Brama b : this.bramy) s = Math.max(s, b.rytm.suma);
+        return s;
+    }
+
     /** Co jest nie tak albo null. */
     String wyrok(double pewne) {
         for (Brama b : this.bramy) for (Dowody[] w : b.dowody) for (Dowody d : w) {
             if (d.suma < pewne || d.zgodne < 3) continue;
-            String o = "program klika za gracza (" + (d.zgodne + d.rowne) + " ciosow co do ticku w chwili, gdy cios stal sie mozliwy)";
+            String o = "program klika za gracza (" + (d.zgodne + d.rowne) + " ciosów co do ticku w chwili, gdy można było uderzyć)";
+            this.reset();
+            return o;
+        }
+        for (Brama b : this.bramy) {
+            if (b.rytm.suma < 0.6 * pewne) continue;
+            String o = "bije jak metronom (" + b.rytm.rowne + " ciosów z rzędu w równych odstępach co do ticku)";
             this.reset();
             return o;
         }
         Dowody d = this.bramy[0].dowody[0][1];
         if (d.zgodne < 3 || d.zgodne * 5 < d.wejsc * 4 || Math.min(this.losowo.naBron, this.losowo.seria) < 0.45 * pewne && this.losowo.urywa < 0.35 * pewne) return null;
-        String o = "program klika za gracza (" + d.zgodne + " z " + d.wejsc + " razy uderzyl w tym samym ticku, w ktorym celownik wszedl na cel, i ani razu obok)";
+        String o = "program klika za gracza (" + d.zgodne + " z " + d.wejsc + " razy uderzył dokładnie wtedy, gdy celownik najechał na cel, i ani razu nie chybił)";
         this.reset();
         return o;
     }
 
     void przerwa() { this.losowo.przerwa(); for (Brama b : this.bramy) b.przerwij(); }
 
-    void reset() { this.losowo.reset(); for (Brama b : this.bramy) for (Dowody[] d : b.dowody) { d[0].zeruj(); d[1].zeruj(); } }
+    void reset() { this.losowo.reset(); for (Brama b : this.bramy) { b.rytm.suma = 0.0; b.rytm.rowne = 0; for (Dowody[] d : b.dowody) { d[0].zeruj(); d[1].zeruj(); } } }
 
     /** Do podgladu w /ac debug. */
     String stan() {
         Dowody n = this.bramy[0].dowody[0][0];
         for (Brama b : this.bramy) for (Dowody[] w : b.dowody) for (Dowody d : w) if (d.suma > n.suma) n = d;
-        return String.format(java.util.Locale.US, "%.1f (wejscia %d z %d, rowno z bronia %d, odstep %d, losowo %.1f/%.1f, urywa %.1f)", n.suma, n.zgodne, n.wejsc, n.rowne, this.bramy[0].wzor(),
+        return String.format(java.util.Locale.US, "%.1f (wejścia %d z %d, równo z bronią %d, odstęp %d, losowo %.1f/%.1f, urywa %.1f)", n.suma, n.zgodne, n.wejsc, n.rowne, this.bramy[0].wzor(),
                 this.losowo.naBron, this.losowo.seria, this.losowo.urywa);
     }
 }

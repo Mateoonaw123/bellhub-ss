@@ -46,8 +46,8 @@ final class Zaufanie {
         s.zlapani.add(kto);
         if (!s.wylaczona && s.zlapani.size() >= 4 && s.zlapani.size() * 2 >= Math.max(1, s.dobrzy.size())) {
             s.wylaczona = true;
-            this.plugin.getLogger().warning("Vexorac: regula \"" + regula + "\" lapie " + s.zlapani.size()
-                    + " roznych graczy naraz, wiec na 10 minut ja wylaczam (to nie wyglada na cheaty). Wyslij ten komunikat autorowi pluginu.");
+            this.plugin.getLogger().warning("Vexorac: reguła \"" + regula + "\" łapie " + s.zlapani.size()
+                    + " różnych graczy naraz. To nie wygląda na cheaty, więc wyłączam ją na 10 minut. Wyślij ten komunikat autorowi pluginu.");
         }
         return !s.wylaczona;
     }

@@ -230,7 +230,7 @@ public final class Pakiety implements Listener {
         /** Czy idzie tam, dokad patrzy (cicha aura). */
         final Krok krok = new Krok();
         private double xPrzed = Double.NaN, yPrzed, zPrzed, pongPrzed;
-        private boolean ziemia, spadal, machal;     // stan po poprzednim ticku
+        private boolean ziemia, spadal, lecial, machal;     // stan po poprzednim ticku
 
         public Strumien() { this(Integer.MIN_VALUE); }
 
@@ -569,10 +569,11 @@ public final class Pakiety implements Listener {
 
         /** Program liczy obrot z miejsca przed ruchem gracza albo tuz po nim, zawsze dla celu, ktorego widzi w tym ticku. */
         private void celuj(boolean ciagla) {
-            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.ostMs, this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.z, this.yaw, this.pitch, ciagla, this.spadal, razem(this.zalegle, this.czyn()));
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.ostMs, this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.z, this.yaw, this.pitch, ciagla, this.spadal, this.lecial, razem(this.zalegle, this.czyn()), this.biegnie);
             if (this.maObrot && !Double.isNaN(this.xPrzed)) this.krok.tick(this.x - this.xPrzed, this.z - this.zPrzed, this.yaw, this.ziemia, ciagla, this.ostMs);
             this.zalegle = Spust.NIC;
             this.spadal = !this.ziemia && this.y < this.yPrzed;
+            this.lecial = !this.ziemia && this.y >= this.yPrzed;
             this.machal = this.klatka.machniecia > 0;
             this.xPrzed = this.x;
             this.yPrzed = this.y;
@@ -682,10 +683,13 @@ public final class Pakiety implements Listener {
         /** Czynnosci z jednego ticku przychodza razem; dalej od siebie to juz mogly byc dwa ticki starszego klienta. */
         private static final long NARAZ_MS = 10L, SERIA_MS = 5L;
 
+        private boolean biegnie;
+
         /** Klient mowi, ze zaczal albo skonczyl sprint. */
         public void sprint(boolean start, long ms) {
             this.czas(ms);
             this.zglos(this.protokol.sprint(start, ms));
+            this.biegnie = start;
             Klatka k = this.klatka;
             if (++k.sprinty == 1) k.sprintMs = ms;
             else k.sprintWrocil |= k.ciosPoSprincie && ms - k.sprintMs <= NARAZ_MS;
@@ -1009,7 +1013,7 @@ public final class Pakiety implements Listener {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             this.zepsute = true;
             this.gracze.clear();
-            this.plugin.getLogger().warning("Vexorac: na tej wersji serwera nie moge czytac kolejnosci pakietow, dziala zwykle sprawdzanie: " + e);
+            this.plugin.getLogger().warning("Vexorac: na tej wersji serwera nie mogę czytać kolejności pakietów, działa zwykłe sprawdzanie: " + e);
         }
     }
 

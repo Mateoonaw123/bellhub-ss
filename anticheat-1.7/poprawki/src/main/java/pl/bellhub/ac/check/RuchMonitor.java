@@ -335,7 +335,7 @@ public final class RuchMonitor implements Listener {
         while (!s.dokladne.isEmpty() && now - s.dokladne.peekFirst() > 5000L) s.dokladne.removeFirst();
         int n = s.dokladne.size();
         if (n < 2 || Vexorac.bypass(p) && !this.plugin.kalibracja().testuje(p)) return;
-        this.wykryj(p, s, null, p.getLocation(), CheckType.TIMER, "gra szybciej niz normalnie (" + n + " tickow za duzo w 5 s)", false, n >= 4);
+        this.wykryj(p, s, null, p.getLocation(), CheckType.TIMER, "przyspiesza grę (w 5 s zrobił o " + n + " ticków za dużo)", false, n >= 4);
     }
 
     /** Cofniecie na zadanie innego checku; z pozycja = powrot tam, gdzie gracz byl, zanim przestal nadawac (blink). */
@@ -529,16 +529,16 @@ public final class RuchMonitor implements Listener {
         GameMode gm = p.getGameMode();
         if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR) return "tryb gry";
         if (Vexorac.bypass(p) && !this.plugin.kalibracja().testuje(p)) return "bypass";
-        if (p.isDead()) return "nie zyje";
+        if (p.isDead()) return "nie żyje";
         if (p.isInsideVehicle()) return "pojazd";
         if (p.isGliding()) { s.glideOst = now; return "elytra"; }
-        if (now - s.glideOst < 1200L + pingMs(p)) return "tuz po elytrze";
+        if (now - s.glideOst < 1200L + pingMs(p)) return "tuż po elytrze";
         if (now < s.szybujeDo && Math.abs(s.h) < 3.0) return "elytra odrzucona przez serwer";
         if (p.isRiptiding()) { s.wolnyDo = Math.max(s.wolnyDo, now + 700L + pingMs(p)); return "trojzab"; }
         // serwer sam pozwolil latac (/fly dla rangi) - klient nie umie tego podrobic
         if (p.getAllowFlight() || p.isFlying()) { s.wolnyDo = Math.max(s.wolnyDo, now + 500L + pingMs(p)); return "dozwolony lot"; }
         if (now < s.graceDo) return "po teleporcie";
-        if (now < s.wolnyDo) return "chwilowy wyjatek";
+        if (now < s.wolnyDo) return "chwilowy wyjątek";
         if (!p.hasGravity()) return "bez grawitacji";
         return null;
     }
@@ -655,7 +655,7 @@ public final class RuchMonitor implements Listener {
     private boolean szybowanie(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, double h, boolean zTo, int env, String wolny,
                                Pakiety.Strumien str, long now) {
         Szybowiec q = s.szyb;
-        if (str == null || wolny == null || !wolny.equals("elytra") && !wolny.equals("tuz po elytrze")) { q.zeruj(); return false; }
+        if (str == null || wolny == null || !wolny.equals("elytra") && !wolny.equals("tuż po elytrze")) { q.zeruj(); return false; }
         if (q.teleporty != str.wyslaneTeleporty) {
             q.teleporty = str.wyslaneTeleporty;
             if (now - q.wlasneOst > 1000L + 2L * pingMs(p)) { q.zeruj(); q.czyste = -3 - pingTicki(p); }     // perla zostawia graczowi predkosc, ktorej nie znamy
@@ -675,7 +675,7 @@ public final class RuchMonitor implements Listener {
         World w = to.getWorld();
         double x = s.x, y = s.y, z = s.z, dd = (q.ox - x) * (q.ox - x) + (q.oy - y) * (q.oy - y) + (q.oz - z) * (q.oz - z);
         if (dd < 90.0 * 90.0 && Geo.wolne(w, q.ox, q.oy, q.oz, this.pol(p), this.wys(p))) { s.x = q.ox; s.y = q.oy; s.z = q.oz; }
-        if (!this.wykryj(p, s, e, to, CheckType.FLY, "leci na elytrze szybciej albo wyzej, niz pozwala gra", false, false)) {
+        if (!this.wykryj(p, s, e, to, CheckType.FLY, "leci na elytrze szybciej albo wyżej, niż pozwala gra", false, false)) {
             s.x = x; s.y = y; s.z = z;
             q.zeruj();
             return false;
@@ -704,7 +704,7 @@ public final class RuchMonitor implements Listener {
         s.zryw += ponad;
         if (s.zryw <= 0.3 || !this.plugin.panelAktywny(CheckType.SPEED) || this.maRakiete(p)) return false;
         s.zryw = 0.2;
-        if (!this.wykryj(p, s, e, to, CheckType.SPEED, String.format(Locale.US, "rozpedza sie na elytrze bez rakiety (%.2f kr/tick, max %.2f)", h, pred), false, true)) return false;
+        if (!this.wykryj(p, s, e, to, CheckType.SPEED, String.format(Locale.US, "rozpędza się na elytrze bez rakiety (%.1f kratki/s, gra pozwala na %.1f)", h * 20.0, pred * 20.0), false, true)) return false;
         s.szyb.wlasneOst = now;
         s.szyb.zeruj();
         if (p.isGliding()) p.setGliding(false);
@@ -879,8 +879,8 @@ public final class RuchMonitor implements Listener {
                 } else if (!this.usprawiedliwiony(p, s, to, now)) {
                     CheckType t = dy <= v + 0.45 && this.plugin.panelAktywny(CheckType.HIGHJUMP) ? CheckType.HIGHJUMP : CheckType.FLY;
                     String pw = t == CheckType.HIGHJUMP
-                            ? String.format(Locale.US, "za mocny skok (%.2f, max %.2f)", dy, v)
-                            : String.format(Locale.US, "wystrzelil w gore (%.2f, max %.2f)", dy, v);
+                            ? String.format(Locale.US, "skacze za mocno (wybicie %.2f, w grze najwyżej %.2f)", dy, v)
+                            : String.format(Locale.US, "wystrzelił w górę (%.2f kratki w jednym ticku, gra pozwala na %.2f)", dy, v);
                     if (this.wykryj(p, s, e, to, t, pw, true, true)) return true;
                 }
             }
@@ -906,7 +906,7 @@ public final class RuchMonitor implements Listener {
             s.trzymaj = Math.max(s.trzymaj, (int) lot[1] + (odKb > 0.0 ? 12 : 2));
         }
 
-        // sprawdzenie "za wolno spada": predkosc musi malec o grawitacje w kazdym ticku
+        // sprawdzenie "spada za wolno": predkosc musi malec o grawitacje w kazdym ticku
         // (drugi tick po wyjsciu z wody: gra wypycha gracza na brzeg z predkoscia 0.3)
         if (s.nPow >= 2 && !(s.nPow == 2 && s.poWyjsciu && dy <= 0.35)) {
             double pred;
@@ -934,11 +934,11 @@ public final class RuchMonitor implements Listener {
         if (!lewZakres && Math.abs(dy) < 0.03 && Geo.wodaTuzPod(w, to.getX(), y, to.getZ())) ++s.nadWoda; else s.nadWoda = 0;
 
         if (!lewZakres && s.czysteWybicie && !odrzut && nadZiemia > s.limitT) {
-            powod = String.format(Locale.US, "wzniosl sie %.2f nad ziemie (max %.2f)", nadZiemia, s.limitT);
+            powod = String.format(Locale.US, "jest %.2f kratki nad ziemią (skokiem najwyżej %.2f)", nadZiemia, s.limitT);
         } else if (!lewZakres && y > s.szczyt + zapas + 2.0 * Math.abs(s.symV)) {
-            powod = String.format(Locale.US, "jest o %.2f za wysoko (%d tickow w powietrzu)", y - s.szczyt, s.nPow);
+            powod = String.format(Locale.US, "jest o %.2f kratki za wysoko (w powietrzu od %.1f s)", y - s.szczyt, s.nPow / 20.0);
         } else if (s.antyG > 0.0588 * Math.max(3, kf.flyProgWznos)) {
-            powod = dy > 0.05 ? "wznosi sie bez skoku" : (dy > -0.05 ? "wisi w powietrzu" : "za wolno spada");
+            powod = dy > 0.05 ? "wznosi się bez skoku" : (dy > -0.05 ? "wisi w powietrzu" : "spada za wolno");
         } else if (s.nadWoda >= Math.max(3, kf.waterPod) && this.plugin.panelAktywny(CheckType.WATERWALK)) {
             powod = "chodzi po wodzie";
         }
@@ -968,7 +968,7 @@ public final class RuchMonitor implements Listener {
         s.niskie = now - s.niskieOst < 4000L ? s.niskie + 1 : 1;
         s.niskieOst = now;
         if (s.niskie < 3 || !this.plugin.panelAktywny(CheckType.HIGHJUMP)) return false;
-        return this.wykryj(p, s, e, to, CheckType.HIGHJUMP, String.format(Locale.US, "skok nizszy niz w grze (%.2f zamiast %.2f)", dy, v), false, true);
+        return this.wykryj(p, s, e, to, CheckType.HIGHJUMP, String.format(Locale.US, "skacze niżej niż w grze (wybicie %.2f zamiast %.2f)", dy, v), false, true);
     }
 
     /** Kto leci w gore, tego zatrzymac moze tylko sufit. Step (NCP) udaje poczatek skoku i juz w nastepnym ticku stoi na bloku. */
@@ -987,7 +987,7 @@ public final class RuchMonitor implements Listener {
         s.przerwaneOst = now;
         // u gracza moze jeszcze stac nad glowa blok, ktorego serwer nie uznal: wtedy pierwszy raz darujemy
         if (s.przerwane < (now - s.odmowaOst < 5000L || pingMs(p) > 250 ? 2 : 1) || !this.plugin.panelAktywny(CheckType.STEP)) return false;
-        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "przerywa skok w polowie (%.2f zamiast %.2f)", dy, pred), true, s.przerwane >= 2);
+        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "urywa skok w połowie (%.2f zamiast %.2f)", dy, pred), true, s.przerwane >= 2);
     }
 
     /** ReverseStep i podobne: w dol nie da sie leciec szybciej, niz ciagnie grawitacja. */
@@ -1007,7 +1007,7 @@ public final class RuchMonitor implements Listener {
         s.zaSzybko = 0.15;
         boolean licz = now - s.zaSzybkoOst < 30000L;
         s.zaSzybkoOst = now;
-        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "spada szybciej niz w grze (%.2f kr/tick, max %.2f)", najw - pred + 0.02, -pred), false, licz);
+        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "spada za szybko (%.1f kratki/s, gra pozwala na %.1f)", (najw - pred + 0.02) * 20.0, -pred * 20.0), false, licz);
     }
 
     /** Ostatnia szansa przed wykryciem lotu: drozsze sprawdzenia legalnych powodow. */
@@ -1161,8 +1161,8 @@ public final class RuchMonitor implements Listener {
                 s.skoki.addLast(now);
                 licz = s.skoki.size() >= 2;
             }
-            String pw = jeden ? String.format(Locale.US, "skok pozycji %.2f kratki w 1 tick (max %.2f)", h, pred)
-                    : String.format(Locale.US, "%.2f kr/tick (max %.2f)", h, pred);
+            String pw = jeden ? String.format(Locale.US, "przeskoczył o %.2f kratki naraz (gra pozwala na %.2f)", h, pred)
+                    : String.format(Locale.US, "biegnie %.1f kratki/s (gra pozwala na %.1f)", h * 20.0, pred * 20.0);
             s.nadmiar = prog * 0.7;
             if (this.wykryj(p, s, e, to, CheckType.SPEED, pw, false, licz)) {
                 s.nadmiar = prog * 0.7;
@@ -1181,7 +1181,7 @@ public final class RuchMonitor implements Listener {
                 if (s.strafe > prog1 * Math.max(2, kf.airPod) * 1.5 && this.plugin.panelAktywny(CheckType.STRAFE)) {
                     s.strafe = 0.0;
                     if (this.wykryj(p, s, e, to, CheckType.STRAFE,
-                            String.format(Locale.US, "ostry skret w powietrzu bez utraty predkosci (%.2f)", skret), false, true)) return true;
+                            String.format(Locale.US, "ostro skręca w powietrzu i nie traci prędkości (%.2f)", skret), false, true)) return true;
                 }
             } else {
                 s.strafe = Math.max(0.0, s.strafe - 0.02);
@@ -1225,8 +1225,8 @@ public final class RuchMonitor implements Listener {
         s.tor = prog * 0.8;
         boolean licz = now - s.torOst < 10000L;
         s.torOst = now;
-        return this.wykryj(p, s, e, to, t, t == CheckType.STRAFE ? String.format(Locale.US, "skreca albo przyspiesza w powietrzu (o %.2f za duzo)", najw)
-                : String.format(Locale.US, "nie zwalnia w powietrzu (o %.3f za duzo)", najw), false, licz);
+        return this.wykryj(p, s, e, to, t, t == CheckType.STRAFE ? String.format(Locale.US, "skręca albo przyspiesza w powietrzu (o %.2f kratki za dużo)", najw)
+                : String.format(Locale.US, "nie zwalnia w powietrzu (o %.3f kratki za dużo)", najw), false, licz);
     }
 
     /**
@@ -1245,7 +1245,7 @@ public final class RuchMonitor implements Listener {
         if (!Geo.wolne(to.getWorld(), to.getX(), to.getY() + 0.1, to.getZ(), this.pol(p), this.wys(p))
                 || !Geo.wolne(to.getWorld(), s.x, s.y + 0.1, s.z, this.pol(p), this.wys(p))) return false;
         s.jesusOst = now;
-        return this.wykryj(p, s, e, to, CheckType.WATERWALK, "sunie po wodzie jak po ziemi", true, true);
+        return this.wykryj(p, s, e, to, CheckType.WATERWALK, "chodzi po wodzie jak po ziemi", true, true);
     }
 
     /**
@@ -1265,7 +1265,7 @@ public final class RuchMonitor implements Listener {
             if (gleboko && ++s.wGlebi >= 3) {
                 double dol = Math.min(0.0, prev) * 0.8 - 0.045 - 0.01;
                 if (dy < dol) s.pionWoda += Math.min(0.2, dol - dy); else s.pionWoda = Math.max(0.0, s.pionWoda - 0.01);
-                if (dy > 0.36 && prev < 0.25) pw = "skacze w wodzie jak na ladzie";
+                if (dy > 0.36 && prev < 0.25) pw = "skacze w wodzie jak na lądzie";
                 else if (s.pionWoda > 0.12) pw = "spada w wodzie jak w powietrzu";
             } else if (!gleboko) { s.wGlebi = 0; s.pionWoda = 0.0; }
             y += dy;
@@ -1322,7 +1322,7 @@ public final class RuchMonitor implements Listener {
         double prog = this.plugin.konfigAC().speedWoda + Math.min(0.1, pingMs(p) / 3000.0);
         if (s.woda <= prog || najw <= 0.0 || !this.plugin.panelAktywny(CheckType.SPEED)) return false;
         s.woda = prog * 0.8;
-        return this.wykryj(p, s, e, to, CheckType.SPEED, String.format(Locale.US, "za szybko w wodzie (%.2f kr/tick, max %.2f)", dozw + najw, dozw), false, true);
+        return this.wykryj(p, s, e, to, CheckType.SPEED, String.format(Locale.US, "płynie %.1f kratki/s (gra pozwala na %.1f)", (dozw + najw) * 20.0, dozw * 20.0), false, true);
     }
 
     /** Inni gracze i moby wpychaja sie w siebie (do 0.05 na tick od kazdego). */
@@ -1382,8 +1382,8 @@ public final class RuchMonitor implements Listener {
         s.odrzucone.addLast(now);
         boolean poLagu = now - s.lagOst < 4500L;
         boolean licz = !poLagu && (tempo >= kf.timerBan || s.odrzucone.size() >= 8);
-        String pw = tempo > 0.0 ? String.format(Locale.US, "gra x%.2f szybciej niz normalnie", tempo)
-                : String.format(Locale.US, "wysyla ruchy za szybko (%.1f s do przodu)", (s.saldo + ZAPAS_TIMERA_MS) / 1000.0);
+        String pw = tempo > 0.0 ? String.format(Locale.US, "przyspiesza grę (tempo x%.2f)", tempo)
+                : String.format(Locale.US, "przyspiesza grę (wyprzedził serwer o %.1f s)", (s.saldo + ZAPAS_TIMERA_MS) / 1000.0);
         return this.wykryj(p, s, e, to, CheckType.TIMER, pw, false, licz);
     }
 
@@ -1412,7 +1412,7 @@ public final class RuchMonitor implements Listener {
             if (!tester) p.setFallDistance((float) s.spadek);
             if (!tester && now - s.nofallOst > 700L) {
                 s.nofallOst = now;
-                String pw = String.format(Locale.US, "ukrywa upadek (spadl %.1f, serwer widzial %.1f)", s.spadek, widzi);
+                String pw = String.format(Locale.US, "ukrywa upadek (spadł z %.1f kratki, a zgłosił %.1f)", s.spadek, widzi);
                 if (bedrock(p)) this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.NOFALL, pw);
                 else this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.NOFALL, pw);
             }
@@ -1426,7 +1426,7 @@ public final class RuchMonitor implements Listener {
         long now = System.currentTimeMillis();
         if (now - s.nofallOst > 700L) {
             s.nofallOst = now;
-            String pw = String.format(Locale.US, "wyladowal po upadku z %.1f kratki, a mowi, ze dalej leci", ile);
+            String pw = String.format(Locale.US, "spadł z %.1f kratki i udaje, że dalej leci", ile);
             if (bedrock(p)) this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.NOFALL, pw);
             else this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.NOFALL, pw);
         }
@@ -1508,8 +1508,8 @@ public final class RuchMonitor implements Listener {
         s.abkZle = Math.min(s.abkZle + 1, kf.kbIle);
         int ile = s.abkZle;
         if (ile < 2 || !this.plugin.panelAktywny(CheckType.VELOCITY) || this.plugin.kalibracja().testuje(p)) return false;
-        String powod = pion ? String.format(Locale.US, "nie daje sie odepchnac w bok (powinien poleciec %.2f, zabraklo %.2f)", o.vh, -s.abkBok)
-                : String.format(Locale.US, "ignoruje odrzut (powinno go podrzucic %.2f, ruszyl sie %.2f)", s.abkV, Math.max(0.0, s.abkMax));
+        String powod = pion ? String.format(Locale.US, "nie daje się odepchnąć w bok (powinien polecieć %.2f kratki, zabrakło %.2f)", o.vh, -s.abkBok)
+                : String.format(Locale.US, "ignoruje odrzut (powinno go podrzucić o %.2f kratki, a ruszył się o %.2f)", s.abkV, Math.max(0.0, s.abkMax));
         if (ile >= kf.kbIle) {
             s.abkZle = Math.max(1, kf.kbIle / 2);
             this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.VELOCITY, powod);
@@ -1585,7 +1585,7 @@ public final class RuchMonitor implements Listener {
         } catch (Throwable ignore) {}
         if (dy <= max || s.maxSpad > 0.1 && Geo.odbija(to.getWorld(), s.x, s.y, s.z, this.pol(p))) return false;
         if (this.usprawiedliwiony(p, s, to, now)) return false;
-        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "wszedl na %.2f kratki bez skoku", dy), false, true);
+        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "wszedł na %.2f kratki bez skoku (gra pozwala na 0.6)", dy), false, true);
     }
 
     private boolean drabina(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, int env, long now) {
@@ -1597,7 +1597,7 @@ public final class RuchMonitor implements Listener {
         }
         if (++s.climb < Math.max(2, kf.climbPod) || !this.plugin.panelAktywny(CheckType.FASTCLIMB)) return false;
         s.climb = 0;
-        return this.wykryj(p, s, e, to, CheckType.FASTCLIMB, String.format(Locale.US, "za szybko po drabinie (%.2f, normalnie 0.12)", dy), false, true);
+        return this.wykryj(p, s, e, to, CheckType.FASTCLIMB, String.format(Locale.US, "wspina się %.1f kratki/s (gra pozwala na 2.4)", dy * 20.0), false, true);
     }
 
     /**
@@ -1628,7 +1628,7 @@ public final class RuchMonitor implements Listener {
         }
         if (s.web <= 0.25 || najw <= 0.0 || !this.plugin.panelAktywny(CheckType.WEBBYPASS)) return false;
         s.web = 0.2;
-        return this.wykryj(p, s, e, to, CheckType.WEBBYPASS, String.format(Locale.US, web ? "za szybko w pajeczynie (%.2f kr/tick, max %.2f)" : "za szybko w krzaku jagod (%.2f kr/tick, max %.2f)", najw, max), false, true);
+        return this.wykryj(p, s, e, to, CheckType.WEBBYPASS, String.format(Locale.US, web ? "przechodzi przez pajęczynę %.1f kratki/s (gra pozwala na %.1f)" : "przechodzi przez krzak jagód %.1f kratki/s (gra pozwala na %.1f)", najw * 20.0, max * 20.0), false, true);
     }
 
     /** Zdarzenie ruchu laczy czasem kilka drobnych tickow w jeden. Z pakietow wiemy, jak szybki byl kazdy z nich. */
@@ -1712,7 +1712,7 @@ public final class RuchMonitor implements Listener {
             try { p.clearActiveItem(); } catch (Throwable ignore) {}        // drugi raz: przerywamy tez samo jedzenie
         }
         s.useOst = now;
-        return this.wykryj(p, s, e, to, CheckType.NOSLOW, String.format(Locale.US, "biegnie, uzywajac przedmiotu (%.2f kr/tick, max %.2f)", najw, dozw), false, true);
+        return this.wykryj(p, s, e, to, CheckType.NOSLOW, String.format(Locale.US, "nie zwalnia, używając przedmiotu (%.1f kratki/s, gra pozwala na %.1f)", najw * 20.0, dozw * 20.0), false, true);
     }
 
     /**
@@ -1729,7 +1729,7 @@ public final class RuchMonitor implements Listener {
                 || (env & (Geo.WODA | Geo.TLOK)) != 0 || this.popychanie(p) > 0.0) { s.inv = 0; return false; }
         if (++s.inv < 6 || !this.plugin.panelAktywny(CheckType.INVMOVE)) return false;
         s.inv = 0;
-        return this.wykryj(p, s, e, to, CheckType.INVMOVE, String.format(Locale.US, "biegnie z otwartym oknem (%.2f kr/tick)", h), false, true);
+        return this.wykryj(p, s, e, to, CheckType.INVMOVE, String.format(Locale.US, "biegnie z otwartym oknem (%.1f kratki/s)", h * 20.0), false, true);
     }
 
     /**
@@ -1759,7 +1759,7 @@ public final class RuchMonitor implements Listener {
         s.oknoRuch = 0.04;
         boolean licz = now - s.oknoZle < 20000L;
         s.oknoZle = now;
-        return this.wykryj(p, s, e, to, CheckType.INVMOVE, "biega z otwartym ekwipunkiem", true, licz);
+        return this.wykryj(p, s, e, to, CheckType.INVMOVE, "biegnie z otwartym ekwipunkiem", true, licz);
     }
 
     /**
@@ -1779,7 +1779,7 @@ public final class RuchMonitor implements Listener {
         s.niebyPow = 6;
         boolean licz = now - s.niebyPowOst < 20000L;
         s.niebyPowOst = now;
-        return this.wykryj(p, s, e, to, CheckType.BADPACKETS, "biegnie po ziemi, a mowi, ze jest w powietrzu (AntiHunger)", false, licz);
+        return this.wykryj(p, s, e, to, CheckType.BADPACKETS, "biegnie po ziemi i udaje, że leci, żeby nie głodnieć (AntiHunger)", false, licz);
     }
 
     /** Piasek dusz, miod i slime zabieraja w kazdym ticku 60% rozpedu. NoSlow tego nie robi. */
@@ -1801,7 +1801,7 @@ public final class RuchMonitor implements Listener {
         s.lepkie = 0.18;
         boolean licz = now - s.lepkieOst < 20000L;
         s.lepkieOst = now;
-        return this.wykryj(p, s, e, to, CheckType.NOSLOW, String.format(Locale.US, "nie zwalnia na lepkim bloku (%.2f kr/tick, max %.2f)", najw, max), false, licz);
+        return this.wykryj(p, s, e, to, CheckType.NOSLOW, String.format(Locale.US, "nie zwalnia na lepkim bloku (%.1f kratki/s, gra pozwala na %.1f)", najw * 20.0, max * 20.0), false, licz);
     }
 
     /** Zaklecie Soul Speed albo atrybut, ktory zdejmuje spowolnienie blokow. */
@@ -1945,7 +1945,7 @@ public final class RuchMonitor implements Listener {
                     && !p.hasPotionEffect(PotionEffectType.LEVITATION)) {
                 s.lotOst = now;
                 if (now - s.lotOd >= this.plugin.konfigAC().flyCzasMs() && this.plugin.panelAktywny(CheckType.FLY)) {
-                    this.banLotu(p, s, "leci mimo zablokowania", now);
+                    this.banLotu(p, s, "dalej leci, choć jest cofany", now);
                 }
             }
             s.wlasne = true;
@@ -2321,7 +2321,7 @@ public final class RuchMonitor implements Listener {
 
     private void zglosMost(Player p, Stan s) {
         if (this.plugin.kalibracja().testuje(p)) return;
-        this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.SCAFFOLD, "automatyczny most (stawia bloki, na ktore nie patrzy)");
+        this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.SCAFFOLD, "most buduje program (stawia bloki, na które gracz nie patrzy)");
     }
 
     // ==================================================================================

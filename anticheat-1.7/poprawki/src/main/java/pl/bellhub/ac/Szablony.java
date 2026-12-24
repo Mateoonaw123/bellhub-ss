@@ -5,67 +5,67 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 10;
+    static final int WERSJA = 11;
 
     static final String ANTICHEAT = """
-        # Vexorac - ustawienia GLOBALNE.
-        # Te same ustawienia sa w mozg.yml. Mozesz zmieniac w dowolnym z tych plikow: po /ac reload
-        # wygrywa to, co zmieniles OSTATNIO, i jest przepisywane do drugiego pliku.
+        # Vexorac - ustawienia ogólne.
+        # To samo jest w pliku mozg.yml. Zmieniaj tam, gdzie Ci wygodniej, i wpisz /ac reload.
+        # Zostaje to, co zmieniłeś OSTATNIO, a drugi plik sam się dopasuje.
 
-        nazwa: Vexorac            # nazwa w alertach: [NAZWA] Gracz: X | Check: Y | Alert: Z/5
+        nazwa: Vexorac            # tak antycheat podpisuje się w alertach, w panelu i na bossbarze
 
         ban:
-          prog-naruszen: 5        # tyle wykryc TEGO SAMEGO cheata = automatyczny ban
-          wygasanie-sekund: 45    # co tyle sek. bez nowych wykryc spada 1 naruszenie
+          prog-naruszen: 5        # tyle wykryć TEGO SAMEGO cheata = automatyczny ban
+          wygasanie-sekund: 45    # po tylu sekundach spokoju spada 1 wykrycie
           dni-bana: 7             # 0 = na zawsze
-          # placeholdery: {gracz} nick, {dni} dni, {powod} powod, {typ} cheat, {uuid}
+          # możesz wstawić: {gracz} nick, {dni} liczba dni, {powod} co robił, {typ} nazwa cheata, {uuid}
           komenda: "tempban {gracz} {dni}d Cheaty - Vexorac"
           unban-komenda: "pardon {gracz}"
 
         alerty:
-          kazda-blokada: true     # pokazuj na alertach KAZDE cofniecie/zablokowanie ruchu
+          kazda-blokada: true     # true = widać KAŻDE cofnięcie i każdą blokadę, false = tylko to, co liczy się do bana
 
         # --- DISCORD (webhook) ---
-        # Wklej tu link webhooka z Discorda: ustawienia kanalu -> Integracje -> Webhooki -> Kopiuj link.
+        # Na Discordzie wejdź w ustawienia kanału, potem Integracje, Webhooki, Nowy webhook i Kopiuj link. Wklej go niżej.
         discord:
-          webhook-url: ""         # puste = nic nie wysylamy
-          wejscia: true           # kto wszedl: nick, launcher, wersja gry, ping
-          wykrycia: true          # co antycheat wykryl
+          webhook-url: ""         # puste = nic nie wysyłamy
+          wejscia: true           # kto wszedł: nick, launcher, wersja gry, ping
+          wykrycia: true          # co antycheat wykrył
           bany: true              # automatyczne bany
-          od-ilu-naruszen: 1      # wysylaj wykrycia dopiero od tego naruszenia (2 = mniej spamu)
+          od-ilu-naruszen: 1      # 1 = wysyłaj każde wykrycie, 2 = dopiero od drugiego (mniej spamu)
         """;
 
     static final String CHECKI = """
         # ######################################################################
         # #              WYKRYWANIE - wszystkie checki w JEDNYM pliku          #
         # ######################################################################
-        # Te same progi sa w mozg.yml. Zmieniaj gdzie wolisz: po /ac reload wygrywa to,
-        # co zmieniles OSTATNIO, i jest przepisywane do drugiego pliku.
+        # Te same progi są w mozg.yml. Zmieniaj tam, gdzie Ci wygodniej, i wpisz /ac reload.
+        # Zostaje to, co zmieniłeś OSTATNIO, a drugi plik sam się dopasuje.
         #
-        # KAZDY check moze miec:
+        # KAŻDY check może mieć:
         #   wlaczony: true/false                    (to samo co przycisk w /ac gui)
         #   ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: "" }
-        #        (czego nie wpiszesz, bierze sie z sekcji ban: w mozg.yml)
-        #   wiadomosc-alertu: "&c{gracz} - {check} {x}/{prog}"
-        #   punishments: { 3: "warn {gracz} Uwazaj" }     (komenda przy tym poziomie naruszen)
+        #        (czego nie wpiszesz, bierze się z sekcji ban: w mozg.yml)
+        #   wiadomosc-alertu: "&c{gracz} &7{powod} &8({check} {x}/{prog}, {ping} ms)"
+        #   punishments: { 3: "warn {gracz} Uważaj" }     (komenda przy tylu wykryciach)
         # banowac: false = blokuje i pokazuje na alertach, ale nigdy nie banuje.
-        # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
-        # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
+        # Do wiadomości możesz wstawić: {gracz} {check} {powod} {ping} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
+        # Do komend możesz wstawić: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 10
+        wersja-configu: 11
 
         checki:
           # ----------------------------- WALKA -----------------------------
           reach:
             wlaczony: true
-            max-bloki: 3.01             # z ilu kratek mozna uderzyc gracza
+            max-bloki: 3.01             # z ilu kratek można uderzyć gracza
             ban: { banowac: true }
-          hitbox:                       # tolerancje hitboxow sa w mozg.yml (sekcja hitbox)
+          hitbox:                       # tolerancje hitboxów są w mozg.yml (sekcja hitbox)
             wlaczony: true
             ban: { banowac: true }
           multiaura:
             wlaczony: true
-            cele-naraz: 2               # tylu roznych graczy uderzonych w jednej chwili = cheat
+            cele-naraz: 2               # tylu różnych graczy uderzonych w jednej chwili = cheat
             ban: { banowac: true }
           elytra:                       # AntyKomar
             wlaczony: true
@@ -75,16 +75,16 @@ final class Szablony {
             ban: { banowac: true }
           velocity:                     # AntiKB: ignoruje odrzut
             wlaczony: true
-            min-odrzut: 0.25            # odrzut slabszy niz tyle (w gore, kr/tick) nie jest sprawdzany; zwykly cios = 0.36
-            ile-musi-przyjac: 0.35      # jaka czesc odrzutu gracz musi przyjac (0.35 = 35%); wiecej = ostrzej
+            min-odrzut: 0.25            # odrzut słabszy niż tyle (w górę, kr/tick) nie jest sprawdzany; zwykły cios = 0.36
+            ile-musi-przyjac: 0.35      # jaka część odrzutu gracz musi przyjąć (0.35 = 35%); więcej = ostrzej
             po-ilu-odrzutach: 4         # po tylu zignorowanych odrzutach alert
-            oddaj-od: 2                 # od tylu zignorowanych odrzutow serwer sam odpycha gracza (0 = nigdy)
-            czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarl do gracza
+            oddaj-od: 2                 # od tylu zignorowanych odrzutów serwer sam odpycha gracza (0 = nigdy)
+            czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarł do gracza
             ban: { banowac: false }
-          wallhit:                      # bije przez sciane
+          wallhit:                      # bije przez ścianę
             wlaczony: true
             ban: { banowac: false }
-          multitask:                    # bije w trakcie jedzenia albo z otwarta skrzynia
+          multitask:                    # bije w trakcie jedzenia albo z otwartą skrzynia
             wlaczony: true
             ban: { banowac: false }
           weaponswap:                   # automatyczna zmiana broni do ciosu
@@ -92,76 +92,77 @@ final class Szablony {
             ban: { banowac: true }
           crystal:
             wlaczony: true
-            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna zniszczyc krysztal
+            zapas-zasiegu: 0.15         # o ile kratek dalej niż normalnie można zniszczyć kryształ
             ban: { banowac: true }
           anchor:
             wlaczony: true
             ban: { banowac: true }
           aimlock:                      # Aura: celownik skacze na cel i wraca
             wlaczony: true
-            ile-skokow: 3               # tyle skokow celownika na cel i z powrotem w 10 s = cheat
+            ile-skokow: 3               # tyle skoków celownika na cel i z powrotem w 10 s = cheat
             blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
-            ciosy-z-przelaczanym-sprintem: 2  # tyle razy wylaczyl i wlaczyl sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
-            kroki-w-inna-strone: 8      # tyle z 16 ostatnich krokow nie pasuje do kierunku patrzenia = cichy celownik aury
-            max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokladnoscia do tylu kratek = aura (ludzie: od 0.1 w gore)
-            proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciagu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
+            ciosy-z-przelaczanym-sprintem: 2  # tyle razy wyłączył i włączył sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
+            kroki-w-inna-strone: 8      # tyle z 16 ostatnich kroków nie pasuje do kierunku patrzenia = cichy celownik aury
+            pewnosc-aury: 0.7           # celownik bez ludzkiego opóźnienia i ciosy co do ticku naraz; więcej = trzeba dłuższych dowodów (ludzie: 0)
+            max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
+            proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
             ban: { banowac: true }
           aim:                          # aim assist: celownik prowadzony przez program
             wlaczony: true
-            max-blad-stopni: 0.35       # celownik trzymany na graczu dokladniej niz tyle = cheat (ludzie: od 0.6 w gore)
-            pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
+            max-blad-stopni: 0.35       # celownik trzymany na graczu dokładniej niż tyle = cheat (ludzie: od 0.6 w górę)
+            pewnosc: 9.0                # więcej = trzeba mocniejszych dowodów (ludzie: najwyżej 7.1)
             blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
-            kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtorzy w ciagu 2 minut
+            kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtórzy w ciągu 3 minut (potem 2x i 3x dłużej)
             ban: { banowac: false }
           triggerbot:                   # gracz celuje sam, a program klika, gdy celownik najedzie na przeciwnika
             wlaczony: true
-            pewnosc: 10.0               # wiecej = trzeba dluzszych dowodow (ludzie: najwyzej ok. 6); 10 to zwykle ok. minuta walki
+            pewnosc: 10.0               # więcej = trzeba dłuższych dowodów (ludzie: najwyżej ok. 6); 10 to zwykle od kilkunastu sekund do minuty walki
             blokada-ciosow-sekund: 5.0  # na tyle zabiera ciosy za pierwszym razem
-            kolejna-blokada-sekund: 20.0  # a na tyle, gdy powtorzy w ciagu 2 minut
+            kolejna-blokada-sekund: 20.0  # a na tyle, gdy powtórzy w ciągu 3 minut (potem 2x i 3x dłużej)
             ban: { banowac: false }
           criticals:                    # krytyki bez skoku
             wlaczony: true
             ban: { banowac: true }
           autototem:
             wlaczony: true
-            min-reakcja-ms: 90          # nowy totem szybciej niz ping + tyle po peknieciu = cheat (czlowiek: ok. 150)
-            klikniecia-naraz: 2         # tyle klikniec w jednej chwili = cheat
+            min-reakcja-ms: 90          # nowy totem szybciej niż ping + tyle po pęknięciu = cheat (człowiek: ok. 150)
+            klikniecia-naraz: 2         # tyle kliknięć w jednej chwili = cheat
             ban: { banowac: true }
           autoarmor:
             wlaczony: true
-            klikniecia-naraz: 3         # tyle klikniec w jednej chwili = cheat
+            klikniecia-naraz: 3         # tyle kliknięć w jednej chwili = cheat
             ban: { banowac: true }
           # ------------------------------ RUCH ------------------------------
           fly:
             wlaczony: true
-            max-wzniesienie-krat: 1.5   # najwyzej tyle nad ziemie zwyklym skokiem (skok = 1.25)
-            na-poziom-jumpboost: 0.75   # +tyle za kazdy poziom Jump Boost
-            prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofniecie (20 = 1 sekunda)
-            czas-lotu-sekund: 2.0       # tyle ciaglego latania = ban od razu
-            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej lapie lot na elytrze niezgodny z gra (najmniej 0.2)
+            max-wzniesienie-krat: 1.5   # najwyżej tyle nad ziemię zwykłym skokiem (skok = 1.25)
+            na-poziom-jumpboost: 0.75   # +tyle za każdy poziom Jump Boost
+            prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofnięcie (20 = 1 sekunda)
+            czas-lotu-sekund: 2.0       # tyle ciągłego latania = ban od razu
+            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej łapie lot na elytrze niezgodny z gra (najmniej 0.2)
             ban: { banowac: true }
           airwalk:
             wlaczony: true
             ban: { banowac: true }
           speed:
             wlaczony: true
-            ziemia: 0.32                # ponizej tej predkosci (kratki na tick) nigdy nie ma alertu
+            ziemia: 0.32                # poniżej tej prędkości (kratki na tick) nigdy nie ma alertu
             powietrze: 0.36
             lod: 0.45
-            nadmiar: 0.35               # o ile kratek w sumie gracz moze wyprzedzic to, na co pozwala gra
-            woda: 0.15                  # to samo, gdy plynie (mniej = ostrzej)
+            nadmiar: 0.35               # o ile kratek w sumie gracz może wyprzedzić to, na co pozwala gra
+            woda: 0.15                  # to samo, gdy płynie (mniej = ostrzej)
             ban: { banowac: true }
           timer:
             wlaczony: true
-            deny-ratio: 1.05            # od takiego przyspieszenia gry nadmiarowe ruchy sa cofane
-            ban-ratio: 1.20             # od takiego kazde cofniecie liczy sie do bana
+            deny-ratio: 1.05            # od takiego przyspieszenia gry nadmiarowe ruchy są cofane
+            ban-ratio: 1.20             # od takiego każde cofnięcie liczy się do bana
             ban: { banowac: true }
-          highjump:                     # wysokosc skoku liczona z fizyki gry, bez progu do ustawiania
+          highjump:                     # wysokość skoku liczona z fizyki gry, bez progu do ustawiania
             wlaczony: true
             ban: { banowac: true }
           step:
             wlaczony: true
-            max-wysokosc: 0.70          # na tyle mozna wejsc bez skoku (gra pozwala na 0.6)
+            max-wysokosc: 0.70          # na tyle można wejść bez skoku (gra pozwala na 0.6)
             ban: { banowac: true }
           spider:
             wlaczony: true
@@ -176,7 +177,7 @@ final class Szablony {
             ban: { banowac: true }
           fastclimb:
             wlaczony: true
-            max-predkosc: 0.20          # po drabinie w gore (gra: 0.12)
+            max-predkosc: 0.20          # po drabinie w górę (gra: 0.12)
             ticki: 4
             ban: { banowac: true }
           nofall:
@@ -190,47 +191,47 @@ final class Szablony {
             ticki: 3
             nadmiar: 0.10               # ile kratek ponad to, co pozwala gra w powietrzu (mniej = ostrzej)
             ban: { banowac: true }
-          inventorymove:                # biega z otwarta skrzynia
+          inventorymove:                # biega z otwartą skrzynia
             wlaczony: true
             ban: { banowac: true }
-          webbypass:                    # szybko w pajeczynie
+          webbypass:                    # szybko w pajęczynie
             wlaczony: true
-            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie = cheat; Speed jest doliczany
+            max-predkosc: 0.13          # szybciej (kr/tick) w pajęczynie = cheat; Speed jest doliczany
             ban: { banowac: true }
-          noslow:                       # biegnie, jedzac, pijac albo trzymajac tarcze czy luk
+          noslow:                       # biegnie, jedząc, pijąc albo trzymając tarczę czy łuk
             wlaczony: true
             nadmiar: 0.15               # ile kratek ponad to, co pozwala gra (mniej = ostrzej)
             ban: { banowac: true }
           blink:                        # zatrzymuje swoje pakiety i oddaje je naraz
             wlaczony: true
-            max-ruchow-naraz: 16        # tyle zatrzymanych ruchow moze przyjsc naraz (po zwyklym zacieciu gry: do 13)
+            max-ruchow-naraz: 16        # tyle zatrzymanych ruchów może przyjść naraz (po zwykłym zacięciu gry: do 13)
             ban: { banowac: true }
           # ------------------------------ BLOKI -----------------------------
           scaffold:
             wlaczony: true
             min-blokow: 4
             okno-ms: 1600
-            zapas-zasiegu: 0.12         # o ile kratek dalej niz normalnie mozna postawic blok
-            max-chybienie: 0.08         # o ile kratki celownik moze mijac klikane miejsce
-            blokada-stawiania-sekund: 3.0  # na tyle zabiera stawianie blokow (takze AutoTrap, AutoWeb i SelfTrap)
+            zapas-zasiegu: 0.12         # o ile kratek dalej niż normalnie można postawić blok
+            max-chybienie: 0.08         # o ile kratki celownik może mijać klikane miejsce
+            blokada-stawiania-sekund: 3.0  # na tyle zabiera stawianie bloków (także AutoTrap, AutoWeb i SelfTrap)
             ban: { banowac: true }
           autotrap:                     # obudowuje innego gracza blokami
             wlaczony: true
             ban: { banowac: true }
-          autoweb:                      # zarzuca graczy pajeczynami
+          autoweb:                      # zarzuca graczy pajęczynami
             wlaczony: true
             ban: { banowac: true }
-          selftrap:                     # obudowuje sie sam (SelfTrap, Surround)
+          selftrap:                     # obudowuje się sam (SelfTrap, Surround)
             wlaczony: true
             ban: { banowac: true }
-          speedmine:                    # kopie szybciej, niz pozwala narzedzie
+          speedmine:                    # kopie szybciej, niż pozwala narzędzie
             wlaczony: true
-            min-czas-kopania: 0.92      # blok skopany w mniej niz tyle normalnego czasu = cheat (0.92 = 92%)
+            min-czas-kopania: 0.92      # blok skopany w mniej niż tyle normalnego czasu = cheat (0.92 = 92%)
             ban: { banowac: true }
           nuker:
             wlaczony: true
-            bloki-naraz: 2              # tyle blokow kopanych w jednej chwili = cheat
-            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna kopac
+            bloki-naraz: 2              # tyle bloków kopanych w jednej chwili = cheat
+            zapas-zasiegu: 0.15         # o ile kratek dalej niż normalnie można kopać
             ban: { banowac: true }
           fastplace:
             wlaczony: true
@@ -238,132 +239,132 @@ final class Szablony {
           airplace:
             wlaczony: true
             ban: { banowac: false }
-          ghosthand:                    # otwiera skrzynie przez sciane
+          ghosthand:                    # otwiera skrzynie przez ścianę
             wlaczony: true
             ban: { banowac: true }
-          cheststealer:                 # program oproznia skrzynie za gracza
+          cheststealer:                 # program opróżnia skrzynie za gracza
             wlaczony: true
-            przedmioty-naraz: 3         # tyle przedmiotow zabranych w jednej chwili = cheat (zamyka skrzynie)
-            przedmioty-na-sekunde: 15   # szybciej nie da sie zabierac, nadmiar zostaje w skrzyni
+            przedmioty-naraz: 3         # tyle przedmiotów zabranych w jednej chwili = cheat (zamyka skrzynie)
+            przedmioty-na-sekunde: 15   # szybciej nie da się zabierać, nadmiar zostaje w skrzyni
             min-reakcja-ms: 100         # pierwszy przedmiot zabrany szybciej po otwarciu (plus ping) = cheat
             ban: { banowac: false }
           fastuse:
             wlaczony: true
-            rzuty-na-sekunde: 16        # butelki, sniezki i mikstury: kto rzuca szybciej, przez 2 sekundy nie rzuci nic
+            rzuty-na-sekunde: 16        # butelki, śnieżki i mikstury: kto rzuca szybciej, przez 2 sekundy nie rzuci nic
             ban: { banowac: true }
           # ------------------ ZASADY GRY (jak w GrimAC, od 1.7.114) ------------------
-          # Zwykla gra nigdy tak nie robi. Wszystko jest blokowane i pokazywane, a bany sa na poczatek wylaczone:
-          # gdy zobaczysz, ze lapie tylko cheaterow, ustaw banowac: true (albo prawy klik w /ac gui).
-          packetorder:                  # bije albo stawia bloki juz po wyslaniu ruchu (aura i scaffold "post")
+          # Zwykła gra nigdy tak nie robi. Wszystko jest blokowane i pokazywane, a bany są na początek wyłączone:
+          # gdy zobaczysz, że łapie tylko cheaterów, ustaw banowac: true (albo prawy klik w /ac gui).
+          packetorder:                  # bije albo stawia bloki już po wysłaniu ruchu (aura i scaffold "post")
             wlaczony: true
             po-ilu-razach: 2            # za pierwszym razem tylko blokuje, a od tylu razy w minucie liczy jako wykrycie
             ban: { banowac: false }
-          noswing:                      # uderza bez machniecia reka
+          noswing:                      # uderza bez machnięcia ręką
             wlaczony: true
             po-ilu-razach: 2
             ban: { banowac: false }
-          sprint:                       # sprint do tylu, na boki albo na glodniaka (OmniSprint)
+          sprint:                       # sprint do tylu, na boki albo na głodniaka (OmniSprint)
             wlaczony: true
             ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
             ban: { banowac: false }
-          boatfly:                      # lodka, ktora nie spada
+          boatfly:                      # łódka, która nie spada
             wlaczony: true
-            ticki-w-powietrzu: 20       # tyle tickow w powietrzu, zanim sprawdzi, czy spada
-            zapas-predkosci: 1.1        # o ile szybciej niz w grze moze jechac lodka albo wierzchowiec (1.1 = 10%)
+            ticki-w-powietrzu: 20       # tyle ticków w powietrzu, zanim sprawdzi, czy spada
+            zapas-predkosci: 1.1        # o ile szybciej niż w grze może jechać łódka albo wierzchowiec (1.1 = 10%)
             ban: { banowac: false }
-          badpackets:                   # pakiety, ktorych zwykla gra nigdy nie wysyla
+          badpackets:                   # pakiety, których zwykła gra nigdy nie wysyła
             wlaczony: true
             po-ilu-razach: 2
             ban: { banowac: false }
-          packetspam:                   # proby zawieszenia serwera i zalewanie go pakietami
+          packetspam:                   # próby zawieszenia serwera i zalewanie go pakietami
             wlaczony: true
             ban: { banowac: false }
         """;
 
     static final String MOZG = """
         # ######################################################################
-        # #                        MOZG OPERACJI                               #
-        # #   Jedno miejsce z WSZYSTKIM co antycheat wie o graczu i walce.      #
+        # #                         MÓZG OPERACJI                              #
+        # #     Tu jest WSZYSTKO, co antycheat wie o ruchu, walce i blokach     #
         # ######################################################################
-        # Zmien wartosc i wpisz /ac reload. WSZYSTKO w tym pliku naprawde dziala.
-        # Progi checkow sa tez w wykrywanie/checki.yml: wygrywa to, co zmieniles OSTATNIO.
+        # Zmień wartość, zapisz plik i wpisz /ac reload. Nie trzeba restartować serwera.
+        # Progi są też w wykrywanie/checki.yml. Zostaje to, co zmieniłeś OSTATNIO.
         #
-        # =============== CO GRACZ MOZE ROBIC (gra bez cheatow) ================
-        # 1 kratka/s = 0.05 kratki na tick (20 tickow = 1 sekunda).
-        #   chod .................... 0.216 kr/tick  (4.3 kratki/s)
+        # =============== CO GRACZ MOŻE ROBIĆ (gra bez cheatów) ================
+        # 1 kratka/s = 0.05 kratki na tick (20 ticków = 1 sekunda).
+        #   chód .................... 0.216 kr/tick  (4.3 kratki/s)
         #   sprint .................. 0.281 kr/tick  (5.6 kratki/s)
         #   sprint + skoki .......... 0.356 kr/tick  (7.1 kratki/s, chwilowo 0.61 w ticku wybicia)
         #   sprint + skoki po lodzie  do ok. 0.8 kr/tick
         #   Speed I / II ............ +20% / +40%
-        #   wysokosc skoku .......... 1.25 kratki (Jump Boost I 1.84, II 2.52)
-        #   wejscie bez skoku ....... 0.6 kratki
-        #   drabina w gore .......... 0.12 kr/tick
-        #   spadanie ................ kazdy tick szybciej o 0.08, najwyzej 3.92 kr/tick
-        #   zasieg uderzenia ........ 3.0 kratki
-        #   pajeczyna ............... 0.02-0.05 kr/tick
+        #   wysokość skoku .......... 1.25 kratki (Jump Boost I 1.84, II 2.52)
+        #   wejście bez skoku ....... 0.6 kratki
+        #   drabina w górę .......... 0.12 kr/tick
+        #   spadanie ................ każdy tick szybciej o 0.08, najwyżej 3.92 kr/tick
+        #   zasięg uderzenia ........ 3.0 kratki
+        #   pajęczyna ............... 0.02-0.05 kr/tick
         #
-        # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
-        # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
+        # Silnik ruchu liczy te granice z fizyki gry w każdym ticku: uwzględnia odrzut, wybuchy,
+        # slime, lód, efekty, drabiny i ping. Poniżej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 10
+        wersja-configu: 11
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
 
-        # --- BAN (dla checkow, ktore nie maja wlasnego ustawienia) ---
+        # --- BAN (dla checków, które nie mają własnego ustawienia) ---
         ban:
-          prog-naruszen: 5          # tyle wykryc TEGO SAMEGO cheata = ban
-          wygasanie-sekund: 45      # co tyle sekund bez wykryc spada 1 naruszenie
+          prog-naruszen: 5          # tyle wykryć TEGO SAMEGO cheata = ban
+          wygasanie-sekund: 45      # po tylu sekundach spokoju spada 1 wykrycie
           dni-bana: 7               # 0 = na zawsze
           # {gracz} {dni} {powod} {typ} {uuid}. Gdy serwer nie zna tej komendy albo nie wyrzuci
-          # ona gracza w 3 sekundy, antycheat sam uzyje zwyklego bana serwera.
+          # nią gracza w 3 sekundy, antycheat sam da zwykłego bana serwera.
           komenda: "tempban {gracz} {dni}d Cheaty - Vexorac"
           unban-komenda: "pardon {gracz}"
 
         # --- ALERTY ---
         alerty:
-          kazda-blokada: true       # pokazuj KAZDE cofniecie i zablokowanie ruchu
-          throttle-blokady-ms: 0    # 0 = doslownie kazde; np. 500 = najwyzej 2 na sekunde
+          kazda-blokada: true       # true = widać KAŻDE cofnięcie i każdą blokadę, false = tylko to, co liczy się do bana
+          throttle-blokady-ms: 0    # 0 = pokazuj wszystkie, 500 = najwyżej 2 na sekundę od jednego gracza
 
         # --- DISCORD (webhook) ---
-        # Link webhooka: w Discordzie ustawienia kanalu -> Integracje -> Webhooki -> Nowy webhook -> Kopiuj link.
-        # Wejscie pokazuje nick, launcher (nazwe klienta, ktora przysyla gra), wersje gry i ping.
-        # Uwaga: nazwe launchera podaje sam klient, wiec cheat moze ja podmienic - to poszlaka, nie dowod.
+        # Na Discordzie wejdź w ustawienia kanału, potem Integracje, Webhooki, Nowy webhook i Kopiuj link. Wklej go niżej.
+        # Wejście pokazuje nick, launcher (nazwę, którą podaje gra), wersję gry i ping.
+        # Uwaga: nazwę launchera podaje sam klient, więc cheat może ją zmienić. To podpowiedź, a nie dowód.
         discord:
-          webhook-url: ""         # puste = nic nie wysylamy
+          webhook-url: ""         # puste = nic nie wysyłamy
           wejscia: true
           wykrycia: true
           bany: true
-          od-ilu-naruszen: 1      # 1 = kazde wykrycie, 2 = dopiero od drugiego (mniej spamu)
+          od-ilu-naruszen: 1      # 1 = każde wykrycie, 2 = dopiero od drugiego (mniej spamu)
 
-        # --- ZAMROZENIE (kto zbliza sie do bana, stoi w miejscu) ---
+        # --- ZAMROŻENIE (kto zbliża się do bana, ten przez chwilę stoi w miejscu) ---
         kara:
           zamrozenie: true
-          zamrozenie-ms: 2000       # na ile po wykryciu
-          zamrozenie-od-vl: 2       # od ktorego naruszenia (ban zwykle przy 5)
+          zamrozenie-ms: 2000       # na ile milisekund po wykryciu (2000 = 2 sekundy)
+          zamrozenie-od-vl: 2       # od którego wykrycia (ban jest zwykle przy 5)
 
-        # --- SAMOUCZENIE (uczy sie zwyklego ruchu na TYM serwerze; moze tylko zaostrzyc progi speed) ---
+        # --- SAMOUCZENIE (uczy się zwykłego biegania na TYM serwerze i może tylko zaostrzyć Speed) ---
         nauka:
           wlaczona: true
           margines: 1.12
           min-probek: 3000
 
         # --- GRACZE Z LAGIEM I WYSOKIM PINGIEM ---
-        # Komu tnie lacze, temu pakiety przychodza naraz i to samo zagranie wyglada inaczej. Takiemu graczowi antycheat
-        # dalej blokuje kazde zle zagranie i pokazuje je na alertach, ale wolniej liczy je do bana. Checki, ktore patrza
-        # tylko na szybkosc, sa wtedy pomijane, a zle trafiony cios (Reach, KillAura) nie liczy sie wcale.
+        # Gdy komuś tnie internet, jego ruchy przychodzą naraz i wyglądają inaczej niż zwykle. Takiemu graczowi antycheat
+        # dalej blokuje każde złe zagranie i pokazuje je na alertach, ale wolniej liczy je do bana. Checki, które patrzą
+        # tylko na szybkość, są wtedy pomijane, a źle trafiony cios (Reach, KillAura) nie liczy się wcale.
         lag:
           lagodniej: true
-          od-pingu: 250             # od takiego pingu gracz jest traktowany lagodniej
-          od-zaciecia-ms: 400       # albo gdy lacze zacielo sie na tyle w ostatnich 3 sekundach
-          co-ktore-liczyc: 3        # w lagu tylko co trzecie wykrycie liczy sie do bana (1 = kazde, 0 = zadne)
+          od-pingu: 250             # od takiego pingu gracz jest traktowany łagodniej
+          od-zaciecia-ms: 400       # albo gdy łącze zacięło się na tyle w ostatnich 3 sekundach
+          co-ktore-liczyc: 3        # w lagu tylko co trzecie wykrycie liczy się do bana (1 = każde, 0 = żadne)
 
         # --- HITBOXY ---
         hitbox:
-          tolerancja-gracz: 0.04    # o ile kratki mozna chybic GRACZA (mniej = ostrzej)
+          tolerancja-gracz: 0.04    # o ile kratki można chybić GRACZA (mniej = ostrzej)
           tolerancja-ogolna: 0.2    # moby i reszta
 
-        # --- NAZWY CHECKOW W ALERTACH ---
+        # --- NAZWY CHECKÓW W ALERTACH ---
         nazwy:
           reach: Reach
           hitbox: KillAura
@@ -416,30 +417,30 @@ final class Szablony {
           badpackets: BadPackets
           packetspam: Crash
 
-        # --- PROGI CHECKOW ---
-        # Do kazdego checka mozesz dopisac (tak samo jak w wykrywanie/checki.yml):
+        # --- PROGI CHECKÓW ---
+        # Do każdego checka możesz dopisać (tak samo jak w wykrywanie/checki.yml):
         #   wlaczony: true/false
         #   ban: { banowac: true, po-ilu-wykryciach: 5, dni-bana: 7, wygasanie-sekund: 45, komenda: "" }
-        #   wiadomosc-alertu: "&cReach! {gracz} bije z dystansu ({x}/{prog})"
+        #   wiadomosc-alertu: "&c{gracz} &7{powod} &8({x}/{prog})"
         #   punishments: { 3: "warn {gracz} Reach", 5: "tempban {gracz} 7d Reach" }
         checki:
           reach:
-            max-bloki: 3.01             # z ILU kratek gracz moze uderzyc gracza (powyzej = cios zablokowany)
+            max-bloki: 3.01             # z ILU kratek gracz może uderzyć gracza (powyżej = cios zablokowany)
           fly:
-            max-wzniesienie-krat: 1.5   # najwyzej tyle nad ziemie zwyklym skokiem
-            na-poziom-jumpboost: 0.75   # +tyle za kazdy poziom Jump Boost
-            prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofniecie
-            czas-lotu-sekund: 2.0       # tyle ciaglego latania = ban od razu
-            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej lapie lot na elytrze niezgodny z gra (najmniej 0.2)
+            max-wzniesienie-krat: 1.5   # najwyżej tyle nad ziemię zwykłym skokiem
+            na-poziom-jumpboost: 0.75   # +tyle za każdy poziom Jump Boost
+            prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofnięcie
+            czas-lotu-sekund: 2.0       # tyle ciągłego latania = ban od razu
+            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej łapie lot na elytrze niezgodny z gra (najmniej 0.2)
           speed:
-            ziemia: 0.32                # ponizej tej predkosci nigdy nie ma alertu
+            ziemia: 0.32                # poniżej tej prędkości nigdy nie ma alertu
             powietrze: 0.36
             lod: 0.45
-            nadmiar: 0.35               # o ile kratek w sumie mozna wyprzedzic to, na co pozwala gra
-            woda: 0.15                  # to samo, gdy plynie (mniej = ostrzej)
+            nadmiar: 0.35               # o ile kratek w sumie można wyprzedzić to, na co pozwala gra
+            woda: 0.15                  # to samo, gdy płynie (mniej = ostrzej)
           timer:
-            deny-ratio: 1.05            # od takiego przyspieszenia nadmiarowe ruchy sa cofane
-            ban-ratio: 1.20             # od takiego kazde cofniecie liczy sie do bana
+            deny-ratio: 1.05            # od takiego przyspieszenia nadmiarowe ruchy są cofane
+            ban-ratio: 1.20             # od takiego każde cofnięcie liczy się do bana
           step:
             max-wysokosc: 0.70
           phase:
@@ -459,67 +460,68 @@ final class Szablony {
           scaffold:
             min-blokow: 4
             okno-ms: 1600
-            zapas-zasiegu: 0.12         # o ile kratek dalej niz normalnie mozna postawic blok
-            max-chybienie: 0.08         # o ile kratki celownik moze mijac klikane miejsce
-            blokada-stawiania-sekund: 3.0  # na tyle zabiera stawianie blokow (takze AutoTrap, AutoWeb i SelfTrap)
+            zapas-zasiegu: 0.12         # o ile kratek dalej niż normalnie można postawić blok
+            max-chybienie: 0.08         # o ile kratki celownik może mijać klikane miejsce
+            blokada-stawiania-sekund: 3.0  # na tyle zabiera stawianie bloków (także AutoTrap, AutoWeb i SelfTrap)
           multiaura:
-            cele-naraz: 2               # tylu roznych graczy uderzonych w jednej chwili = cheat
+            cele-naraz: 2               # tylu różnych graczy uderzonych w jednej chwili = cheat
           velocity:
-            min-odrzut: 0.25            # odrzut slabszy niz tyle (w gore, kr/tick) nie jest sprawdzany; zwykly cios = 0.36
-            ile-musi-przyjac: 0.35      # jaka czesc odrzutu gracz musi przyjac (0.35 = 35%); wiecej = ostrzej
+            min-odrzut: 0.25            # odrzut słabszy niż tyle (w górę, kr/tick) nie jest sprawdzany; zwykły cios = 0.36
+            ile-musi-przyjac: 0.35      # jaka część odrzutu gracz musi przyjąć (0.35 = 35%); więcej = ostrzej
             po-ilu-odrzutach: 4         # po tylu zignorowanych odrzutach alert
-            oddaj-od: 2                 # od tylu zignorowanych odrzutow serwer sam odpycha gracza (0 = nigdy)
-            czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarl do gracza
+            oddaj-od: 2                 # od tylu zignorowanych odrzutów serwer sam odpycha gracza (0 = nigdy)
+            czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarł do gracza
           crystal:
-            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna zniszczyc krysztal
+            zapas-zasiegu: 0.15         # o ile kratek dalej niż normalnie można zniszczyć kryształ
           aimlock:
-            ile-skokow: 3               # tyle skokow celownika na cel i z powrotem w 10 s = cheat
+            ile-skokow: 3               # tyle skoków celownika na cel i z powrotem w 10 s = cheat
             blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
-            ciosy-z-przelaczanym-sprintem: 2  # tyle razy wylaczyl i wlaczyl sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
-            kroki-w-inna-strone: 8      # tyle z 16 ostatnich krokow nie pasuje do kierunku patrzenia = cichy celownik aury
-            max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokladnoscia do tylu kratek = aura (ludzie: od 0.1 w gore)
-            proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciagu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
+            ciosy-z-przelaczanym-sprintem: 2  # tyle razy wyłączył i włączył sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
+            kroki-w-inna-strone: 8      # tyle z 16 ostatnich kroków nie pasuje do kierunku patrzenia = cichy celownik aury
+            pewnosc-aury: 0.7           # celownik bez ludzkiego opóźnienia i ciosy co do ticku naraz; więcej = trzeba dłuższych dowodów (ludzie: 0)
+            max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
+            proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
           aim:
-            max-blad-stopni: 0.35       # celownik trzymany na graczu dokladniej niz tyle = cheat (ludzie: od 0.6 w gore)
-            pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
+            max-blad-stopni: 0.35       # celownik trzymany na graczu dokładniej niż tyle = cheat (ludzie: od 0.6 w górę)
+            pewnosc: 9.0                # więcej = trzeba mocniejszych dowodów (ludzie: najwyżej 7.1)
             blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
-            kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtorzy w ciagu 2 minut
+            kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtórzy w ciągu 3 minut (potem 2x i 3x dłużej)
           triggerbot:
-            pewnosc: 10.0               # wiecej = trzeba dluzszych dowodow (ludzie: najwyzej ok. 6); 10 to zwykle ok. minuta walki
+            pewnosc: 10.0               # więcej = trzeba dłuższych dowodów (ludzie: najwyżej ok. 6); 10 to zwykle od kilkunastu sekund do minuty walki
             blokada-ciosow-sekund: 5.0  # na tyle zabiera ciosy za pierwszym razem
-            kolejna-blokada-sekund: 20.0  # a na tyle, gdy powtorzy w ciagu 2 minut
+            kolejna-blokada-sekund: 20.0  # a na tyle, gdy powtórzy w ciągu 3 minut (potem 2x i 3x dłużej)
           autototem:
-            min-reakcja-ms: 90          # nowy totem szybciej niz ping + tyle po peknieciu = cheat (czlowiek: ok. 150)
-            klikniecia-naraz: 2         # tyle klikniec w jednej chwili = cheat
+            min-reakcja-ms: 90          # nowy totem szybciej niż ping + tyle po pęknięciu = cheat (człowiek: ok. 150)
+            klikniecia-naraz: 2         # tyle kliknięć w jednej chwili = cheat
           cheststealer:
-            przedmioty-naraz: 3         # tyle przedmiotow zabranych w jednej chwili = cheat (zamyka skrzynie)
-            przedmioty-na-sekunde: 15   # szybciej nie da sie zabierac, nadmiar zostaje w skrzyni
+            przedmioty-naraz: 3         # tyle przedmiotów zabranych w jednej chwili = cheat (zamyka skrzynie)
+            przedmioty-na-sekunde: 15   # szybciej nie da się zabierać, nadmiar zostaje w skrzyni
             min-reakcja-ms: 100         # pierwszy przedmiot zabrany szybciej po otwarciu (plus ping) = cheat
           autoarmor:
-            klikniecia-naraz: 3         # tyle klikniec w jednej chwili = cheat
+            klikniecia-naraz: 3         # tyle kliknięć w jednej chwili = cheat
           webbypass:
-            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie = cheat; Speed jest doliczany
-          noslow:                       # biegnie, jedzac, pijac albo trzymajac tarcze czy luk
+            max-predkosc: 0.13          # szybciej (kr/tick) w pajęczynie = cheat; Speed jest doliczany
+          noslow:                       # biegnie, jedząc, pijąc albo trzymając tarczę czy łuk
             nadmiar: 0.15               # ile kratek ponad to, co pozwala gra (mniej = ostrzej)
           blink:
-            max-ruchow-naraz: 16        # tyle zatrzymanych ruchow moze przyjsc naraz (po zwyklym zacieciu gry: do 13)
+            max-ruchow-naraz: 16        # tyle zatrzymanych ruchów może przyjść naraz (po zwykłym zacięciu gry: do 13)
           speedmine:
-            min-czas-kopania: 0.92      # blok skopany w mniej niz tyle normalnego czasu = cheat (0.92 = 92%)
+            min-czas-kopania: 0.92      # blok skopany w mniej niż tyle normalnego czasu = cheat (0.92 = 92%)
           nuker:
-            bloki-naraz: 2              # tyle blokow kopanych w jednej chwili = cheat
-            zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna kopac
+            bloki-naraz: 2              # tyle bloków kopanych w jednej chwili = cheat
+            zapas-zasiegu: 0.15         # o ile kratek dalej niż normalnie można kopać
           fastuse:
-            rzuty-na-sekunde: 16        # butelki, sniezki i mikstury: kto rzuca szybciej, przez 2 sekundy nie rzuci nic
-          packetorder:                  # bije albo stawia bloki juz po wyslaniu ruchu
+            rzuty-na-sekunde: 16        # butelki, śnieżki i mikstury: kto rzuca szybciej, przez 2 sekundy nie rzuci nic
+          packetorder:                  # bije albo stawia bloki już po wysłaniu ruchu
             po-ilu-razach: 2            # za pierwszym razem tylko blokuje, a od tylu razy w minucie liczy jako wykrycie
-          noswing:                      # uderza bez machniecia reka
+          noswing:                      # uderza bez machnięcia ręką
             po-ilu-razach: 2
-          sprint:                       # sprint do tylu, na boki albo na glodniaka
+          sprint:                       # sprint do tylu, na boki albo na głodniaka
             ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
           boatfly:
-            ticki-w-powietrzu: 20       # tyle tickow w powietrzu, zanim sprawdzi, czy lodka spada
-            zapas-predkosci: 1.1        # o ile szybciej niz w grze moze jechac lodka albo wierzchowiec (1.1 = 10%)
-          badpackets:                   # pakiety, ktorych zwykla gra nigdy nie wysyla
+            ticki-w-powietrzu: 20       # tyle ticków w powietrzu, zanim sprawdzi, czy łódka spada
+            zapas-predkosci: 1.1        # o ile szybciej niż w grze może jechać łódka albo wierzchowiec (1.1 = 10%)
+          badpackets:                   # pakiety, których zwykła gra nigdy nie wysyła
             po-ilu-razach: 2
         """;
 }

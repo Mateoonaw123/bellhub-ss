@@ -26,7 +26,8 @@ import pl.bellhub.ac.Vexorac;
  */
 public final class Ciosy implements Listener {
     private static final class Stan {
-        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs;
+        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, obaMs;
+        int aimIle, triggerIle;
         int cel = -1;
         CheckType blokadaTyp = CheckType.AIMLOCK;
         final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), sprinty = new ArrayDeque<Long>(), idealne = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
@@ -47,7 +48,9 @@ public final class Ciosy implements Listener {
     private Stan stan(Player p) { return this.stany.computeIfAbsent(p.getUniqueId(), k -> new Stan()); }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onQuit(PlayerQuitEvent e) { this.stany.remove(e.getPlayer().getUniqueId()); }
+    public void onQuit(PlayerQuitEvent e) { this.zapomnij(e.getPlayer().getUniqueId()); }
+
+    void zapomnij(UUID id) { this.stany.remove(id); }
 
     private static int slad(ArrayDeque<Long> q, long okno) {
         long t = System.currentTimeMillis();
@@ -71,13 +74,13 @@ public final class Ciosy implements Listener {
             e.setCancelled(true);
             if (now - s.blokadaAlert > 500L) {
                 s.blokadaAlert = now;
-                this.plugin.violations().blokada(p, this.plugin.data(p), s.blokadaTyp, "ciosy zablokowane po wykryciu cheata");
+                this.plugin.violations().blokada(p, this.plugin.data(p), s.blokadaTyp, "próbuje bić, choć ma na chwilę zabrane ciosy");
             }
             return;
         }
         if (str != null && str.wysypuje() && this.plugin.panelAktywny(CheckType.BLINK) && !this.plugin.kalibracja().testuje(p)) {
             e.setCancelled(true);
-            this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.BLINK, "cios z zatrzymanych pakietow");
+            this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.BLINK, "bije pakietami, które wcześniej zatrzymał");
             return;
         }
         CheckType typ = null;
@@ -86,19 +89,19 @@ public final class Ciosy implements Listener {
             Pakiety.Klatka k = a.klatka;
             if (k.wieloruch()) {
                 typ = k.obroty > 0 ? CheckType.AIMLOCK : CheckType.CRITICALS;
-                zle = k.obroty > 0 ? "obraca sie na cel i z powrotem w jednej chwili" : "wysyla falszywe podskoki przed ciosem";
+                zle = k.obroty > 0 ? "obraca się na cel i z powrotem w jednej chwili" : "udaje podskok, żeby każdy cios był krytykiem";
             } else if (k.koniec && k.atakiRozne >= this.plugin.konfigAC().auraCele) {
                 typ = CheckType.MULTIAURA;
-                zle = "bije " + k.atakiRozne + " cele w jednej chwili";
+                zle = "bije " + pl.bellhub.ac.Slowa.ile(k.atakiRozne, "cel", "cele", "celów") + " naraz";
             } else if (k.koniec ? k.ciosPoSprincie : k.sprintWrocil) {
                 typ = CheckType.AIMLOCK;
-                zle = this.wokolCiosu(s, k, str, "sprint-przy-ciosie", p, "wylacza i wlacza sprint w chwili ciosu, zwykla gra tak nie umie");
+                zle = this.wokolCiosu(s, k, str, "sprint-przy-ciosie", p, "wyłącza i włącza sprint dokładnie w chwili ciosu");
             } else if (k.koniec ? k.ciosPoTarczy : k.tarczaWrocila) {
                 typ = CheckType.AIMLOCK;
-                zle = this.wokolCiosu(s, k, str, "tarcza-przy-ciosie", p, "opuszcza tarcze tylko na chwile ciosu, zwykla gra tak nie umie");
+                zle = this.wokolCiosu(s, k, str, "tarcza-przy-ciosie", p, "opuszcza tarczę tylko na chwilę ciosu");
             } else if (k.slotWrocil) {
                 typ = CheckType.WEAPONSWAP;
-                zle = "podmienia bron tylko na chwile ciosu";
+                zle = "wyciąga broń tylko na ułamek sekundy, żeby uderzyć";
             }
         }
         if (zle != null && !this.plugin.panelAktywny(typ)) zle = null;
@@ -138,12 +141,12 @@ public final class Ciosy implements Listener {
             Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
             if (str != null && str.wTeleporcie(a) || !this.zaufanie.zle("wzrok-krysztal", id)) return null;
             boolean pewne = a != null && (a.klatka.koniec || po);
-            if (!pewne && slad(s.krysztaly, 5000L) < 2) return "?niszczy krysztal, na ktory nie patrzy";
-            return "niszczy krysztal, na ktory nie patrzy";
+            if (!pewne && slad(s.krysztaly, 5000L) < 2) return "?niszczy kryształ, na który nie patrzy";
+            return "niszczy kryształ, na który nie patrzy";
         }
         this.zaufanie.dobrze("wzrok-krysztal", id);
         double d = oko.odleglosc(w.getX(), w.getY(), w.getZ()), zasieg = Spojrzenie.zasiegCiosu(p);
-        return d > zasieg + this.plugin.konfigAC().krysztalZapas ? String.format(Locale.US, "niszczy krysztal z %.1f kratki", d) : null;
+        return d > zasieg + this.plugin.konfigAC().krysztalZapas ? String.format(Locale.US, "niszczy kryształ z %.1f kratki, to za daleko", d) : null;
     }
 
     // ==================================================================================
@@ -154,7 +157,7 @@ public final class Ciosy implements Listener {
     public void onKrytyk(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player p) || !e.isCritical() || Bloki.pomijaj(p)) return;
         if (!this.plugin.panelAktywny(CheckType.CRITICALS) || !this.plugin.ruch().udawanySkok(p)) return;
-        String pw = "krytyk bez skoku";
+        String pw = "zadaje krytyka bez skoku";
         if (this.test(p, CheckType.CRITICALS, pw)) return;
         e.setCancelled(true);
         this.zglos(p, CheckType.CRITICALS, slad(this.stan(p).krytyki, 30000L) >= 2 ? pw : "?" + pw);
@@ -168,7 +171,7 @@ public final class Ciosy implements Listener {
     void powrot(Player p, Pakiety.Akcja w) {
         if (Bloki.pomijaj(p) || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return;
         Stan s = this.stan(p);
-        String pw = String.format(Locale.US, "celownik skacze na cel tylko na chwile ciosu (%.0f stopni i z powrotem)", w.kat);
+        String pw = String.format(Locale.US, "celownik przeskakuje na gracza tylko na chwilę ciosu (o %.0f stopni)", w.kat);
         if (w.idealnie) {
             // raz na sto walk moze sie to udac przypadkiem, wiec pierwszy raz tylko zabieramy ciosy
             if (slad(s.idealne, 60000L) < 2) pw = "?" + pw;
@@ -215,20 +218,51 @@ public final class Ciosy implements Listener {
         if (m == null) return;
         c.oko = p.getEyeHeight();
         c.zasieg = Spojrzenie.zasiegCiosu(p);
-        c.spust.ladowanie = Spojrzenie.ladowanie(p);
+        c.spust.ladowanie(Spojrzenie.ladowanie(p));
         boolean licz = !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle() && !this.plugin.lagging();
         c.licz(t -> m[t & 63] != null && m[t & 63][0] == t ? java.util.Arrays.copyOfRange(m[t & 63], 1, 5) : null, licz);
         if ((tick + p.getEntityId()) % 5 == 0) this.aura(p, s, str);
         if ((tick + p.getEntityId()) % 10 != 0) return;
-        this.trigger(p, s, c.spust);
-        if (!this.plugin.panelAktywny(CheckType.AIM)) return;
         pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
-        String pw = c.wyrok(kf.aimBlad, kf.aimPewnosc);
-        if (pw == null || this.test(p, CheckType.AIM, pw)) return;
         long now = System.currentTimeMillis();
-        this.zablokuj(s, CheckType.AIM, (long) ((now - s.aimMs < 120000L ? kf.aimBlokada2 : kf.aimBlokada) * 1000.0));
+        // kogo juz raz zlapalismy, temu przez 3 minuty wystarcza slabsze dowody
+        double ile = now - Math.max(s.obaMs, Math.max(s.aimMs, s.triggerMs)) < 180000L ? 0.65 : 1.0;
+        String pw = c.wyrok(kf.aimBlad, kf.aimPewnosc * ile);
+        if (pw == null && this.obaNaraz(p, s, c, kf, now)) return;
+        this.trigger(p, s, c.spust, ile);
+        if (pw == null || !this.plugin.panelAktywny(CheckType.AIM) || this.test(p, CheckType.AIM, pw)) return;
+        s.aimIle = now - s.aimMs < 180000L ? s.aimIle + 1 : 0;
+        this.zablokuj(s, CheckType.AIM, naIle(kf.aimBlokada, kf.aimBlokada2, s.aimIle));
         s.aimMs = now;
         this.zglos(p, CheckType.AIM, pw);
+    }
+
+    /** Aura z plynna kamera: obraca sie za celem bez ludzkiego opoznienia i bije co do ticku, gdy tylko moze. */
+    private boolean obaNaraz(Player p, Stan s, Celownik c, pl.bellhub.ac.KonfigAC kf, long now) {
+        double slad = c.obaNaraz();
+        if (slad < kf.auraPewnosc || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return false;
+        long ile = (long) (kf.skokBlokada * 1000.0);
+        // najpierw tylko zabieramy ciosy, a do bana liczymy dopiero dwa razy mocniejszy slad (albo powtorke w ciagu 3 minut)
+        boolean pewne = slad >= 2.0 * kf.auraPewnosc || now - s.obaMs < 180000L;
+        if (!pewne && now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK) {
+            if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
+            return true;
+        }
+        String pw = (pewne ? "" : "?") + "obraca się za graczem bez ludzkiego opóźnienia i bije co do ticku";
+        if (this.test(p, CheckType.AIMLOCK, pw)) return true;
+        if (pewne) {
+            s.obaMs = now;
+            c.policzOba();
+            ile = Math.max(ile, naIle(kf.triggerBlokada, kf.triggerBlokada2, 0));
+        }
+        this.zablokuj(s, CheckType.AIMLOCK, ile);
+        this.zglos(p, CheckType.AIMLOCK, pw);
+        return true;
+    }
+
+    /** Te cheaty nie daja bana, wiec kto po wykryciu gra na nich dalej, za kazdym razem traci ciosy na dluzej (najwyzej 3x druga blokada). */
+    private static long naIle(double pierwsza, double kolejna, int ktora) {
+        return (long) (1000.0 * (ktora <= 0 ? pierwsza : kolejna * Math.min(3, ktora)));
     }
 
     private boolean prosta(Pakiety.Strumien str, int ile) {
@@ -253,7 +287,7 @@ public final class Ciosy implements Listener {
                 if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
                 return;
             }
-            pw = String.format(Locale.US, "%scelownik przyklejony do ciala gracza (przesuwa sie o %.0f cm, czlowiek o 20 i wiecej)", pewne ? "" : "?", Math.max(1.0, dryf));
+            pw = String.format(Locale.US, "%scelownik przyklejony do jednego punktu na graczu (rusza się o %.0f cm, u człowieka 20 i więcej)", pewne ? "" : "?", Math.max(1.0, dryf));
             if (pewne) {
                 str.celownik.trzyma.policz();
                 s.trzymaMs = now;
@@ -265,7 +299,7 @@ public final class Ciosy implements Listener {
                 return;
             }
             int[] w = str.celownik.plynie.wynik();
-            pw = (pewne ? "" : "?") + "celownik plynie po ciele gracza idealnie prosto (" + w[0] + " pkt, reka drzy)";
+            pw = (pewne ? "" : "?") + "celownik sunie po graczu idealnie prosto, bez drgań ręki (" + w[0] + " pkt)";
             if (pewne) str.celownik.plynie.policz();
         } else if (s.cel != -1) {
             int kroki = str.krok.wyrok(kf.krokIle, now);
@@ -273,7 +307,7 @@ public final class Ciosy implements Listener {
                 s.blokadaDo = now + ile;
                 return;
             }
-            if (kroki > 0 && this.zaufanie.zle("krok-w-bok", p.getUniqueId())) pw = "patrzy na gracza, a idzie w inna strone (cichy celownik, " + kroki + " krokow)";
+            if (kroki > 0 && this.zaufanie.zle("krok-w-bok", p.getUniqueId())) pw = "patrzy w jedną stronę, a idzie w drugą (ukryty celownik aury, " + kroki + " kroków)";
         }
         if (pw == null || this.test(p, CheckType.AIMLOCK, pw)) return;
         s.krokiMs = now;
@@ -294,13 +328,14 @@ public final class Ciosy implements Listener {
     }
 
     /** TriggerBot: ciosy padaja za kazdym razem dokladnie wtedy, gdy staja sie mozliwe. */
-    private void trigger(Player p, Stan s, Spust spust) {
+    private void trigger(Player p, Stan s, Celownik.Zegarek spust, double ile) {
         if (!this.plugin.panelAktywny(CheckType.TRIGGERBOT)) return;
         pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
-        String pw = spust.wyrok(kf.triggerPewnosc);
+        String pw = spust.wyrok(kf.triggerPewnosc * ile);
         if (pw == null || this.test(p, CheckType.TRIGGERBOT, pw)) return;
         long now = System.currentTimeMillis();
-        this.zablokuj(s, CheckType.TRIGGERBOT, (long) ((now - s.triggerMs < 120000L ? kf.triggerBlokada2 : kf.triggerBlokada) * 1000.0));
+        s.triggerIle = now - s.triggerMs < 180000L ? s.triggerIle + 1 : 0;
+        this.zablokuj(s, CheckType.TRIGGERBOT, naIle(kf.triggerBlokada, kf.triggerBlokada2, s.triggerIle));
         s.triggerMs = now;
         this.zglos(p, CheckType.TRIGGERBOT, pw);
     }

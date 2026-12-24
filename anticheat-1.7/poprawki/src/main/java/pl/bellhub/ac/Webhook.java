@@ -60,7 +60,7 @@ public final class Webhook {
             if (gracz == null || !this.wlaczony() || !this.kf().webhookWejscia) return;
             String launcher = launcher(gracz);
             String wersja = wersja(gracz);
-            this.dodaj(embed("Wejscie na serwer", ZIELONY, gracz,
+            this.dodaj(embed("Gracz wszedł na serwer", ZIELONY, gracz,
                     pole("Launcher", launcher, true),
                     pole("Wersja gry", wersja, true),
                     pole("Ping", gracz.getPing() + " ms", true)));
@@ -73,11 +73,11 @@ public final class Webhook {
         if (!this.wlaczony()) return;
         if (ban ? !k.webhookBany : !k.webhookWykrycia) return;
         if (!ban && x < k.webhookOdVl) return;
-        this.dodaj(embed(ban ? "AUTOMATYCZNY BAN" : "Wykrycie", ban ? CZERWONY : ZOLTY, p,
+        this.dodaj(embed(ban ? "Automatyczny ban" : "Wykryto cheata", ban ? CZERWONY : ZOLTY, p,
                 pole("Cheat", nazwaChecka, true),
-                pole("Naruszenia", x + "/" + prog, true),
+                pole("Wykrycia", x + "/" + prog, true),
                 pole("Ping", p.getPing() + " ms", true),
-                pole("Powod", powod == null || powod.isBlank() ? "-" : powod, false),
+                pole("Co robił", powod == null || powod.isBlank() ? "-" : powod, false),
                 pole("Launcher", launcher(p), true),
                 pole("Wersja gry", wersja(p), true),
                 pole("Miejsce", miejsce(p), true)), ban);     // ban idzie nawet przy pelnej kolejce
@@ -92,7 +92,7 @@ public final class Webhook {
     public static String launcher(Player p) {
         String brand = null;
         try { brand = p.getClientBrandName(); } catch (Throwable ignore) {}
-        if (brand == null || brand.isBlank()) return "nieznany (nic nie przyslal)";
+        if (brand == null || brand.isBlank()) return "nieznany (gra go nie podała)";
         String b = brand.toLowerCase(Locale.ROOT);
         String ladna =
                 b.contains("lunar") ? "Lunar Client" :
@@ -107,7 +107,7 @@ public final class Webhook {
                 b.contains("forge") ? "Forge" :
                 b.contains("neoforge") ? "NeoForge" :
                 b.contains("optifine") ? "OptiFine" :
-                b.equals("vanilla") ? "Vanilla (zwykly launcher)" : null;
+                b.equals("vanilla") ? "Vanilla (zwykły launcher)" : null;
         String surowy = brand.length() > 60 ? brand.substring(0, 60) : brand;
         return ladna == null ? surowy : ladna + " (" + surowy + ")";
     }
@@ -119,7 +119,7 @@ public final class Webhook {
         String nazwa = nazwaWersji(protokol);
         if (nazwa == null) nazwa = nazwaZVia(protokol);
         if (nazwa != null) return nazwa;
-        return protokol > NAJNOWSZY ? "nowsza niz " + nazwaWersji(NAJNOWSZY) : "nieznana";
+        return protokol > NAJNOWSZY ? "nowsza niż " + nazwaWersji(NAJNOWSZY) : "nieznana";
     }
 
     /** Wersja, ktorej nie ma na naszej liscie: aktualny ViaVersion zna jej nazwe. */
@@ -279,12 +279,12 @@ public final class Webhook {
                 return true;
             }
             if (kod >= 400) {
-                this.blad("Discord odrzucil wiadomosc (kod " + kod + "). Sprawdz link w ustawieniu discord.webhook-url w mozg.yml.");
+                this.blad("Discord odrzucił wiadomość (kod " + kod + "). Sprawdź link discord.webhook-url w pliku mozg.yml.");
                 return false;
             }
             this.ostrzezonoOBledzie = false;
         } catch (Exception ex) {
-            this.blad("Nie moge wyslac na Discorda: " + ex);
+            this.blad("Nie mogę wysłać na Discorda: " + ex);
         }
         return false;
     }

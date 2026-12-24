@@ -48,7 +48,9 @@ final class Skrzynie implements Listener {
     private Stan stan(Player p) { return this.stany.computeIfAbsent(p.getUniqueId(), k -> new Stan()); }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onQuit(PlayerQuitEvent e) { this.stany.remove(e.getPlayer().getUniqueId()); }
+    public void onQuit(PlayerQuitEvent e) { this.zapomnij(e.getPlayer().getUniqueId()); }
+
+    void zapomnij(UUID id) { this.stany.remove(id); }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onOtwarcie(InventoryOpenEvent e) {
@@ -69,7 +71,7 @@ final class Skrzynie implements Listener {
         if (typ == InventoryType.CRAFTING || typ == InventoryType.CREATIVE || slot < 0 || slot >= ile || !zabiera(e.getClick())) return null;
         Stan s = this.stan(p);
         long now = System.currentTimeMillis();
-        if (now < s.stopDo) return "?skrzynia zablokowana po wykryciu cheata";
+        if (now < s.stopDo) return "?próbuje brać dalej, choć skrzynia jest na chwilę zablokowana";
         ItemStack co = e.getCurrentItem();
         if (pusty(co)) return null;
         long lag = str == null ? -1L : str.lagMs(now);
@@ -83,7 +85,7 @@ final class Skrzynie implements Listener {
         s.otwarto = 0L;
         // od razu po otwarciu trzy pierwsze pelne sloty jeden po drugim: czlowiek nie zdazyl nawet zobaczyc, co tam lezy
         s.kolej = !poKolei || !skrzynia ? 0 : pierwszy ? start ? 1 : 0 : s.kolej > 0 ? s.kolej + 1 : 0;
-        if (zle == null && s.kolej >= 3) zle = "oproznia skrzynie po kolei od chwili jej otwarcia";
+        if (zle == null && s.kolej >= 3) zle = "opróżnia skrzynię slot po slocie od chwili otwarcia";
         if (zle != null) {
             s.stopDo = now + 1000L;
             this.zamknij(p);
@@ -109,11 +111,11 @@ final class Skrzynie implements Listener {
             s.skoki = 0;
             s.stopDo = now + 1000L;
             this.zamknij(p);
-            return "bierze z roznych stron skrzyni szybciej, niz da sie ruszac myszka";
+            return "bierze z różnych stron skrzyni szybciej, niż da się ruszać myszką";
         }
         while (!s.zabrane.isEmpty() && now - s.zabrane.peekFirst() > 1000L) s.zabrane.removeFirst();
         if (lag >= 150L) s.zabrane.clear();             // po zacieciu lacza klikniecia z calej sekundy przychodza razem
-        if (skrzynia && s.zabrane.size() >= this.plugin.konfigAC().skrzyniaNaSekunde) return "?zabiera ze skrzyni szybciej niz czlowiek";
+        if (skrzynia && s.zabrane.size() >= this.plugin.konfigAC().skrzyniaNaSekunde) return "?zabiera ze skrzyni szybciej, niż potrafi człowiek";
         s.zabrane.addLast(now);
         return null;
     }
@@ -142,7 +144,7 @@ final class Skrzynie implements Listener {
         if (pelne < (start || lag >= 0L && lag < 150L ? prog : duzo)) return null;
         // shift i dwuklik: sama gra przeklada naraz wszystkie przedmioty jednego rodzaju
         if (rodzaje.size() == 1 && !start) return null;
-        return s.ocena = (start || pelne >= duzo ? "" : "?") + "zabiera ze skrzyni " + pelne + " przedmiotow naraz";
+        return s.ocena = (start || pelne >= duzo ? "" : "?") + "zabiera ze skrzyni " + pl.bellhub.ac.Slowa.ile(pelne, "przedmiot", "przedmioty", "przedmiotów") + " naraz";
     }
 
     /** Pierwszy przedmiot zabrany w chwili otwarcia, zanim czlowiek zobaczylby skrzynie. Raz moze sie trafic komus, kto klika bez przerwy. */
@@ -150,7 +152,7 @@ final class Skrzynie implements Listener {
         s.odRazu.addLast(now);
         while (now - s.odRazu.peekFirst() > 600000L) s.odRazu.removeFirst();
         int n = s.odRazu.size();
-        return n < 2 ? null : (n == 2 ? "?" : "") + "zabiera ze skrzyni w chwili jej otwarcia";
+        return n < 2 ? null : (n == 2 ? "?" : "") + "zabiera ze skrzyni w tej samej chwili, w której ją otworzył";
     }
 
     /** Program bierze po kolei, od pierwszego slotu, w ktorym cos lezy. */

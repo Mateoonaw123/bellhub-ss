@@ -83,22 +83,22 @@ final class Protokol {
 
     private Zly psuje(String regula, String powod, long ms) { return this.crash ? new Zly(CheckType.PACKETSPAM, regula, powod, ms) : null; }
 
-    Zly paczkaRuchow(long ms) { return this.bad("paczka-ruchow", "wysyla mnostwo ruchow w jednej chwili", ms); }
+    Zly paczkaRuchow(long ms) { return this.bad("paczka-ruchow", "wysyła mnóstwo ruchów naraz", ms); }
 
-    Zly pominalPytania(long ms) { return this.bad("pytania", "nie odpowiada na czesc pytan serwera (udaje laga)", ms); }
+    Zly pominalPytania(long ms) { return this.bad("pytania", "udaje laga (nie odpowiada na część pytań serwera)", ms); }
 
     // ---------------------------------------------------------------- pakiety, ktorych serwer nie powinien dostac
 
     /** @return powod, dla ktorego pakiet trzeba wyrzucic, albo null */
     Zly ruch(boolean maPoz, double x, double y, double z, boolean maObrot, float yaw, float pitch, long ms) {
         if (maPoz && !(Math.abs(x) < KONIEC_SWIATA && Math.abs(z) < KONIEC_SWIATA && Math.abs(y) < KONIEC_SWIATA)
-                || maObrot && !(Float.isFinite(yaw) && Float.isFinite(pitch))) return this.psuje("pozycja", "wysyla pozycje, ktora moze zawiesic serwer", ms);
-        return maObrot && Math.abs(pitch) > 90.01f ? this.bad("glowa", String.format(Locale.US, "patrzy dalej niz prosto w gore lub w dol (%.0f stopni)", pitch), ms) : null;
+                || maObrot && !(Float.isFinite(yaw) && Float.isFinite(pitch))) return this.psuje("pozycja", "wysyła pozycję, która może zawiesić serwer", ms);
+        return maObrot && Math.abs(pitch) > 90.01f ? this.bad("glowa", String.format(Locale.US, "ma niemożliwie odchyloną głowę (%.0f stopni, gra pozwala na 90)", pitch), ms) : null;
     }
 
     /** Gdzie w bloku kliknal, liczac od jego rogu. Kilka blokow (plot, pulpit) wystaje troche poza swoja kratke. */
     Zly klik(double u, double v, double w, long ms) {
-        return wBloku(u) && wBloku(v) && wBloku(w) ? null : this.bad("punkt", "klika punkt, ktory nie lezy na tym bloku", ms);
+        return wBloku(u) && wBloku(v) && wBloku(w) ? null : this.bad("punkt", "klika w punkt poza blokiem", ms);
     }
 
     private static boolean wBloku(double c) { return c >= -0.51 && c <= 1.51; }
@@ -106,31 +106,31 @@ final class Protokol {
     Zly atak(int encja, long ms) { return encja == this.ja ? this.bad("sam-siebie", "bije samego siebie", ms) : null; }
 
     Zly slot(int nr, long ms) {
-        return nr < 0 || nr > 8 ? this.bad("slot", "wybiera slot, ktorego nie ma (" + nr + ")", ms) : null;
+        return nr < 0 || nr > 8 ? this.bad("slot", "wybiera slot, którego nie ma (" + nr + ")", ms) : null;
     }
 
     /** Puszczenie przedmiotu, wyrzucenie i zamiana rak nie dotycza zadnego bloku, wiec gra wpisuje tam same zera. */
     Zly bezBloku(int x, int y, int z, int sciana, long ms) {
-        return x == 0 && y == 0 && z == 0 && sciana == 0 ? null : this.bad("puszczenie", "puszcza przedmiot falszywym pakietem", ms);
+        return x == 0 && y == 0 && z == 0 && sciana == 0 ? null : this.bad("puszczenie", "puszcza przedmiot fałszywym pakietem", ms);
     }
 
     Zly klikOkna(String tryb, int przycisk, long ms) {
-        if (this.pulpit && tryb.equals("QUICK_MOVE")) return this.psuje("pulpit", "klika w pulpicie tak, zeby zepsuc serwer", ms);
+        if (this.pulpit && tryb.equals("QUICK_MOVE")) return this.psuje("pulpit", "klika w pulpicie tak, żeby zawiesić serwer", ms);
         return tryb.equals("SWAP") && (przycisk < 0 || przycisk > 8) && przycisk != 40
-                ? this.bad("zamiana", "zamienia przedmiot z miejscem, ktorego nie ma (" + przycisk + ")", ms) : null;
+                ? this.bad("zamiana", "przekłada przedmiot do slotu, którego nie ma (" + przycisk + ")", ms) : null;
     }
 
     /** Pakiety, ktorych reszta wtyczki nie czyta. */
     Zly inne(Class<?> c, Object o, Pola k, long ms) throws ReflectiveOperationException {
         if (c == k.zdolnosci && k.leci != null) {
             return (Boolean) k.leci.invoke(o) && ms - this.wolnoLatacOst > SPOZNIENIE + 2L * this.ping
-                    ? this.bad("latanie", "wlacza latanie, choc serwer mu nie pozwolil", ms) : null;
+                    ? this.bad("latanie", "włącza latanie, na które serwer nie pozwolił", ms) : null;
         }
         if (c == k.kreatywny) {
-            return ms - this.kreatywnyOst > SPOZNIENIE + 2L * this.ping ? this.bad("kreatywny", "bierze przedmioty jak w trybie kreatywnym", ms) : null;
+            return ms - this.kreatywnyOst > SPOZNIENIE + 2L * this.ping ? this.bad("kreatywny", "wyciąga przedmioty jak w trybie kreatywnym", ms) : null;
         }
         if (c == k.podpowiedz && k.tresc != null) {
-            return ((String) k.tresc.invoke(o)).length() > DLUGA_PODPOWIEDZ ? this.psuje("podpowiedz", "wysyla ogromna komende, zeby zawiesic serwer", ms) : null;
+            return ((String) k.tresc.invoke(o)).length() > DLUGA_PODPOWIEDZ ? this.psuje("podpowiedz", "wysyła ogromną komendę, żeby zawiesić serwer", ms) : null;
         }
         return null;
     }
@@ -141,7 +141,7 @@ final class Protokol {
     Zly tenSamSlot(int nr, long ms) {
         boolean powtorka = nr == this.slotOst;
         this.slotOst = nr;
-        return powtorka ? this.bad("ten-sam-slot", "drugi raz wybiera slot, ktory juz trzyma", ms) : null;
+        return powtorka ? this.bad("ten-sam-slot", "wybiera slot, który już ma w ręce", ms) : null;
     }
 
     /** Poczatek i koniec sprintu ida zawsze na zmiane. */
@@ -151,7 +151,7 @@ final class Protokol {
         int teraz = start ? 1 : -1;
         boolean powtorka = this.sprint == teraz;
         this.sprint = teraz;
-        return powtorka && start ? this.bad("sprint", "dwa razy pod rzad wlacza sprint", ms) : null;
+        return powtorka && start ? this.bad("sprint", "włącza sprint, choć już biegnie sprintem", ms) : null;
     }
 
     /**
@@ -170,9 +170,9 @@ final class Protokol {
         this.pitch = pitch;
         if (wolne || !pewnyTick) return null;
         // ten klient udowodnil juz, ze bez obrotu go nie wysyla
-        if (yaw == y0 && pitch == p0) return this.bezObrotu >= 40 ? this.bad("ten-sam-obrot", "wysyla obrot, choc sie nie obrocil", ms) : null;
+        if (yaw == y0 && pitch == p0) return this.bezObrotu >= 40 ? this.bad("ten-sam-obrot", "wysyła obrót głowy, choć jej nie ruszył", ms) : null;
         double d = Math.abs(yaw - y0);
         return d > 320.0 && d < 400.0 && Math.abs(yaw) <= 180.0f && Math.abs(y0) <= 180.0f
-                ? this.bad("pelne-kolo", "celownik liczy program (skok o pelne kolo)", ms) : null;
+                ? this.bad("pelne-kolo", "celownikiem rusza program (przeskok o pełne koło)", ms) : null;
     }
 }

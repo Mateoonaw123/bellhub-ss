@@ -55,7 +55,9 @@ public final class Rece implements Listener {
     private Stan stan(Player p) { return this.stany.computeIfAbsent(p.getUniqueId(), k -> new Stan()); }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onQuit(PlayerQuitEvent e) { this.stany.remove(e.getPlayer().getUniqueId()); }
+    public void onQuit(PlayerQuitEvent e) { this.zapomnij(e.getPlayer().getUniqueId()); }
+
+    void zapomnij(UUID id) { this.stany.remove(id); }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTotem(EntityResurrectEvent e) {
@@ -93,7 +95,7 @@ public final class Rece implements Listener {
             long teraz = System.currentTimeMillis();
             boolean powtorka = teraz - q.wBieguOst < 30000L;
             CheckType jako = typ != null && this.plugin.panelAktywny(typ) ? typ : CheckType.INVMOVE;
-            String zle = (powtorka ? "" : "?") + "klika w ekwipunku, nie przestajac biec";
+            String zle = (powtorka ? "" : "?") + "klika w ekwipunku i jednocześnie biegnie";
             if (!this.test(p, jako, zle)) {
                 q.wBieguOst = teraz;
                 e.setCancelled(true);
@@ -142,14 +144,14 @@ public final class Rece implements Listener {
     }
 
     private String ocen(Player p, Stan s, Pakiety.Strumien str, Pakiety.Akcja a, CheckType typ, boolean wlasny) {
-        String rzecz = typ == CheckType.AUTOTOTEM ? "totem" : "zbroje";
+        String rzecz = typ == CheckType.AUTOTOTEM ? "totem" : "zbroję";
         UUID id = p.getUniqueId();
         if (wlasny) {
             // otwarty ekwipunek puszcza klawisze i konczy sprint w tym samym ticku
             boolean bieg = p.isSprinting() && !p.isInWater() && !p.isGliding() && !p.isSwimming() && !p.isRiptiding();
             boolean klawisze = str != null && !str.stary && klawisze(p);
             if ((bieg || klawisze || this.plugin.ruch().rownyBieg(p)) && this.zaufanie.zle("ekwipunek-w-biegu", id)) {
-                return "przeklada " + rzecz + " w biegu, bez otwierania ekwipunku";
+                return "przekłada " + rzecz + " w biegu, bez otwierania ekwipunku";
             }
             if (!bieg && !klawisze) this.zaufanie.dobrze("ekwipunek-w-biegu", id);
         }
@@ -157,28 +159,28 @@ public final class Rece implements Listener {
         if (a != null) {
             Pakiety.Klatka k = a.klatka;
             boolean plynnie = a.ms - k.ms <= 90L && str.lagMs(now) < 150L;      // zawieszony klient oddaje klikniecia naraz
-            if (k.slotWrocil) return "podmienia " + rzecz + " w ulamku sekundy";
+            if (k.slotWrocil) return "podmienia " + rzecz + " w ułamku sekundy";
             if (k.koniec && plynnie && k.klikiRozne >= (typ == CheckType.AUTOTOTEM ? this.plugin.konfigAC().totemKliki : this.plugin.konfigAC().zbrojaKliki)) {
-                return "przeklada " + rzecz + " " + k.kliki + " kliknieciami w jednej chwili";
+                return "przekłada " + rzecz + " " + k.kliki + " kliknięciami naraz";
             }
             // starszy klient: "jedna chwila" to paczka pakietow, ktora moglo zlozyc lacze, wiec liczymy dopiero powtorke
             if (!k.koniec && plynnie && typ == CheckType.AUTOTOTEM && k.klikiRozne >= this.plugin.konfigAC().totemKliki) {
                 boolean powtorka = now - s.podejrzany < 60000L;
                 s.podejrzany = now;
-                return (powtorka ? "" : "?") + "przeklada totem kilkoma kliknieciami w jednej chwili";
+                return (powtorka ? "" : "?") + "przekłada totem kilkoma kliknięciami naraz";
             }
             // Dwa rozne sloty i zamkniecie okna w jednej paczce: reka musialaby kliknac, przejechac myszka, kliknac i nacisnac E w kilka milisekund
             if (!k.koniec && plynnie && wlasny && k.klikiRozne >= 2 && k.zamkniecia > 0) {
                 boolean powtorka = now - s.podejrzany < 60000L;
                 s.podejrzany = now;
-                return (powtorka ? "" : "?") + "przeklada " + rzecz + " szybciej niz da sie otworzyc ekwipunek";
+                return (powtorka ? "" : "?") + "przekłada " + rzecz + " szybciej, niż da się otworzyć ekwipunek";
             }
             // dwa slady, ktore osobno zdarzaja sie bardzo szybkim graczom: klik i zamkniecie naraz, celowanie tuz przed klikiem
             int slady = (k.zamkniecia > 0 ? 1 : 0) + (k.poprzedniaWalka ? 1 : 0) + (k.klikiRozne >= 2 ? 1 : 0);
             if (k.koniec && plynnie && wlasny && slady >= 2) {
                 boolean powtorka = now - s.podejrzany < 60000L;
                 s.podejrzany = now;
-                return (powtorka ? "" : "?") + "przeklada " + rzecz + " szybciej niz da sie otworzyc ekwipunek";
+                return (powtorka ? "" : "?") + "przekłada " + rzecz + " szybciej, niż da się otworzyć ekwipunek";
             }
         }
         return typ == CheckType.AUTOTOTEM ? this.poPeknieciu(p, s, a == null ? now : a.ms) : null;
@@ -186,7 +188,7 @@ public final class Rece implements Listener {
 
     /** Nowy totem w rece szybciej, niz czlowiek zdazylby w ogole zobaczyc, ze poprzedni pekl. */
     private String poPeknieciu(Player p, Stan s, long now) {
-        if (now < s.totemStopDo) return "?totem zablokowany po wykryciu cheata";      // program ponawia probe co tick
+        if (now < s.totemStopDo) return "?próbuje włożyć totem, choć ma to na chwilę zabrane";      // program ponawia probe co tick
         if (s.pop == 0L) return null;
         long po = now - s.pop;
         int ping = this.plugin.pingNajmniejszy(p);
@@ -198,7 +200,7 @@ public final class Rece implements Listener {
         boolean powtorka = now - s.szybkoOst < 300000L;
         s.szybkoOst = now;
         s.totemStopDo = now + (powtorka ? 1000L : 300L);
-        return (powtorka ? "" : "?") + "nowy totem " + po + " ms po peknieciu poprzedniego";
+        return (powtorka ? "" : "?") + "wkłada nowy totem już " + po + " ms po pęknięciu starego";
     }
 
     private static boolean klawisze(Player p) {
@@ -224,7 +226,7 @@ public final class Rece implements Listener {
         boolean totem = totem(e.getOffHandItem());
         String zle = null;
         if (totem && !Bloki.pomijaj(p) && this.plugin.panelAktywny(CheckType.AUTOTOTEM)) {
-            if (a != null && a.klatka.slotWrocil) zle = "podmienia totem w ulamku sekundy";
+            if (a != null && a.klatka.slotWrocil) zle = "podmienia totem w ułamku sekundy";
             else zle = this.poPeknieciu(p, s, a == null ? now : a.ms);
         }
         s.swapOst = now;
@@ -244,7 +246,7 @@ public final class Rece implements Listener {
         boolean zbroja = zbroja(e.getItem()) != null;
         CheckType typ = zbroja ? CheckType.AUTOARMOR : CheckType.FASTUSE;
         if (!this.plugin.panelAktywny(typ)) return;
-        String zle = zbroja ? "zaklada zbroje w ulamku sekundy" : "uzywa przedmiotu, ktorego nie trzyma w rece";
+        String zle = zbroja ? "zakłada zbroję w ułamku sekundy" : "używa przedmiotu, którego nie trzyma w ręce";
         if (this.test(p, typ, zle)) return;
         e.setUseItemInHand(Event.Result.DENY);
         e.setCancelled(true);

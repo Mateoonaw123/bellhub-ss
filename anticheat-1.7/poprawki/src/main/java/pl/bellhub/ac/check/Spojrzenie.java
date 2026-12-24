@@ -14,7 +14,8 @@ import org.bukkit.util.Vector;
  * wyslanego w tym samym ticku. Zwykly klient wybiera blok takim wlasnie promieniem, wiec trafiony punkt MUSI na nim lezec.
  */
 final class Spojrzenie {
-    private static final double[] OCZY = {1.62, 1.27, 0.4, 1.54};
+    private static final double[] OCZY = {1.62, 1.27, 1.54, 0.4}, OCZY_STOI = {1.62, 1.27, 1.54};
+    private static final java.util.Map<Player, Long> LEZAL = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     final double[] ex;              // x, y1, y2, ... , z
     final Vector[] kierunki;
@@ -29,12 +30,43 @@ final class Spojrzenie {
     static Spojrzenie z(Player p, Location l, float yaw1, float pitch1, boolean po, float yaw2, float pitch2) {
         double skala = 1.0;
         try { skala = Math.max(0.05, p.getEyeHeight(true) / 1.62); } catch (Throwable stareApi) { }
-        double[] e = new double[OCZY.length + 2];
+        double[] oczy = mozeLezec(p, l, skala) ? OCZY : OCZY_STOI;
+        double[] e = new double[oczy.length + 2];
         e[0] = l.getX();
-        for (int i = 0; i < OCZY.length; ++i) e[i + 1] = l.getY() + OCZY[i] * skala;
+        for (int i = 0; i < oczy.length; ++i) e[i + 1] = l.getY() + oczy[i] * skala;
         e[e.length - 1] = l.getZ();
         Vector a = kierunek(yaw1, pitch1);
         return new Spojrzenie(e, po ? new Vector[]{kierunek(yaw2, pitch2), a} : new Vector[]{a});
+    }
+
+    /** Gracz wlasnie wstal (albo polozyl sie): jeszcze przez chwile jego gra moze widziec to inaczej niz serwer. */
+    static void lezal(Player p) { LEZAL.put(p, System.currentTimeMillis()); }
+
+    /**
+     * Czy oczy gracza moga byc tuz nad ziemia. Tak nisko patrzy tylko ten, kto plywa, czolga sie, leci na elytrze albo
+     * wiruje z trojzebem. Gra decyduje o tym sama, przed serwerem, wiec poza serwerem patrzymy tez na to, co jest dookola.
+     */
+    static boolean mozeLezec(Player p, Location l, double skala) {
+        try {
+            if (p.getEyeHeight() < skala || p.isGliding() || p.isSwimming() || p.isRiptiding() || p.isInWater()) return true;
+            Long kiedy = LEZAL.get(p);
+            if (kiedy != null && System.currentTimeMillis() - kiedy < 1500L + Math.min(2000, p.getPing())) return true;
+            org.bukkit.inventory.ItemStack klata = p.getInventory().getChestplate();
+            if (klata != null && klata.getType() == org.bukkit.Material.ELYTRA) return true;
+            World w = l.getWorld();
+            int x = f(l.getX()), y = f(l.getY()), z = f(l.getZ());
+            for (int dy = -1; dy <= 1; ++dy) if (w.getBlockAt(x, y + dy, z).isLiquid()) return true;
+            // pod sufitem nizszym niz kucajacy gracz gra kladzie go na ziemi; ruchu z tego ticku serwer moze jeszcze nie znac
+            for (int i = 0; i < 9; ++i) {
+                double nx = l.getX() + (i % 3 - 1) * 0.35, nz = l.getZ() + (i / 3 - 1) * 0.35, ny = l.getY();
+                if (zderza(w, nx, ny, nz, 0.3 * skala, 1.5 * skala) && !zderza(w, nx, ny, nz, 0.3 * skala, 0.6 * skala)) return true;
+            }
+            return false;
+        } catch (Throwable stareApi) { return true; }
+    }
+
+    private static boolean zderza(World w, double x, double y, double z, double r, double wys) {
+        return w.hasCollisionsIn(new BoundingBox(x - r + 0.001, y + 0.001, z - r + 0.001, x + r - 0.001, y + wys - 0.001, z + r - 0.001));
     }
 
     static Vector kierunek(float yaw, float pitch) {

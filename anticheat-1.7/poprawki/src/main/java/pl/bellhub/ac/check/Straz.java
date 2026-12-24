@@ -12,6 +12,7 @@ public final class Straz {
     private final Bloki bloki;
     private final Ciosy ciosy;
     private final Zasady zasady;
+    private final Rece rece;
 
     public Straz(Vexorac plugin) {
         this.plugin = plugin;
@@ -22,10 +23,19 @@ public final class Straz {
         Bukkit.getPluginManager().registerEvents(this.zasady, plugin);
         try { Bukkit.getPluginManager().registerEvents(new Sciana(plugin), plugin); } catch (Throwable ignore) { /* serwer bez tego zdarzenia */ }
         Bukkit.getPluginManager().registerEvents(this.bloki, plugin);
-        Rece rece = new Rece(plugin, this.zaufanie);
-        Bukkit.getPluginManager().registerEvents(rece, plugin);
-        Bukkit.getPluginManager().registerEvents(rece.skrzynie, plugin);
+        this.rece = new Rece(plugin, this.zaufanie);
+        Bukkit.getPluginManager().registerEvents(this.rece, plugin);
+        Bukkit.getPluginManager().registerEvents(this.rece.skrzynie, plugin);
         Bukkit.getPluginManager().registerEvents(this.ciosy, plugin);
+    }
+
+    /** Gracz zaczyna od zera, jakby dopiero wszedl na serwer: koniec zebranych dowodow i blokad. */
+    public void zapomnij(java.util.UUID id) {
+        this.bloki.zapomnij(id);
+        this.ciosy.zapomnij(id);
+        this.zasady.zapomnij(id);
+        this.rece.zapomnij(id);
+        this.rece.skrzynie.zapomnij(id);
     }
 
     public void tick(Player p) {
@@ -47,11 +57,11 @@ public final class Straz {
         boolean wolny = g == GameMode.CREATIVE || g == GameMode.SPECTATOR || Vexorac.bypass(p) || p.isDead();
         for (Pakiety.Akcja a; (a = str.wez(Pakiety.Typ.WIELORUCH)) != null; ) {
             if (wolny || p.isInsideVehicle() || !this.zaufanie.zle("kilka-ruchow", p.getUniqueId())) continue;
-            this.plugin.ruch().cofnijZa(p, CheckType.TIMER, "wysyla " + a.ile + " ruchy w jednym ticku gry", true, Double.NaN, 0.0, 0.0);
+            this.plugin.ruch().cofnijZa(p, CheckType.TIMER, "wysyła " + pl.bellhub.ac.Slowa.ile(a.ile, "ruch", "ruchy", "ruchów") + " w jednym ticku", true, Double.NaN, 0.0, 0.0);
         }
         for (Pakiety.Akcja a; (a = str.wez(Pakiety.Typ.BLINK)) != null; ) {
             if (wolny || p.isInsideVehicle()) continue;
-            this.plugin.ruch().cofnijZa(p, CheckType.BLINK, "zatrzymal swoje pakiety na " + String.format(java.util.Locale.US, "%.1f", a.ile / 20.0) + " s i oddal je naraz",
+            this.plugin.ruch().cofnijZa(p, CheckType.BLINK, "zniknął na " + String.format(java.util.Locale.US, "%.1f", a.ile / 20.0) + " s, a potem przeskoczył (zatrzymał swoje pakiety)",
                     true, a.px, a.py, a.pz);
         }
     }

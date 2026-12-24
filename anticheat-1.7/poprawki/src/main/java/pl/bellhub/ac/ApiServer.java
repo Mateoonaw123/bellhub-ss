@@ -35,10 +35,10 @@ public final class ApiServer {
             this.server.createContext("/api/", this::handle);
             this.server.setExecutor(null);
             this.server.start();
-            this.plugin.getLogger().info("Vexorac: panel API wystartowal na porcie " + this.port + ".");
+            this.plugin.getLogger().info("Vexorac: panel API wystartował na porcie " + this.port + ".");
         } catch (IOException e) {
-            this.plugin.getLogger().warning("Vexorac: nie moge wystartowac panelu API na porcie " + this.port
-                    + " (" + e.getMessage() + "). Zdalny panel nie bedzie dzialac, reszta antycheata OK.");
+            this.plugin.getLogger().warning("Vexorac: nie mogę wystartować panelu API na porcie " + this.port
+                    + " (" + e.getMessage() + "). Zdalny panel nie będzie działać, reszta antycheata OK.");
         }
     }
 
@@ -87,15 +87,15 @@ public final class ApiServer {
 
     /** Lista checkow pokazywanych w panelu (id, nazwa, opis, czy wlaczony). */
     private static final String[][] PANEL = {
-        {"hitbox",      "Hitbox Check",      "Wykrywa zmienione hitboxy (wieksze/mniejsze)."},
-        {"reach",       "Reach Check",       "Wykrywa bicie z za duzej odleglosci."},
+        {"hitbox",      "Hitbox Check",      "Wykrywa zmienione hitboxy (większe/mniejsze)."},
+        {"reach",       "Reach Check",       "Wykrywa bicie z za dużej odległości."},
         {"multiaura",   "KillAura Check",    "Wykrywa automatyczne atakowanie graczy."},
         {"elytra",      "Komar (Elytra)",    "Wykrywa aim-assist / komara w locie."},
-        {"speed",       "Speed Check",       "Wykrywa nienaturalna predkosc ruchu."},
-        {"fly",         "Fly Check",         "Wykrywa latanie bez uprawnien."},
+        {"speed",       "Speed Check",       "Wykrywa nienaturalna prędkość ruchu."},
+        {"fly",         "Fly Check",         "Wykrywa latanie bez uprawnień."},
         {"timer",       "Timer Check",       "Wykrywa przyspieszony lub zwolniony zegar gry."},
-        {"autoclicker", "AutoClicker Check", "Wykrywa nienaturalnie rowne klikniecia (CPS)."},
-        {"scaffold",    "Scaffold Check",    "Wykrywa automatyczne stawianie blokow."},
+        {"autoclicker", "AutoClicker Check", "Wykrywa nienaturalnie równe kliknięcia (CPS)."},
+        {"scaffold",    "Scaffold Check",    "Wykrywa automatyczne stawianie bloków."},
     };
 
     private String statusJson() {

@@ -241,6 +241,7 @@ implements Listener {
      */
     @Override
     public void onLoad() {
+        this.getLogger().setFilter(r -> { r.setMessage(Slowa.konsola(r.getMessage())); return true; });
         try {
             java.io.File nowy = this.getDataFolder();
             java.io.File stary = new java.io.File(nowy.getParentFile(), "BellHubAC");
@@ -248,12 +249,12 @@ implements Listener {
                 if (stary.renameTo(nowy)) {
                     this.getLogger().info("Vexorac: ustawienia przeniesione z plugins/BellHubAC do plugins/" + nowy.getName() + ".");
                 } else {
-                    this.getLogger().warning("Vexorac: nie moge przeniesc plugins/BellHubAC do plugins/" + nowy.getName()
-                            + ". Przenies ten folder recznie, inaczej plugin zacznie od pustych ustawien.");
+                    this.getLogger().warning("Vexorac: nie mogę przenieść plugins/BellHubAC do plugins/" + nowy.getName()
+                            + ". Przenieś ten folder ręcznie, inaczej plugin zacznie od pustych ustawień.");
                 }
             }
         } catch (RuntimeException e) {
-            this.getLogger().warning("Vexorac: blad przy przenoszeniu starego folderu: " + e);
+            this.getLogger().warning("Vexorac: błąd przy przenoszeniu starego folderu: " + e);
         }
     }
 
@@ -261,7 +262,7 @@ implements Listener {
         this.wersjaCache = this.getDescription().getVersion();
         for (org.bukkit.plugin.Plugin inny : Bukkit.getPluginManager().getPlugins()) {
             if (inny != this && inny.getName().equalsIgnoreCase("BellHubAC")) {
-                this.getLogger().warning("UWAGA: na serwerze jest jeszcze stary plugin BellHubAC. Usun stary jar z folderu plugins i zrob restart.");
+                this.getLogger().warning("UWAGA: na serwerze jest jeszcze stary plugin BellHubAC. Usuń jego plik z folderu plugins i zrestartuj serwer.");
             }
         }
         // Guard NIE wylacza juz calego pluginu (bo /ac id musi zawsze dzialac). Przy problemie
@@ -271,7 +272,7 @@ implements Listener {
         if (!this.integralnoscOk) {
             // UWAGA: na zywym Paper/Purpur jar bywa remapowany, wiec podpis moze sie nie zgadzac
             // mimo oryginalnego pliku. Dlatego ochrona plikow NIE blokuje juz checkow - tylko ostrzega.
-            this.getLogger().warning("Vexorac: ochrona plikow nie potwierdzila podpisu (" + guardErr + "). To normalne na remapowanym serwerze. Checki dzialaja dalej.");
+            this.getLogger().warning("Vexorac: nie udało się sprawdzić podpisu pliku (" + guardErr + "). Serwer mógł sam przerobić plik i to jest normalne. Antycheat działa dalej.");
         }
         this.konfig = new Konfig(this.getDataFolder(), arg_0 -> ((Vexorac)this).getResource(arg_0), this.getLogger());
         this.konfig.wczytaj();
@@ -296,6 +297,9 @@ implements Listener {
         this.combatExtra = new CombatExtraCheck(this);
         this.licencja = new Licencja(this);
         this.licencja.loadStored();
+        this.licencja.serverId();
+        Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.licencja::pilnuj, 400L, 400L);
+        this.ustawienia = new Ustawienia(this);
         AcCommand acCommand = new AcCommand(this);
         this.gui = new pl.bellhub.ac.GuiMenu(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.gui, (Plugin)this);
@@ -314,14 +318,14 @@ implements Listener {
         if (this.licencja.aktywny() || wlascicielBellHub) {
             this.aktywuj();
             if (wlascicielBellHub && !this.licencja.aktywny()) {
-                this.getLogger().info("Vexorac: ID serwera rozpoznane, plugin aktywny bez wpisywania licencji.");
+                this.getLogger().info("Vexorac: to jest znany serwer, więc klucz licencji nie jest potrzebny.");
             }
         } else {
             this.getLogger().warning("==================================================");
-            this.getLogger().warning("Vexorac: BRAK LICENCJI - plugin jest uspiony (nie sprawdza nikogo).");
+            this.getLogger().warning("Vexorac nie ma licencji, więc na razie nikogo nie sprawdza.");
             this.getLogger().warning("ID tego serwera: " + this.licencja.serverId());
-            this.getLogger().warning("Wpisz w grze/konsoli:  /ac acces <klucz>");
-            this.getLogger().warning("Klucz generuje wlasciciel pluginu dla tego ID.");
+            this.getLogger().warning("Gdy dostaniesz klucz, wpisz w grze albo w konsoli: /ac acces <klucz>");
+            this.getLogger().warning("Klucz do tego ID wydaje właściciel pluginu.");
             this.getLogger().warning("==================================================");
         }
     }
@@ -369,7 +373,7 @@ implements Listener {
         // samouczenie: nauczona baza czystego ruchu zapisywana co 30 s (przezywa restart)
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, () -> { if (this.konfigAC != null) this.konfigAC.zapiszNauke(); }, 600L, 600L);
         this.bossBar.start();
-        this.getLogger().info("Vexorac aktywny (licencja OK).");
+        this.getLogger().info("Vexorac działa i pilnuje serwera.");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
         this.loadPanel();
         // "wlaczony" z mozg.yml / wykrywanie/checki.yml nakladamy na panel
@@ -377,10 +381,10 @@ implements Listener {
         this.api = new ApiServer(this, this.panelPort, this.panelToken);
         this.api.start();
         this.getLogger().info("==================================================");
-        this.getLogger().info("Vexorac - PANEL ZDALNY");
+        this.getLogger().info("Vexorac: panel zdalny");
         this.getLogger().info("  Port API: " + this.panelPort + "   Token: " + this.panelToken);
         this.getLogger().info("  W aplikacji wpisz IP serwera, ten port i token.");
-        this.getLogger().info("  (Port musi byc otwarty/alokowany na panelu hostingu.)");
+        this.getLogger().info("  Port musi być dodany w panelu hostingu.");
         this.getLogger().info("==================================================");
     }
 
@@ -400,14 +404,14 @@ implements Listener {
             return;
         }
         if (command != null && command.getName().equalsIgnoreCase("ac")) {
-            this.getLogger().warning("/ac zajmuje inny plugin. Uzywaj /bac albo /vexorac.");
+            this.getLogger().warning("Komendę /ac zajmuje inny plugin. Używaj /vexorac.");
             return;
         }
         map.put("ac", pluginCommand);
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.updateCommands();
         }
-        this.getLogger().info("/ac otwiera teraz antycheat.");
+        this.getLogger().info("Komenda /ac otwiera teraz Vexorac.");
     }
 
     public FileConfiguration getConfig() {
@@ -447,6 +451,31 @@ implements Listener {
         return this.kalibracja;
     }
 
+    private Ustawienia ustawienia;
+    /** Wszystko, co mozna zmienic z gry. */
+    public Ustawienia ustawienia() { return this.ustawienia; }
+
+    /** Gracze, ktorych administrator kazal przez jakis czas nie sprawdzac (/ac pomin). Po restarcie lista jest pusta. */
+    private static final Map<UUID, Long> POMIJANI = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
+
+    public void pomin(UUID id, long ms) { if (ms <= 0L) POMIJANI.remove(id); else POMIJANI.put(id, System.currentTimeMillis() + ms); }
+
+    /** Ile jeszcze milisekund gracz nie jest sprawdzany (0 = jest pilnowany). */
+    public static long pomijany(UUID id) {
+        Long d = POMIJANI.get(id);
+        if (d == null) return 0L;
+        long zostalo = d - System.currentTimeMillis();
+        if (zostalo > 0L) return zostalo;
+        POMIJANI.remove(id, d);
+        return 0L;
+    }
+
+    /** /ac reset: licznik wykryc na zero i koniec wszystkich blokad. */
+    public void wyczysc(UUID id) {
+        this.violations.resetNaruszenia(id);
+        if (this.straz != null) this.straz.zapomnij(id);
+    }
+
     public BossBarManager bossBar() {
         return this.bossBar;
     }
@@ -470,6 +499,7 @@ implements Listener {
         }
         if (this.konfigAC != null) this.konfigAC.zapiszNauke();
         if (this.webhook != null) this.webhook.zamknij();
+        if (this.licencja != null) this.licencja.pilnuj();
         this.data.clear();
         this.mobHistory.clear();
         this.mobSeen.clear();
@@ -574,7 +604,7 @@ implements Listener {
             }
             this.savePanel();
         } catch (Exception e) {
-            this.getLogger().warning("Vexorac: nie moge wczytac panel.yml (" + e.getMessage() + "). Uzywam domyslnych.");
+            this.getLogger().warning("Vexorac: nie mogę wczytać panel.yml (" + e.getMessage() + "). Używam domyślnych.");
             this.panelAktywne.clear();
             for (pl.bellhub.ac.check.CheckType ct : PANEL_DOMYSLNE) this.panelAktywne.add(ct);
         }
@@ -592,7 +622,7 @@ implements Listener {
             y.set("aktywne", lista);
             y.save(f);
         } catch (Exception e) {
-            this.getLogger().warning("Vexorac: nie moge zapisac panel.yml (" + e.getMessage() + ").");
+            this.getLogger().warning("Vexorac: nie mogę zapisać panel.yml (" + e.getMessage() + ").");
         }
     }
     public int panelPort() { return this.panelPort; }
@@ -680,7 +710,7 @@ implements Listener {
                 this.straz.tick((Player)object2);
             }
             catch (RuntimeException runtimeException) {
-                this.getLogger().warning("Blad sprawdzania " + object2.getName() + ": " + String.valueOf(runtimeException));
+                this.getLogger().warning("Vexorac: błąd przy sprawdzaniu gracza " + object2.getName() + ": " + String.valueOf(runtimeException));
             }
             try {
                 this.movement.tick((Player)object2, playerData2, n3, this.lagging);
@@ -694,7 +724,7 @@ implements Listener {
                 this.cheats.tick((Player)object2, playerData2, n3, this.lagging);
             }
             catch (RuntimeException runtimeException) {
-                this.getLogger().warning("Blad sprawdzania " + object2.getName() + ": " + String.valueOf(runtimeException));
+                this.getLogger().warning("Vexorac: błąd przy sprawdzaniu gracza " + object2.getName() + ": " + String.valueOf(runtimeException));
             }
         }
     }
@@ -777,6 +807,7 @@ implements Listener {
     }
 
     public static boolean bypass(Permissible permissible) {
+        if (!POMIJANI.isEmpty() && permissible instanceof Player p && pomijany(p.getUniqueId()) > 0L) return true;
         return permissible.hasPermission("vexorac.bypass") && !permissible.hasPermission("vexorac.gwiazdka.test");
     }
 

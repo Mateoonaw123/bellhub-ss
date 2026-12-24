@@ -439,10 +439,10 @@ implements Listener {
         double d10 = Math.max(checkSettings.d("min-angle", 20.0), Math.toDegrees(Math.asin(Math.min(1.0, 0.06 * d9 / Math.min(d5, d6)))) * 2.0);
         if (d8 > d10) {
             double d11 = playerData.addBuffer(CheckType.STRAFE, 1.0);
-            this.plugin.debug(player, String.format("<gray>strafe: skret pedu w powietrzu <red>%.0f\u00b0</red> (max %.0f\u00b0), licznik %d/4", d8, d10, (int)d11));
+            this.plugin.debug(player, String.format("<gray>strafe: skręt pędu w powietrzu <red>%.0f\u00b0</red> (max %.0f\u00b0), licznik %d/4", d8, d10, (int)d11));
             if (d11 >= 4.0) {
                 playerData.setBuffer(CheckType.STRAFE, 1.0);
-                this.plugin.violations().flag(player, playerData, CheckType.STRAFE, String.format("skret w powietrzu o %.0f\u00b0", d8), d8 > 100.0);
+                this.plugin.violations().flag(player, playerData, CheckType.STRAFE, String.format("skręt w powietrzu o %.0f\u00b0", d8), d8 > 100.0);
                 this.setback(player, playerData, CheckType.STRAFE);
             }
         } else {
@@ -801,7 +801,7 @@ implements Listener {
         org.bukkit.block.Block blokNog = location3.getBlock();
         org.bukkit.block.Block blokGlowy = location3.clone().add(0.0, 1.0, 0.0).getBlock();
         if (!blokNog.isPassable() || !blokGlowy.isPassable()) {
-            this.plugin.debug(player, "<gray>[cichy] setback pominiety - cel w bloku");
+            this.plugin.debug(player, "<gray>[cichy] setback pominięty - cel w bloku");
             return;
         }
         playerData.ownSetback = true;
