@@ -3,6 +3,7 @@ package pl.bellhub.ac.check;
 import io.papermc.paper.event.packet.ClientTickEndEvent;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -129,7 +130,12 @@ public final class RuchMonitor implements Listener {
         // reszta
         double spadek;
         long nofallOst;
-        int climb, phase, web, webObecny, use, inv;
+        int climb, phase, web, webObecny, inv;
+        double use;                     // o ile szybszy byl z przedmiotem w uzyciu, niz pozwala gra
+        long useOst;
+        double kx = Double.NaN, ky, kz; // ostatnia pozycja z pakietu
+        double vKrok, vPrzed;           // predkosc w bok w ostatnim i przedostatnim ticku klienta
+        final java.util.ArrayList<double[]> kroki = new java.util.ArrayList<double[]>();     // {bok, pion} kazdego ticku tego zdarzenia
         double phaseDroga;
         long oknoOd;                    // kiedy otwarto skrzynie/menu
         long lotOd, lotOst;             // ciagly potwierdzony lot
@@ -570,6 +576,7 @@ public final class RuchMonitor implements Listener {
         if (s.hist.size() > 20) s.hist.removeFirst();
         if (this.plugin.debugging(p)) this.podglad(p, s, now, y, dy, h, zTo, env, wolny);
 
+        if (e != null) this.rozbij(s, str, to, dy, h);
         if (this.szybowanie(p, s, e, to, dy, h, zTo, env, wolny, str, now)) return;
         if (wolny != null) {
             s.abkDo = 0L;
@@ -599,7 +606,7 @@ public final class RuchMonitor implements Listener {
                 || this.pion(p, s, e, to, dy, h, zTo, env, now);
         if (!cofniety && e != null) {
             cofniety = this.siec(p, s, e, to, dy, h, env, now)
-                    || this.uzywanie(p, s, e, to, h, zTo, env, now)
+                    || this.uzywanie(p, s, e, to, zTo, env, now)
                     || this.menu(p, s, e, to, h, zTo, env, now)
                     || this.poziom(p, s, e, to, dx, dy, dz, h, zTo, env, now)
                     || this.timer(p, s, e, to, now);
@@ -1271,16 +1278,76 @@ public final class RuchMonitor implements Listener {
         return this.wykryj(p, s, e, to, CheckType.WEBBYPASS, String.format(Locale.US, "biegnie w pajeczynie (%.2f kr/tick)", h), false, true);
     }
 
-    private boolean uzywanie(Player p, Stan s, PlayerMoveEvent e, Location to, double h, boolean zTo, int env, long now) {
-        if (!p.isHandRaised() || !zTo || !s.ziemia || s.nZiemia < 3 || now < s.kbDo || (env & Geo.WODA) != 0
-                || h <= this.plugin.konfigAC().webPredkosc * Math.max(1.0, this.chod(p, s, now) / 0.13)) { s.use = 0; return false; }
+    /** Zdarzenie ruchu laczy czasem kilka drobnych tickow w jeden. Z pakietow wiemy, jak szybki byl kazdy z nich. */
+    private void rozbij(Stan s, Pakiety.Strumien str, Location to, double dy, double h) {
+        List<double[]> poz = str == null ? null : str.krokiDo(to.getX(), to.getY(), to.getZ());
+        s.vPrzed = s.vKrok;
+        s.kroki.clear();
+        if (poz != null && poz.size() <= 8 && !Double.isNaN(s.kx)) {
+            double x = s.kx, y = s.ky, z = s.kz;
+            for (double[] k : poz) {
+                s.kroki.add(new double[]{Math.hypot(k[0] - x, k[2] - z), k[1] - y});
+                x = k[0]; y = k[1]; z = k[2];
+            }
+        } else {
+            s.kroki.add(new double[]{h, dy});
+            if (Double.isNaN(s.kx)) s.vPrzed = s.h;
+        }
+        s.vKrok = s.kroki.get(s.kroki.size() - 1)[0];
+        s.kx = to.getX(); s.ky = to.getY(); s.kz = to.getZ();
+    }
+
+    /**
+     * NoSlow: jedzenie, picie, tarcza, luk czy kusza zostawiaja graczowi 20% sily nog. Rozped sprzed uzycia i zwykly
+     * sprint-skok sa w porzadku (gra na nie pozwala), dlatego liczy sie samo przyspieszenie: tyle, ile gracz przybral
+     * ponad to, co wynika z poprzedniego ticku.
+     */
+    private boolean uzywanie(Player p, Stan s, PlayerMoveEvent e, Location to, boolean zTo, int env, long now) {
+        if (!p.isHandRaised() || !this.plugin.panelAktywny(CheckType.NOSLOW)) { s.use = Math.max(0.0, s.use - 0.02); return false; }
         try {
-            if (p.getActiveItemUsedTime() < 10 || p.getActiveItem().getType().name().contains("SPEAR")) { s.use = 0; return false; }
+            // przedmiot, ktorego uzycia klient sam nie zaczal, spowalnia go dopiero, gdy serwer mu o tym powie
+            if (p.getActiveItemUsedTime() * 50L < pingMs(p) + 150L || p.getActiveItem().getType().name().contains("SPEAR")) return false;
         } catch (Throwable ignore) {}
-        if (Geo.lod(to.getWorld(), s.x, s.y, s.z, this.pol(p))) { s.use = 0; return false; }
-        if (++s.use < 4 || !this.plugin.panelAktywny(CheckType.WEBBYPASS)) return false;
-        s.use = 2;
-        return this.wykryj(p, s, e, to, CheckType.WEBBYPASS, String.format(Locale.US, "noslow: biegnie uzywajac przedmiotu (%.2f kr/tick)", h), false, true);
+        if (now < s.kbDo || now < s.blokiDo || bedrock(p)
+                || ((env | s.env) & (Geo.WODA | Geo.PAJECZYNA | Geo.SNIEG | Geo.TLOK | Geo.NIEZALADOWANY)) != 0) return false;
+        World w = to.getWorld();
+        double slip = Geo.sliskosc(w, s.x, s.y, s.z, this.pol(p));
+        double nogi = 0.98 * 0.2 * 1.4143;          // na ukos sily obu klawiszy sie dodaja
+        double naZiemi = this.chod(p, s, now) * nogi * (0.21600002 / (slip * slip * slip)), wPow = PRZYSP_POWIETRZE * nogi;
+        double v = s.vPrzed, najw = 0.0, dozw = 0.0, tlok = -1.0;
+        for (int i = 0; i < s.kroki.size(); ++i) {
+            double h = s.kroki.get(i)[0], dy = s.kroki.get(i)[1], pred;
+            boolean ziemia = i == 0 ? s.ziemia : zTo, wybicie = false;
+            if (ziemia) {
+                pred = v * slip * 0.91 + naZiemi;
+                if (s.nZiemia <= 1) pred = Math.max(pred, v * 0.91 + naZiemi);
+                if (dy > 0.1 || !zTo && dy > 0.0 || s.bezSkoku >= 9 && h > pred + 0.05 && Geo.sufit(w, s.x, s.y, s.z, this.pol(p), this.wys(p))) {
+                    pred += SPRINT_SKOK;
+                    wybicie = true;
+                }
+            } else {
+                pred = v * 0.91 + wPow;
+                if (p.isOnGround()) pred = Math.max(pred, v * slip * 0.91 + naZiemi);
+            }
+            double ponad = h - pred;
+            if (ponad > 0.002) {
+                if (tlok < 0.0) tlok = this.popychanie(p);
+                ponad -= tlok;
+            }
+            if (ponad > 0.002) s.use += ponad;
+            else if (!wybicie) s.use = Math.max(0.0, s.use - 0.003 - Math.min(0.02, Math.max(0.0, -ponad) * 0.1));
+            if (h > najw) { najw = h; dozw = pred; }
+            v = h;
+        }
+        this.plugin.kalibracja().probka(p, "noslow-nadmiar", s.use);
+        double prog = this.plugin.konfigAC().noslowNadmiar + Math.min(0.1, pingMs(p) / 3000.0);
+        if (s.use <= prog) return false;
+        s.use = prog * 0.8;
+        if (now - s.useOst < 5000L && !this.plugin.kalibracja().testuje(p)) {
+            try { p.clearActiveItem(); } catch (Throwable ignore) {}        // drugi raz: przerywamy tez samo jedzenie
+        }
+        s.useOst = now;
+        return this.wykryj(p, s, e, to, CheckType.NOSLOW, String.format(Locale.US, "biegnie, uzywajac przedmiotu (%.2f kr/tick, max %.2f)", najw, dozw), false, true);
     }
 
     /**
@@ -1354,6 +1421,8 @@ public final class RuchMonitor implements Listener {
         s.cofnietoOst = now;
         s.x = cx; s.y = cy; s.z = cz;
         s.dx = s.dy = s.dz = s.h = 0.0;
+        s.kx = Double.NaN;
+        s.vKrok = 0.0;
         s.ruchWTicku = true;
         s.ziemia = ziemia || Geo.podparty(w, cx, cy, cz, pol);
         s.nZiemia = s.ziemia ? 1 : 0;

@@ -371,6 +371,24 @@ public final class Pakiety implements Listener {
          */
         public boolean prawdziweTicki() { return !this.stary && this.puste >= 3; }
 
+        private final ConcurrentLinkedQueue<double[]> kroki = new ConcurrentLinkedQueue<double[]>();
+
+        /**
+         * Wszystkie pozycje, ktore klient wyslal az do tej (wlacznie). O ruchu krotszym niz 1/16 kratki serwer nie mowi
+         * pluginom, wiec jedno zdarzenie ruchu to czasem kilka tickow. null = tej pozycji nie bylo w pakietach.
+         */
+        List<double[]> krokiDo(double x, double y, double z) {
+            boolean jest = false;
+            for (double[] k : this.kroki) if (k[0] == x && k[1] == y && k[2] == z) { jest = true; break; }
+            if (!jest) return null;
+            List<double[]> wynik = new ArrayList<double[]>(4);
+            for (double[] k; (k = this.kroki.poll()) != null; ) {
+                wynik.add(k);
+                if (k[0] == x && k[1] == y && k[2] == z) break;
+            }
+            return wynik;
+        }
+
         // ---------------------------------------------------------------- pakiety
 
         /** @return false = ten ruch jest nadprogramowy (drugi w jednym ticku) i serwer nie powinien go w ogole dostac */
@@ -388,7 +406,13 @@ public final class Pakiety implements Listener {
             // gra 1.17-1.20.6 przed uzyciem przedmiotu wysyla dodatkowy ruch z ta sama pozycja: to nie jest nowy tick
             boolean nowyTick = k.teleport || !(maPoz && nx == this.x && ny == this.y && nz == this.z);
             if (this.stary && !k.teleport && nowyTick) this.zegarStarszy(ms);
-            if (maPoz) { this.x = nx; this.y = ny; this.z = nz; }
+            if (maPoz) {
+                if (nowyTick) {
+                    this.kroki.add(new double[]{nx, ny, nz});
+                    if (this.kroki.size() > 200) this.kroki.poll();
+                }
+                this.x = nx; this.y = ny; this.z = nz;
+            }
             this.ziemia = naZiemi;
             this.zglos(this.protokol.obrot(maObrot, nyaw, npitch, !k.teleport && this.prawdziweTicki(), ms));
             if (maObrot) {
@@ -871,7 +895,7 @@ public final class Pakiety implements Listener {
         private Method odrzutX, odrzutY, odrzutZ, odrzutWektor;
         /** Pakiet wybuchu: niesie wlasny odrzut gracza, o ktorym nie mowi zadne zdarzenie, gdy wybuch nie niszczy blokow. */
         final Class<?> wybuch;
-        private Method wybuchOdrzut;
+        private Method wybuchOdrzut, wybuchX, wybuchY, wybuchZ;
         final Protokol.Pola inne;
         final Class<?> odrodzenie;
 
@@ -881,7 +905,7 @@ public final class Pakiety implements Listener {
             this.rx = f(this.ruch, "x"); this.ry = f(this.ruch, "y"); this.rz = f(this.ruch, "z");
             this.ryaw = f(this.ruch, "yRot"); this.rpitch = f(this.ruch, "xRot");
             this.rMaPoz = f(this.ruch, "hasPos"); this.rMaObrot = f(this.ruch, "hasRot"); this.rZiemia = f(this.ruch, "onGround");
-            this.tick = Class.forName(g + "ServerboundClientTickEndPacket", true, cl);
+            this.tick = opcja(cl, g + "ServerboundClientTickEndPacket");             // od 1.21.2
             this.teleport = Class.forName(g + "ServerboundAcceptTeleportationPacket", true, cl);
             this.blok = Class.forName(g + "ServerboundUseItemOnPacket", true, cl);
             this.hit = m(this.blok, "getHitResult");
@@ -920,8 +944,8 @@ public final class Pakiety implements Listener {
             this.nowyPing = this.ping.getConstructor(Integer.TYPE);
             this.eRuch = Class.forName(g + "ClientboundMoveEntityPacket", true, cl);
             this.eRuchId = f(this.eRuch, "entityId"); this.eRuchPoz = f(this.eRuch, "hasPos");
-            this.eMiejsce = Class.forName(g + "ClientboundEntityPositionSyncPacket", true, cl);
-            this.eMiejsceId = f(this.eMiejsce, "id");
+            this.eMiejsce = opcja(cl, g + "ClientboundEntityPositionSyncPacket");    // od 1.21.2
+            this.eMiejsceId = this.eMiejsce == null ? null : f(this.eMiejsce, "id");
             this.eTeleport = Class.forName(g + "ClientboundTeleportEntityPacket", true, cl);
             this.eTeleportId = f(this.eTeleport, "id");
             this.zywy = Class.forName(c + "ServerboundKeepAlivePacket", true, cl);
@@ -947,8 +971,12 @@ public final class Pakiety implements Listener {
             Class<?> wy = null;
             try {
                 wy = Class.forName(g + "ClientboundExplodePacket", true, cl);
-                this.wybuchOdrzut = m(wy, "playerKnockback");
-                if (this.wybuchOdrzut.getReturnType() != java.util.Optional.class) wy = null;
+                try {
+                    this.wybuchOdrzut = m(wy, "playerKnockback");
+                    if (this.wybuchOdrzut.getReturnType() != java.util.Optional.class) wy = null;
+                } catch (NoSuchMethodException starszaGra) {        // do 1.21.1 trzy osobne liczby
+                    this.wybuchX = m(wy, "getKnockbackX"); this.wybuchY = m(wy, "getKnockbackY"); this.wybuchZ = m(wy, "getKnockbackZ");
+                }
             } catch (ReflectiveOperationException brak) { wy = null; }
             this.wybuch = wy;
             this.inne = new Protokol.Pola(cl, p);
@@ -960,9 +988,14 @@ public final class Pakiety implements Listener {
         /** O ile wybuch popchnie gracza albo null, gdy go nie dosiegnal. */
         double[] wybuch(Object o) {
             try {
-                Object w = ((java.util.Optional<?>) this.wybuchOdrzut.invoke(o)).orElse(null);
-                if (w == null) return null;
-                double[] v = {this.vx.getDouble(w), this.vy.getDouble(w), this.vz.getDouble(w)};
+                double[] v;
+                if (this.wybuchOdrzut == null) {
+                    v = new double[]{(Float) this.wybuchX.invoke(o), (Float) this.wybuchY.invoke(o), (Float) this.wybuchZ.invoke(o)};
+                } else {
+                    Object w = ((java.util.Optional<?>) this.wybuchOdrzut.invoke(o)).orElse(null);
+                    if (w == null) return null;
+                    v = new double[]{this.vx.getDouble(w), this.vy.getDouble(w), this.vz.getDouble(w)};
+                }
                 return v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 1.0E-6 ? null : v;
             } catch (ReflectiveOperationException | RuntimeException e) { return null; }
         }
@@ -984,6 +1017,11 @@ public final class Pakiety implements Listener {
                 if (o.getClass() == this.eMiejsce) return this.eMiejsceId.getInt(o);
                 return o.getClass() == this.eTeleport ? this.eTeleportId.getInt(o) : -1;
             } catch (IllegalAccessException e) { return -1; }
+        }
+
+        /** Pakiet, ktorego starsze wersje serwera jeszcze nie znaja. */
+        private static Class<?> opcja(ClassLoader cl, String n) {
+            try { return Class.forName(n, true, cl); } catch (ClassNotFoundException brak) { return null; }
         }
 
         private static Field f(Class<?> c, String n) throws ReflectiveOperationException {

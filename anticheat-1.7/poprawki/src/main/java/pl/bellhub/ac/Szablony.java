@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 8;
+    static final int WERSJA = 9;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -52,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 8
+        wersja-configu: 9
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -189,9 +189,13 @@ final class Szablony {
           inventorymove:                # biega z otwarta skrzynia
             wlaczony: true
             ban: { banowac: true }
-          webbypass:                    # szybko w pajeczynie albo bieg podczas jedzenia (noslow)
+          webbypass:                    # szybko w pajeczynie
             wlaczony: true
-            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie albo jedzac = cheat; Speed jest doliczany
+            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie = cheat; Speed jest doliczany
+            ban: { banowac: true }
+          noslow:                       # biegnie, jedzac, pijac albo trzymajac tarcze czy luk
+            wlaczony: true
+            nadmiar: 0.15               # ile kratek ponad to, co pozwala gra (mniej = ostrzej)
             ban: { banowac: true }
           blink:                        # zatrzymuje swoje pakiety i oddaje je naraz
             wlaczony: true
@@ -296,7 +300,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 8
+        wersja-configu: 9
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -378,6 +382,7 @@ final class Szablony {
           speed: Speed
           timer: Timer
           webbypass: WebBypass
+          noslow: NoSlow
           step: Step
           highjump: Jump
           waterwalk: Jesus
@@ -484,7 +489,9 @@ final class Szablony {
           autoarmor:
             klikniecia-naraz: 3         # tyle klikniec w jednej chwili = cheat
           webbypass:
-            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie albo jedzac = cheat; Speed jest doliczany
+            max-predkosc: 0.13          # szybciej (kr/tick) w pajeczynie = cheat; Speed jest doliczany
+          noslow:                       # biegnie, jedzac, pijac albo trzymajac tarcze czy luk
+            nadmiar: 0.15               # ile kratek ponad to, co pozwala gra (mniej = ostrzej)
           blink:
             max-ruchow-naraz: 16        # tyle zatrzymanych ruchow moze przyjsc naraz (po zwyklym zacieciu gry: do 13)
           speedmine:

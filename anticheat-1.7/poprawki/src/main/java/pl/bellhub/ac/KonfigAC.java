@@ -83,7 +83,7 @@ public final class KonfigAC {
     public volatile long scaffoldOknoMs;
 
     // odrzut, celownik, ekwipunek, stawianie i kopanie
-    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
     public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja,
             badIle, kolejnoscIle, machanieIle, sprintTicki, lodkaTicki, rzutyNaSekunde;
     public volatile long kbZapasMs;
@@ -144,6 +144,7 @@ public final class KonfigAC {
         new Prog("checki.autototem.klikniecia-naraz", 2, 2, 10, (k, v) -> k.totemKliki = (int) v),
         new Prog("checki.autoarmor.klikniecia-naraz", 3, 2, 10, (k, v) -> k.zbrojaKliki = (int) v),
         new Prog("checki.webbypass.max-predkosc", 0.13, 0.13, 2, (k, v) -> k.webPredkosc = v),
+        new Prog("checki.noslow.nadmiar", 0.15, 0.08, 5, (k, v) -> k.noslowNadmiar = v),
         new Prog("checki.blink.max-ruchow-naraz", 16, 14, 100, (k, v) -> k.blinkPaczka = (int) v),
         new Prog("checki.scaffold.zapas-zasiegu", 0.12, 0, 3, (k, v) -> k.blokZapas = v),
         new Prog("checki.scaffold.max-chybienie", 0.08, 0.05, 1, (k, v) -> k.blokChybienie = v),
@@ -179,7 +180,9 @@ public final class KonfigAC {
     private static final Set<String> NOWE_4 = Set.of("aimlock", "aim", "criticals", "autototem", "autoarmor", "blink", "autotrap",
         "autoweb", "selftrap", "speedmine", "triggerbot",
         // 1.7.114
-        "packetorder", "noswing", "sprint", "boatfly", "badpackets", "packetspam");
+        "packetorder", "noswing", "sprint", "boatfly", "badpackets", "packetspam",
+        // 1.7.115
+        "noslow");
 
     /** Wykrycia z listy cheatow Mateusza: przy przejsciu na 1.7.108 wlaczamy je takze tam, gdzie byly wylaczone. */
     private static final Set<String> WLACZ_4 = Set.of("scaffold", "timer", "crystal", "anchor", "nuker", "hitbox", "multiaura", "reach",

@@ -86,7 +86,8 @@ public class GuiMenu implements Listener {
         opis(CheckType.STRAFE, Kategoria.RUCH, Material.COMPASS, "Skreca w powietrzu, jakby stal na ziemi");
         opis(CheckType.INVMOVE, Kategoria.RUCH, Material.CHEST, "Biega z otwarta skrzynia");
         opis(CheckType.BLINK, Kategoria.RUCH, Material.ENDER_PEARL, "Znika na chwile i pojawia sie dalej");
-        opis(CheckType.WEBBYPASS, Kategoria.RUCH, Material.STRING, "Szybki w pajeczynie albo biegnie podczas jedzenia");
+        opis(CheckType.WEBBYPASS, Kategoria.RUCH, Material.STRING, "Szybki w pajeczynie");
+        opis(CheckType.NOSLOW, Kategoria.RUCH, Material.GOLDEN_APPLE, "Biegnie, jedzac albo trzymajac tarcze czy luk");
 
         opis(CheckType.SCAFFOLD, Kategoria.BLOKI, Material.SCAFFOLDING, "Automatycznie buduje most pod nogami");
         opis(CheckType.AUTOTRAP, Kategoria.BLOKI, Material.OBSIDIAN, "Sam obudowuje gracza blokami");
@@ -269,6 +270,7 @@ public class GuiMenu implements Listener {
             case FLY -> l(k.flyMaxWzniesienie) + " kratki w gore, " + l(k.flyCzasSek) + " s lotu = ban";
             case SPEED -> l(k.speedNadmiar) + " kratki ponad to, co pozwala gra";
             case TIMER -> "x" + l(k.timerDeny) + " cofa, x" + l(k.timerBan) + " liczy do bana";
+            case NOSLOW -> l(k.noslowNadmiar) + " kratki ponad to, co pozwala gra";
             case STEP -> l(k.stepMax) + " kratki bez skoku";
             case PHASE -> k.phasePod + " ticki w bloku";
             case WATERWALK -> k.waterPod + " tickow na wodzie";

@@ -11,7 +11,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import pl.bellhub.ac.Vexorac;
 
 /**
@@ -22,10 +25,12 @@ final class Sciana implements Listener {
     /** Tyle prob w tym czasie. Zwykly gracz po jednym cofnieciu widzi juz prawdziwy blok i drugi raz w niego nie wejdzie. */
     private static final int PROB = 4;
     private static final long OKNO = 4000L;
+    /** Po dalekim teleporcie klient nie ma jeszcze blokow pod nogami i co tick zapada sie o 0.1 kratki w ziemie. */
+    private static final long WCZYTYWANIE = 12000L;
 
     private final Vexorac plugin;
     private final Map<UUID, ArrayDeque<Long>> proby = new HashMap<UUID, ArrayDeque<Long>>();
-    private final Map<UUID, Long> alert = new HashMap<UUID, Long>();
+    private final Map<UUID, Long> alert = new HashMap<UUID, Long>(), daleko = new HashMap<UUID, Long>();
 
     Sciana(Vexorac plugin) { this.plugin = plugin; }
 
@@ -33,6 +38,20 @@ final class Sciana implements Listener {
     public void onQuit(PlayerQuitEvent e) {
         this.proby.remove(e.getPlayer().getUniqueId());
         this.alert.remove(e.getPlayer().getUniqueId());
+        this.daleko.remove(e.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent e) { this.daleko.put(e.getPlayer().getUniqueId(), System.currentTimeMillis()); }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent e) { this.daleko.put(e.getPlayer().getUniqueId(), System.currentTimeMillis()); }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent e) {
+        Location a = e.getFrom(), b = e.getTo();
+        if (b == null || a.getWorld() == b.getWorld() && Math.abs(a.getX() - b.getX()) < 48.0 && Math.abs(a.getZ() - b.getZ()) < 48.0) return;
+        this.daleko.put(e.getPlayer().getUniqueId(), System.currentTimeMillis());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -44,6 +63,8 @@ final class Sciana implements Listener {
         Location a = e.getFrom(), b = e.getTo();
         if (Math.abs(b.getX() - a.getX()) + Math.abs(b.getZ() - a.getZ()) < 0.02 && Math.abs(b.getY() - a.getY()) < 0.02) return;
         long now = System.currentTimeMillis();
+        double dy = b.getY() - a.getY();
+        if (dy < 0.0 && dy > -0.2 && now - this.daleko.getOrDefault(p.getUniqueId(), 0L) < WCZYTYWANIE) return;
         ArrayDeque<Long> q = this.proby.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<Long>());
         q.addLast(now);
         while (now - q.peekFirst() > OKNO) q.removeFirst();
