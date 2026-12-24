@@ -36,7 +36,9 @@ public final class Rece implements Listener {
         long swapOst;                   // ostatnia zamiana rak (F)
         boolean swapPrzedPop;
         long podejrzany;                // ostatnie "miekkie" podejrzenie
+        long wBieguOst;                 // ostatnie klikniecie w ekwipunku bez zatrzymania sie
         long szybkoOst, totemStopDo;
+        int szybkieTotemy;              // ile razy pod rzad mial nowy totem prawie natychmiast
     }
 
     private final Vexorac plugin;
@@ -86,6 +88,20 @@ public final class Rece implements Listener {
             }
         }
         CheckType typ = co(e, p);
+        if (this.plugin.panelAktywny(CheckType.INVMOVE) && this.plugin.ruch().klikaWBiegu(p, str, a) && this.zaufanie.zle("klik-w-biegu", p.getUniqueId())) {
+            Stan q = this.stan(p);
+            long teraz = System.currentTimeMillis();
+            boolean powtorka = teraz - q.wBieguOst < 30000L;
+            CheckType jako = typ != null && this.plugin.panelAktywny(typ) ? typ : CheckType.INVMOVE;
+            String zle = (powtorka ? "" : "?") + "klika w ekwipunku, nie przestajac biec";
+            if (!this.test(p, jako, zle)) {
+                q.wBieguOst = teraz;
+                e.setCancelled(true);
+                this.odswiez(p);
+                this.zglos(p, jako, zle);
+                return;
+            }
+        }
         if (typ == null || !this.plugin.panelAktywny(typ)) return;
         Stan s = this.stan(p);
         String zle = this.ocen(p, s, str, a, typ, e.getView().getTopInventory().getType() == InventoryType.CRAFTING);
@@ -151,6 +167,12 @@ public final class Rece implements Listener {
                 s.podejrzany = now;
                 return (powtorka ? "" : "?") + "przeklada totem kilkoma kliknieciami w jednej chwili";
             }
+            // Dwa rozne sloty i zamkniecie okna w jednej paczce: reka musialaby kliknac, przejechac myszka, kliknac i nacisnac E w kilka milisekund
+            if (!k.koniec && plynnie && wlasny && k.klikiRozne >= 2 && k.zamkniecia > 0) {
+                boolean powtorka = now - s.podejrzany < 60000L;
+                s.podejrzany = now;
+                return (powtorka ? "" : "?") + "przeklada " + rzecz + " szybciej niz da sie otworzyc ekwipunek";
+            }
             // dwa slady, ktore osobno zdarzaja sie bardzo szybkim graczom: klik i zamkniecie naraz, celowanie tuz przed klikiem
             int slady = (k.zamkniecia > 0 ? 1 : 0) + (k.poprzedniaWalka ? 1 : 0) + (k.klikiRozne >= 2 ? 1 : 0);
             if (k.koniec && plynnie && wlasny && slady >= 2) {
@@ -159,7 +181,7 @@ public final class Rece implements Listener {
                 return (powtorka ? "" : "?") + "przeklada " + rzecz + " szybciej niz da sie otworzyc ekwipunek";
             }
         }
-        return typ == CheckType.AUTOTOTEM ? this.poPeknieciu(p, s, now) : null;
+        return typ == CheckType.AUTOTOTEM ? this.poPeknieciu(p, s, a == null ? now : a.ms) : null;
     }
 
     /** Nowy totem w rece szybciej, niz czlowiek zdazylby w ogole zobaczyc, ze poprzedni pekl. */
@@ -169,7 +191,10 @@ public final class Rece implements Listener {
         long po = now - s.pop;
         int ping = this.plugin.pingNajmniejszy(p);
         s.pop = 0L;
-        if (s.swapPrzedPop || ping > 200 || po >= ping + this.plugin.konfigAC().totemReakcja) return null;
+        int prog = ping + this.plugin.konfigAC().totemReakcja;
+        // raz ktos moze akurat nacisnac F w chwili pekniecia, ale trzy razy pod rzad tuz po nim zdazy tylko program
+        s.szybkieTotemy = !s.swapPrzedPop && ping <= 200 && po < prog + 60 ? s.szybkieTotemy + 1 : 0;
+        if (s.swapPrzedPop || ping > 200 || po >= prog && s.szybkieTotemy < 3) return null;
         boolean powtorka = now - s.szybkoOst < 300000L;
         s.szybkoOst = now;
         s.totemStopDo = now + (powtorka ? 1000L : 300L);
@@ -200,7 +225,7 @@ public final class Rece implements Listener {
         String zle = null;
         if (totem && !Bloki.pomijaj(p) && this.plugin.panelAktywny(CheckType.AUTOTOTEM)) {
             if (a != null && a.klatka.slotWrocil) zle = "podmienia totem w ulamku sekundy";
-            else zle = this.poPeknieciu(p, s, now);
+            else zle = this.poPeknieciu(p, s, a == null ? now : a.ms);
         }
         s.swapOst = now;
         if (zle == null || this.test(p, CheckType.AUTOTOTEM, zle)) return;

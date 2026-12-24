@@ -38,6 +38,10 @@ public final class Zasady implements Listener {
         double lodkaOd;                 // wysokosc na poczatku lotu
         int lodkaTicki;
         long babelkiOst;
+        // predkosc wierzchowca albo lodki
+        UUID jazda;
+        double jx, jz, jmax;            // gdzie byl tick temu i jak szybko najwyzej moze teraz jechac
+        final ArrayDeque<double[]> droga = new ArrayDeque<double[]>();     // {x, y, z, przejechane, najwyzej} z ostatniej sekundy
         long rzutyDo;                   // do kiedy nie moze rzucac
 
         int slad(String co, long okno) {
@@ -87,6 +91,7 @@ public final class Zasady implements Listener {
         this.nieswoj(p, str);
         this.sprint(p, str, now);
         this.lodka(p, str, now);
+        this.jazda(p, str, now);
     }
 
     private void niemozliwy(Player p, Protokol.Zly z) {
@@ -106,7 +111,12 @@ public final class Zasady implements Listener {
     boolean odmow(Player p, Pakiety.Akcja a, String czynnosc) {
         if (a == null || Bloki.pomijaj(p)) return false;
         Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
-        if (str == null || !str.prawdziweTicki() || str.wTeleporcie(a)) return false;
+        if (str == null) return false;
+        String zajety = this.zajety(p, a, str);
+        if (zajety != null && this.plugin.panelAktywny(CheckType.MULTITASK) && this.zaufanie.zle(a.wOknie ? "akcja-w-oknie" : "akcja-w-jedzeniu", p.getUniqueId())) {
+            return this.odmow(p, CheckType.MULTITASK, "zajety", 3, czynnosc + zajety);
+        }
+        if (!str.prawdziweTicki() || str.wTeleporcie(a)) return false;
         if (a.poRuchu && str.dobraKolejnosc >= DOWOD && this.plugin.panelAktywny(CheckType.PACKETORDER) && this.zaufanie.zle("kolejnosc", p.getUniqueId())) {
             return this.odmow(p, CheckType.PACKETORDER, "kolejnosc", this.plugin.konfigAC().kolejnoscIle, czynnosc + " juz po wyslaniu ruchu, zwykla gra robi to przed nim");
         }
@@ -117,6 +127,19 @@ public final class Zasady implements Listener {
             return this.odmow(p, CheckType.NOSWING, "machanie", this.plugin.konfigAC().machanieIle, czynnosc + " bez machniecia reka");
         }
         return false;
+    }
+
+    /**
+     * Zwykla gra nie bije, nie kopie i nie klika blokow, gdy ma otwarte okno albo gdy gracz je, pije lub trzyma tarcze.
+     * Serwer dowiaduje sie o jedzeniu od klienta, wiec omijamy tylko sam poczatek i sam koniec.
+     */
+    private String zajety(Player p, Pakiety.Akcja a, Pakiety.Strumien str) {
+        if (a.wOknie) return " z otwartym ekwipunkiem";
+        if (a.typ == Pakiety.Typ.BLOK || !p.isHandRaised()) return null;
+        long lag = str.lagMs(System.currentTimeMillis());
+        if (lag < 0L || lag >= 150L || p.getActiveItemUsedTime() * 50L < this.plugin.ping(p) + 200L || p.getActiveItemRemainingTime() < 5) return null;
+        String co = p.getActiveItem().getType().name();
+        return co.contains("SPEAR") ? null : co.equals("SHIELD") ? " zza podniesionej tarczy" : " w trakcie jedzenia, picia albo celowania";
     }
 
     private boolean odmow(Player p, CheckType t, String regula, int od, String pw) {
@@ -206,11 +229,12 @@ public final class Zasady implements Listener {
 
     /**
      * Biegnie z predkoscia sprintu, a serwerowi mowi, ze idzie. Zwykla gra po wylaczeniu sprintu zwalnia w 3 ticki,
-     * a gdy serwer sam go wylaczy (cios, nasze wykrycie), klient dowiaduje sie o tym po czasie pingu.
+     * a gdy serwer sam go wylaczy (cios, nasze wykrycie), klient biegnie dalej i nic o tym nie pisze. Dlatego liczy sie
+     * to, co klient sam ostatnio powiedzial, a nie to, co mysli serwer.
      */
     private void ukryty(Player p, Stan s, Pakiety.Strumien str, long now, long lag) {
         org.bukkit.attribute.AttributeInstance a = p.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED);
-        if (p.isSprinting() || a == null || !this.plugin.panelAktywny(CheckType.SPRINT) || Bloki.pomijaj(p) || !str.prawdziweTicki() || lag < 0L || lag >= 150L
+        if (p.isSprinting() || str.protokol.mowiSprint() || a == null || !this.plugin.panelAktywny(CheckType.SPRINT) || Bloki.pomijaj(p) || lag < 0L || lag >= 150L
                 || p.isGliding() || p.getAllowFlight() || this.plugin.lagging() || this.plugin.ruch().predkoscBiegu(p) <= CHOD * 1.13 * a.getValue()) {
             s.ukrytyTicki = 0;
             return;
@@ -290,6 +314,69 @@ public final class Zasady implements Listener {
         p.leaveVehicle();
         v.setVelocity(new org.bukkit.util.Vector(0.0, -0.4, 0.0));
         this.zglos(p, CheckType.BOATFLY, pw);
+    }
+
+    /**
+     * Lodka i wierzchowiec: rozped z poprzedniego ticku slabnie o tarcie, a wioslo albo nogi dokladaja tylko tyle, ile w grze.
+     * Porownujemy cala sekunde naraz, bo pakiety z ruchem pojazdu nie przychodza rowno co tick serwera.
+     */
+    private void jazda(Player p, Pakiety.Strumien str, long now) {
+        Entity v = p.getVehicle();
+        boolean lodka = v instanceof Boat, zwierze = v instanceof org.bukkit.entity.LivingEntity && !(v instanceof org.bukkit.entity.Camel);
+        Stan s = this.stany.get(p.getUniqueId());
+        if (v == null || !lodka && !zwierze || v.getPassengers().isEmpty() || v.getPassengers().get(0) != p) {
+            if (s != null && s.jazda != null) { s.jazda = null; s.droga.clear(); }
+            return;
+        }
+        s = this.stan(p);
+        Location l = v.getLocation();
+        CheckType typ = lodka ? CheckType.BOATFLY : CheckType.SPEED;
+        long lag = str.lagMs(now, 1200L);        // starsza przerwa nie miesci sie juz w tej sekundzie, ktora liczymy
+        double krok = Math.hypot(l.getX() - s.jx, l.getZ() - s.jz);
+        double[] fizyka = lodka ? lodkaFizyka(v, l) : zwierzeFizyka((org.bukkit.entity.LivingEntity) v, l);
+        s.jx = l.getX(); s.jz = l.getZ();
+        if (!v.getUniqueId().equals(s.jazda) || lag < 0L || lag >= 150L || krok > 30.0 || !this.plugin.panelAktywny(typ) || Vexorac.bypass(p)
+                || p.getGameMode() == GameMode.CREATIVE || this.plugin.lagging()) {
+            s.jazda = v.getUniqueId();
+            s.droga.clear();
+            s.jmax = Math.max(fizyka[1] / (1.0 - fizyka[0]), fizyka[2]);       // nie wiemy, jak bardzo byl juz rozpedzony
+            return;
+        }
+        s.jmax = Math.max(s.jmax * fizyka[0] + fizyka[1], fizyka[2]);
+        s.droga.addLast(new double[]{l.getX(), l.getY(), l.getZ(), krok, s.jmax});
+        if (s.droga.size() < 20) return;
+        double jest = 0.0, wolno = 0.0, naj = 0.0;
+        for (double[] d : s.droga) { jest += d[3]; wolno += d[4]; naj = Math.max(naj, d[4]); }
+        double[] stad = s.droga.removeFirst();
+        wolno = wolno * this.plugin.konfigAC().jazdaZapas + 3.0 * naj + 1.0;
+        if (jest <= wolno) return;
+        String pw = String.format(java.util.Locale.US, lodka ? "lodka plynie za szybko (%.1f kr/s, max %.1f)" : "wierzchowiec biegnie za szybko (%.1f kr/s, max %.1f)", jest, wolno);
+        s.droga.clear();
+        if (this.test(p, typ, pw)) return;
+        p.leaveVehicle();
+        v.setVelocity(new org.bukkit.util.Vector(0.0, 0.0, 0.0));
+        Location skad = new Location(l.getWorld(), stad[0], stad[1], stad[2], l.getYaw(), l.getPitch());
+        v.teleport(skad);
+        skad.setYaw(p.getLocation().getYaw());
+        skad.setPitch(p.getLocation().getPitch());
+        p.teleport(skad);
+        this.zglos(p, typ, pw);
+    }
+
+    /** {ile rozpedu zostaje, ile dochodzi w ticku, najmniej ile wolno}. Lodka: wioslo 0.04 (reszta to prad), woda i powietrze zostawiaja 90%, lod do 98.9%. */
+    private static double[] lodkaFizyka(Entity v, Location l) {
+        double pol = v.getWidth() / 2.0 + 0.3;
+        return new double[]{Math.max(0.9, Geo.sliskosc(l.getWorld(), l.getX(), l.getY() + 0.3, l.getZ(), pol)), 0.055, 0.5};
+    }
+
+    /** Kon i reszta zwierzat: predkosc z atrybutu, na ziemi zostaje 55% rozpedu, w powietrzu 91%. */
+    private static double[] zwierzeFizyka(org.bukkit.entity.LivingEntity v, Location l) {
+        double a = 0.3375;
+        try {
+            org.bukkit.attribute.AttributeInstance q = v.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED);
+            if (q != null) a = q.getValue();
+        } catch (Throwable ignore) {}
+        return new double[]{0.91, 0.03, Math.max(0.3, 2.4 * a)};
     }
 
     /** 0 = nic pod lodka, 1 = stoi na bloku, wodzie albo innej istocie, 2 = niosa ja babelki, slime albo tlok. */

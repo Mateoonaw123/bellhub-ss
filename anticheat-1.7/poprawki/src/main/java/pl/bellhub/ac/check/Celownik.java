@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public final class Celownik {
     /** Tick klienta: gdzie stal przed ruchem (x, z) i po nim (px, pz), gdzie patrzyl i ktory ping serwera juz znal. */
-    record Klatka(double x, double y, double z, double px, double pz, float yaw, float pitch, long znany, boolean ciagla, boolean spada, int czyn) {}
+    record Klatka(double x, double y, double z, double px, double pz, float yaw, float pitch, long znany, boolean ciagla, boolean spada, int czyn, long ms) {}
     /** Ruch celu wyslany do klienta; zaraz za nim idzie pytanie o tym numerze. */
     private record Wyslany(long nr, int tick) {}
 
@@ -33,12 +33,12 @@ public final class Celownik {
         this.znany = Math.max(this.znany, n);
     }
 
-    void tick(double x, double z, double px, double pz, float yaw, boolean ciagla) { this.tick(x, Double.NaN, z, px, pz, yaw, 0f, ciagla, false, Spust.NIC); }
+    void tick(double x, double z, double px, double pz, float yaw, boolean ciagla) { this.tick(System.currentTimeMillis(), x, Double.NaN, z, px, pz, yaw, 0f, ciagla, false, Spust.NIC); }
 
     /** @param y wysokosc przed ruchem (NaN = nie znamy); @param spada czy przed tym tickiem opadal; @param czyn co zrobil (Spust) */
-    void tick(double x, double y, double z, double px, double pz, float yaw, float pitch, boolean ciagla, boolean spada, int czyn) {
+    void tick(long ms, double x, double y, double z, double px, double pz, float yaw, float pitch, boolean ciagla, boolean spada, int czyn) {
         if (this.cel == -1) return;
-        this.klatki.add(new Klatka(x, y, z, px, pz, yaw, pitch, this.znany, ciagla, spada, czyn));
+        this.klatki.add(new Klatka(x, y, z, px, pz, yaw, pitch, this.znany, ciagla, spada, czyn, ms));
         while (this.klatki.size() > 80) this.klatki.poll();
         while (this.wyslane.size() > 200) this.wyslane.poll();
     }
@@ -52,10 +52,11 @@ public final class Celownik {
     private int kroki;
     private Klatka poprz;
     private double pcx, pcz, ppcx = Double.NaN, ppcz;
-    private double stx = Double.NaN, stz;           // poprzednie miejsce celu prosto z serwera
+    private double stx = Double.NaN, stz, sty;          // poprzednie miejsce celu prosto z serwera
     final Reakcja reakcja = new Reakcja();
     final Przyklejenie klej = new Przyklejenie();
     final Trzymanie trzyma = new Trzymanie();
+    final Plynie plynie = new Plynie();
     final Spust spust = new Spust();
     /** Wysokosc oczu i zasieg ciosu gracza (ustawia serwer przed licz). */
     double oko = 1.62, zasieg = 3.0;
@@ -70,6 +71,7 @@ public final class Celownik {
         this.reakcja.przerwa();
         this.klej.przerwa();
         this.trzyma.przerwa();
+        this.plynie.przerwa();
         this.stx = Double.NaN;
         this.spust.przerwa();
     }
@@ -93,6 +95,7 @@ public final class Celownik {
                 }
                 this.stx = skok ? Double.NaN : this.tx;
                 this.stz = this.tz;
+                this.sty = this.ty;
                 this.tx = m[0];
                 this.tz = m[1];
                 if (m.length > 3) { this.ty = m[2]; this.wys = m[3]; }
@@ -111,6 +114,7 @@ public final class Celownik {
                 this.reakcja.przerwa();
                 this.klej.przerwa();
                 this.trzyma.przerwa();
+                this.plynie.przerwa();
             } else {
                 double teraz = kat(this.cx, this.cz, k.x, k.z), bezCelu = kat(this.pcx, this.pcz, k.x, k.z), przed = kat(this.pcx, this.pcz, this.poprz.x, this.poprz.z);
                 this.reakcja.tick(k.yaw, teraz, bezCelu, przed);
@@ -122,6 +126,8 @@ public final class Celownik {
                 boolean stare = !Double.isNaN(this.stx) && Math.hypot(this.stx - k.x, this.stz - k.z) <= Math.hypot(this.tx - k.x, this.tz - k.z);
                 this.trzyma.tick(k, this.tx, this.tz, Double.isNaN(this.stx) ? this.tx : this.stx, Double.isNaN(this.stx) ? this.tz : this.stz,
                         stare ? this.stx : this.tx, stare ? this.stz : this.tz);
+                if (!Double.isNaN(k.y)) this.plynie.tick(k, k.y + this.oko, this.tx, this.tz, this.ty, 0.0, 0.0, this.cx, this.cz, this.cy, this.cx - this.pcx, this.cz - this.pcz,
+                        stare ? this.stx : this.tx, stare ? this.stz : this.tz, stare ? this.sty : this.ty, 0.0, 0.0);
             }
             this.poprz = k;
             this.ppcx = this.pcx;
@@ -285,6 +291,8 @@ public final class Celownik {
 
         private static final double MIN_BOK = 0.2;
 
+        String stan() { return this.ile[0] + " prob, dryf " + String.format(java.util.Locale.US, "%.3f", this.percentyl(0.85, 5)); }
+
         /** Percentyl przesuniecia (kratki na tick) dla najlepiej pasujacego sposobu, z co najmniej tylu prob. */
         double percentyl(double q, int prob) {
             double naj = 999.0;
@@ -296,6 +304,115 @@ public final class Celownik {
                 naj = Math.min(naj, s[Math.min(n - 1, (int) (n * q))]);
             }
             return naj;
+        }
+    }
+
+    /**
+     * Program, ktory trzyma celownik na ciele przeciwnika, wedruje po nim punktem o STALEJ predkosci i odbija go od
+     * krawedzi ciala. Z kierunku patrzenia w kolejnych tickach da sie policzyc tor tego punktu: u programu to prosta co do
+     * zaokraglenia myszy (0,15 stopnia), a reka przy takim ruchu drzy i przyspiesza, wiec do prostej nie pasuje.
+     */
+    static final class Plynie {
+        private static final int N = 16;
+        private static final double KROK = 0.055, MIN_RUCH = 0.09;
+        /** Stopnie: krok myszy przy zwyklej czulosci to 0.15, wiec prosta zaokraglona do niego myli sie srednio o 0.06; reka od 0.11 w gore. */
+        private static final double PROSTA = 0.085;
+        private final double[][] okno = new double[N][];        // [czas, ex, ey, ez, yaw, pitch, a dalej miejsca, w ktorych program mogl widziec cel: x, z, y, o ile sie przesunal (x, z)]
+        private int ile;
+        private long ms;
+        private double czas;
+        private final java.util.ArrayDeque<double[]> oceny = new java.util.ArrayDeque<double[]>();      // [ms, punkty, blad w stopniach]
+
+        void przerwa() { this.ile = 0; }
+        /** Po policzonym wykryciu zbieramy dowody od nowa. */
+        void policz() { this.oceny.clear(); }
+
+        void tick(Klatka k, double oko, double... cele) {
+            long dt = k.ms - this.ms;
+            this.ms = k.ms;
+            this.czas += Math.max(1L, Math.round(dt / 50.0));
+            if (dt > 400L) this.ile = 0;
+            double[] w = new double[6 + cele.length];
+            w[0] = this.czas; w[1] = k.x; w[2] = oko; w[3] = k.z; w[4] = Math.toRadians(k.yaw); w[5] = Math.toRadians(k.pitch);
+            System.arraycopy(cele, 0, w, 6, cele.length);
+            this.okno[this.ile++] = w;
+            if (this.ile < N) return;
+            double naj = 9.0;
+                        double droga = 0.0;             // ile w bok uciekal przeciwnik: za takim reka nie nadazy nawet w przyblizeniu
+            for (int i = 1; i < N; ++i) {
+                double[] a = this.okno[i - 1], b = this.okno[i];
+                droga += Math.abs((b[6] - a[6]) * Math.cos(b[4]) + (b[7] - a[7]) * Math.sin(b[4]));
+            }
+            boolean ucieka = droga >= 0.8;
+            for (int c = 6; c < w.length; c += 5) naj = Math.min(naj, this.blad(c, ucieka));
+            this.ile = 0;
+            if (naj > 8.0) return;          // celownik prawie stal, wiec nic to nie mowi
+            this.oceny.addLast(new double[]{k.ms, naj < PROSTA ? (ucieka ? 3.0 : 1.0) : naj < 1.4 * PROSTA && ucieka ? 3.0 : 0.0, naj});
+            while (this.oceny.size() > 60 || k.ms - this.oceny.peekFirst()[0] > 60000.0) this.oceny.removeFirst();
+        }
+
+        /** O ile stopni kierunek patrzenia mija sie z najlepiej dopasowanym punktem jadacym po prostej; 9 = okno bez ruchu. */
+        private double blad(int c, boolean ucieka) {
+            double t0 = this.okno[0][0], dl = Math.max(1.0, this.okno[N - 1][0] - t0);
+            double[][] m = new double[5][6];
+            int ruch = 0;
+            for (int i = 0; i < N; ++i) {
+                double[] w = this.okno[i], r = wiersz(w, c, (w[0] - t0) / dl);
+                for (int a = 0; a < 5; ++a) for (int b = 0; b < 6; ++b) m[a][b] += r[a] * r[b];
+                if (i > 0 && (w[4] != this.okno[i - 1][4] || w[5] != this.okno[i - 1][5])) ++ruch;
+            }
+            if (ruch < N / 2) return 9.0;
+            double[] p = rozwiaz(m);
+            double suma = 0.0, od = 0.0, dod = 0.0, sy = 0.0, st = 0.0, stt = 0.0, sty = 0.0;
+            for (int i = 0; i < N; ++i) {
+                double[] w = this.okno[i];
+                double t = (w[0] - t0) / dl, rx = p[0] + p[2] * t + p[4] * w[c + 3], rz = p[1] + p[3] * t + p[4] * w[c + 4];
+                double[] r = wiersz(w, c, t);
+                double bok = r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3] * p[3], e = bok + r[4] * p[4] - r[5];
+                suma += e * e;
+                if (i == 0) od = bok; else if (i == N - 1) dod = bok;
+                if (Math.abs(bok) > 0.42) return 9.0;
+                double ry = w[2] - Math.tan(w[5]) * Math.hypot(w[c] + rx - w[1], w[c + 1] + rz - w[3]) - w[c + 2];
+                if (ry < -0.1 || ry > 2.0) return 9.0;
+                sy += ry; st += t; stt += t * t; sty += t * ry;
+            }
+            double by = (N * sty - st * sy) / Math.max(1.0E-9, N * stt - st * st);
+            if (!ucieka && Math.max(Math.abs(dod - od), Math.abs(by)) < MIN_RUCH || Math.hypot(p[2], p[3]) > KROK * dl * 1.5) return 9.0;
+            double[] s = this.okno[N / 2];
+            return Math.toDegrees(Math.sqrt(suma / N) / Math.max(1.0, Math.hypot(s[c] - s[1], s[c + 1] - s[3])));
+        }
+
+        /** Wzrok trafia w punkt (ax + bx t, az + bz t) na ciele celu wyprzedzonego o q jego krokow: jedno rownanie liniowe na tick. */
+        private static double[] wiersz(double[] w, int c, double t) {
+            double nx = Math.cos(w[4]), nz = Math.sin(w[4]);        // prostopadle do wzroku
+            return new double[]{nx, nz, nx * t, nz * t, w[c + 3] * nx + w[c + 4] * nz, (w[1] - w[c]) * nx + (w[3] - w[c + 1]) * nz};
+        }
+
+        /** Uklad rownan z malutka kotwica: ruchu wzdluz wzroku i tak nie widac. */
+        private static double[] rozwiaz(double[][] m) {
+            int n = m.length;
+            for (int i = 0; i < n; ++i) m[i][i] += i < 4 ? 1.0E-3 : 1.0E-6;
+            for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) {
+                if (j == i) continue;
+                double f = m[j][i] / m[i][i];
+                for (int k = i; k <= n; ++k) m[j][k] -= f * m[i][k];
+            }
+            double[] p = new double[n];
+            for (int i = 0; i < n; ++i) p[i] = m[i][n] / m[i][i];
+            return p;
+        }
+
+        /** Punkty za okna z idealna prosta (3, gdy przeciwnik uciekal w bok) i liczba wszystkich okien z ostatniej minuty. */
+        int[] wynik() {
+            double n = 0;
+            for (double[] o : this.oceny) n += o[1];
+            return new int[]{(int) n, this.oceny.size()};
+        }
+
+        String stan() {
+            StringBuilder b = new StringBuilder();
+            for (double[] o : this.oceny) b.append(String.format(java.util.Locale.US, "%.2f%s ", o[2], o[1] > 2 ? "*" : ""));
+            return b.toString();
         }
     }
 }

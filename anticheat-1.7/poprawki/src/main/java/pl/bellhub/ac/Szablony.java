@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 9;
+    static final int WERSJA = 10;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia GLOBALNE.
@@ -52,7 +52,7 @@ final class Szablony {
         # Placeholdery wiadomosci: {gracz} {check} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Placeholdery komend: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 9
+        wersja-configu: 10
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -78,6 +78,7 @@ final class Szablony {
             min-odrzut: 0.25            # odrzut slabszy niz tyle (w gore, kr/tick) nie jest sprawdzany; zwykly cios = 0.36
             ile-musi-przyjac: 0.35      # jaka czesc odrzutu gracz musi przyjac (0.35 = 35%); wiecej = ostrzej
             po-ilu-odrzutach: 4         # po tylu zignorowanych odrzutach alert
+            oddaj-od: 2                 # od tylu zignorowanych odrzutow serwer sam odpycha gracza (0 = nigdy)
             czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarl do gracza
             ban: { banowac: false }
           wallhit:                      # bije przez sciane
@@ -103,6 +104,7 @@ final class Szablony {
             ciosy-z-przelaczanym-sprintem: 2  # tyle razy wylaczyl i wlaczyl sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
             kroki-w-inna-strone: 8      # tyle z 16 ostatnich krokow nie pasuje do kierunku patrzenia = cichy celownik aury
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokladnoscia do tylu kratek = aura (ludzie: od 0.1 w gore)
+            proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciagu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
             ban: { banowac: true }
           aim:                          # aim assist: celownik prowadzony przez program
             wlaczony: true
@@ -147,6 +149,7 @@ final class Szablony {
             powietrze: 0.36
             lod: 0.45
             nadmiar: 0.35               # o ile kratek w sumie gracz moze wyprzedzic to, na co pozwala gra
+            woda: 0.15                  # to samo, gdy plynie (mniej = ostrzej)
             ban: { banowac: true }
           timer:
             wlaczony: true
@@ -185,6 +188,7 @@ final class Szablony {
             wlaczony: true
             max-przyspieszenie: 0.20
             ticki: 3
+            nadmiar: 0.10               # ile kratek ponad to, co pozwala gra w powietrzu (mniej = ostrzej)
             ban: { banowac: true }
           inventorymove:                # biega z otwarta skrzynia
             wlaczony: true
@@ -265,6 +269,7 @@ final class Szablony {
           boatfly:                      # lodka, ktora nie spada
             wlaczony: true
             ticki-w-powietrzu: 20       # tyle tickow w powietrzu, zanim sprawdzi, czy spada
+            zapas-predkosci: 1.1        # o ile szybciej niz w grze moze jechac lodka albo wierzchowiec (1.1 = 10%)
             ban: { banowac: false }
           badpackets:                   # pakiety, ktorych zwykla gra nigdy nie wysyla
             wlaczony: true
@@ -300,7 +305,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w kazdym ticku: uwzglednia odrzut, wybuchy,
         # slime, lod, efekty, drabiny i ping. Ponizej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 9
+        wersja-configu: 10
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -431,6 +436,7 @@ final class Szablony {
             powietrze: 0.36
             lod: 0.45
             nadmiar: 0.35               # o ile kratek w sumie mozna wyprzedzic to, na co pozwala gra
+            woda: 0.15                  # to samo, gdy plynie (mniej = ostrzej)
           timer:
             deny-ratio: 1.05            # od takiego przyspieszenia nadmiarowe ruchy sa cofane
             ban-ratio: 1.20             # od takiego kazde cofniecie liczy sie do bana
@@ -449,6 +455,7 @@ final class Szablony {
           strafe:
             max-przyspieszenie: 0.20
             ticki: 3
+            nadmiar: 0.10               # ile kratek ponad to, co pozwala gra w powietrzu (mniej = ostrzej)
           scaffold:
             min-blokow: 4
             okno-ms: 1600
@@ -461,6 +468,7 @@ final class Szablony {
             min-odrzut: 0.25            # odrzut slabszy niz tyle (w gore, kr/tick) nie jest sprawdzany; zwykly cios = 0.36
             ile-musi-przyjac: 0.35      # jaka czesc odrzutu gracz musi przyjac (0.35 = 35%); wiecej = ostrzej
             po-ilu-odrzutach: 4         # po tylu zignorowanych odrzutach alert
+            oddaj-od: 2                 # od tylu zignorowanych odrzutow serwer sam odpycha gracza (0 = nigdy)
             czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarl do gracza
           crystal:
             zapas-zasiegu: 0.15         # o ile kratek dalej niz normalnie mozna zniszczyc krysztal
@@ -470,6 +478,7 @@ final class Szablony {
             ciosy-z-przelaczanym-sprintem: 2  # tyle razy wylaczyl i wlaczyl sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
             kroki-w-inna-strone: 8      # tyle z 16 ostatnich krokow nie pasuje do kierunku patrzenia = cichy celownik aury
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokladnoscia do tylu kratek = aura (ludzie: od 0.1 w gore)
+            proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciagu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
           aim:
             max-blad-stopni: 0.35       # celownik trzymany na graczu dokladniej niz tyle = cheat (ludzie: od 0.6 w gore)
             pewnosc: 9.0                # wiecej = trzeba mocniejszych dowodow (ludzie: najwyzej 7.1)
@@ -509,6 +518,7 @@ final class Szablony {
             ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
           boatfly:
             ticki-w-powietrzu: 20       # tyle tickow w powietrzu, zanim sprawdzi, czy lodka spada
+            zapas-predkosci: 1.1        # o ile szybciej niz w grze moze jechac lodka albo wierzchowiec (1.1 = 10%)
           badpackets:                   # pakiety, ktorych zwykla gra nigdy nie wysyla
             po-ilu-razach: 2
         """;

@@ -130,12 +130,33 @@ public final class RuchMonitor implements Listener {
         // reszta
         double spadek;
         long nofallOst;
-        int climb, phase, web, webObecny, inv;
+        int climb, phase, webObecny, inv;
+        double web;                     // o ile szybciej idzie w pajeczynie, niz pozwala gra
         double use;                     // o ile szybszy byl z przedmiotem w uzyciu, niz pozwala gra
         long useOst;
         double kx = Double.NaN, ky, kz; // ostatnia pozycja z pakietu
         double vKrok, vPrzed;           // predkosc w bok w ostatnim i przedostatnim ticku klienta
-        final java.util.ArrayList<double[]> kroki = new java.util.ArrayList<double[]>();     // {bok, pion} kazdego ticku tego zdarzenia
+        double vx, vz, vxPrzed = Double.NaN, vzPrzed;     // NaN = nie wiadomo, z jaka predkoscia ruszyl
+        int tpKroki;
+        final java.util.ArrayList<double[]> kroki = new java.util.ArrayList<double[]>();     // {bok, pion, dx, dz, stoi wedlug klienta, ile ruchow od klikniecia w oknie} kazdego ticku tego zdarzenia
+        double tor;                     // o ile lot w bok odbiega od tego, na co pozwala gra
+        long torOst;
+        double zryw;                    // to samo podczas lotu na elytrze i tuz po nim
+        double woda;                    // o ile szybciej plywa, niz pozwala gra
+        long delfin, sprintOst;
+        int wGlebi;             // ile krokow z rzedu zaczal gleboko w wodzie
+        double pionWoda;        // o ile za szybko opadal w wodzie
+        double vy, vyPrzed, zaSzybko;   // pion ostatniego ticku i o ile za szybko spadal
+        long zaSzybkoOst;
+        double lepkie;
+        int niebyPow; long niebyPowOst; boolean ostZiemia = true;    // AntiHunger
+        long lepkieOst;
+        double oknoRuch;                // ruch wbrew otwartemu oknu
+        long oknoZle;
+        int przerwane;                  // ile razy nagle przestal leciec w gore, choc nic mu nie przeszkodzilo
+        long przerwaneOst;
+        int niskie;                     // ile skokow z rzedu bylo nizszych niz w grze
+        long niskieOst;
         double phaseDroga;
         long oknoOd;                    // kiedy otwarto skrzynie/menu
         long lotOd, lotOst;             // ciagly potwierdzony lot
@@ -179,6 +200,8 @@ public final class RuchMonitor implements Listener {
         final java.util.ArrayDeque<Pakiety.Strumien.Odrzut> wDrodze = new java.util.ArrayDeque<Pakiety.Strumien.Odrzut>();   // odrzuty, ktorych klient jeszcze nie potwierdzil
         Pakiety.Strumien.Odrzut abkOdrzut;
         int abkZycie, abkZle;
+        boolean abkMaBok;               // sprawdzamy tez odrzut w bok
+        double abkBok, abkX, abkY, abkZ;
         long rzutOst;
     }
 
@@ -347,6 +370,7 @@ public final class RuchMonitor implements Listener {
         if (s.efektDo > ost) s.efektDo = Math.min(s.efektDo + luka, now + 3000L);
         if (s.blokiDo > ost) s.blokiDo = Math.min(s.blokiDo + luka, now + 3000L);
         if (s.wolnyDo > ost) s.wolnyDo = Math.min(s.wolnyDo + luka, now + 1500L);
+        if (s.szyb.rakietaDo > ost) s.szyb.rakietaDo = Math.min(s.szyb.rakietaDo + luka, now + 4000L);
         if (s.szybujeDo > ost) s.szybujeDo = Math.min(s.szybujeDo + luka, now + 1500L);
         if (ost - s.glideOst < 1200L + pingMs(p)) s.glideOst += luka;       // ladowanie na elytrze w czasie laga
         if (s.graceDo > ost) s.graceDo = Math.min(s.graceDo + luka, now + 700L);
@@ -401,7 +425,7 @@ public final class RuchMonitor implements Listener {
     }
 
     private void wisi(Player p, Stan s, Location to, long now) {
-        if (this.powodWolny(p, s, now) != null || p.hasPotionEffect(PotionEffectType.LEVITATION)
+        if (now < s.efektDo || this.powodWolny(p, s, now) != null || p.hasPotionEffect(PotionEffectType.LEVITATION)
                 || Geo.podparty(to.getWorld(), s.x, s.y, s.z, 0.3) || this.usprawiedliwiony(p, s, to, now)) return;
         this.lot(p, s, null, to, 0.0, 0.0, "wisi w miejscu", now);
     }
@@ -587,7 +611,7 @@ public final class RuchMonitor implements Listener {
             s.strafe = 0.0;
             // upadek po teleporcie liczymy od razu, inaczej NoFall dzialalby po kazdym teleporcie w powietrze
             if (!wolny.equals("po teleporcie")) s.spadek = 0.0;
-            else if (e != null && dy > -4.0) this.spadek(p, s, dy, zTo, env, now);
+            else if (e != null && dy > -4.0) this.nofall(p, s, e, to, dy, zTo, env, now);
             s.antyG = 0.0;
             s.wPow = false;
             s.poWyjsciu = true;
@@ -597,17 +621,25 @@ public final class RuchMonitor implements Listener {
         }
 
         if (e != null) this.timerSaldo(p, s, now);
-        this.nofall(p, s, y, dy, zTo, env, now);
-        this.antyOdrzut(p, s, to, dy, env, now);
+        if ((s.env & Geo.WODA) == 0) s.wGlebi = 0;
+        this.nofall(p, s, e, to, dy, zTo, env, now);
+        if (this.antyOdrzut(p, s, e, to, dy, env, now)) return;
 
         boolean cofniety = this.phase(p, s, e, to, h, now)
                 || this.krokNaBlok(p, s, e, to, dy, zTo, env, now)
                 || this.drabina(p, s, e, to, dy, env, now)
+                || this.przerwanySkok(p, s, e, to, dy, env, now)
+                || this.zaSzybkiSpadek(p, s, e, to, env, now)
+                || (s.env & Geo.WODA) != 0 && e != null && this.jakNaLadzie(p, s, e, to, now)
                 || this.pion(p, s, e, to, dy, h, zTo, env, now);
         if (!cofniety && e != null) {
-            cofniety = this.siec(p, s, e, to, dy, h, env, now)
+            cofniety = this.siec(p, s, e, to, env, now)
                     || this.uzywanie(p, s, e, to, zTo, env, now)
                     || this.menu(p, s, e, to, h, zTo, env, now)
+                    || this.klawiszeWOknie(p, s, e, to, env, now)
+                    || this.podloze(p, s, e, to, zTo, env, now)
+                    || this.niebyWPowietrzu(p, s, e, to, env, now)
+                    || this.tor(p, s, e, to, zTo, env, now)
                     || this.poziom(p, s, e, to, dx, dy, dz, h, zTo, env, now)
                     || this.timer(p, s, e, to, now);
         }
@@ -628,6 +660,7 @@ public final class RuchMonitor implements Listener {
             q.teleporty = str.wyslaneTeleporty;
             if (now - q.wlasneOst > 1000L + 2L * pingMs(p)) { q.zeruj(); q.czyste = -3 - pingTicki(p); }     // perla zostawia graczowi predkosc, ktorej nie znamy
         }
+        if (this.zryw(p, s, e, to, dy, h, zTo, env, now)) return true;
         if (zTo || s.ziemia || now < s.kbDo || !s.wDrodze.isEmpty() || now < q.rakietaDo || now < s.efektDo || now < s.czekajDo
                 || ((env | s.env) & (Geo.BEZ_GRAWITACJI | Geo.TLOK)) != 0 || p.isRiptiding() || p.getAllowFlight() || !p.hasGravity()
                 || Pakiety.bedrock(p) || Pakiety.geyser(p) || p.hasPotionEffect(PotionEffectType.LEVITATION)) {
@@ -650,6 +683,30 @@ public final class RuchMonitor implements Listener {
         q.wlasneOst = now;
         q.czyste = 0;
         q.dowod = prog * 0.6;
+        if (p.isGliding()) p.setGliding(false);
+        return true;
+    }
+
+    /**
+     * Elytra sama z siebie rozpedza tylko tyle, ile zabierze z opadania (najwyzej 10% predkosci spadania na tick). Cheat
+     * na ulamek sekundy udaje szybowanie i w tym czasie przyspiesza sobie przy samej ziemi kilka razy ponad norme.
+     */
+    private boolean zryw(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, double h, boolean zTo, int env, long now) {
+        if (e == null || s.szyb.czyste < 0 || Double.isNaN(s.vxPrzed) || now < s.kbDo || !s.wDrodze.isEmpty() || now < s.szyb.rakietaDo || now < s.efektDo || now < s.czekajDo || now < s.graceDo
+                || ((env | s.env) & (Geo.WODA | Geo.TLOK | Geo.NIEZALADOWANY)) != 0 || p.isRiptiding() || p.getAllowFlight() || bedrock(p) || Pakiety.geyser(p)) {
+            s.zryw = 0.0;
+            return false;
+        }
+        double pred = s.h + 0.1 * Math.max(Math.abs(dy), Math.abs(s.dy)) + 0.03;
+        if (s.ziemia || zTo || p.isOnGround()) pred += this.chod(p, s, now) + (dy > 0.1 || !zTo && dy > 0.0 ? SPRINT_SKOK : 0.0);
+        double ponad = h - pred;
+        if (ponad <= 0.0) { s.zryw = Math.max(0.0, s.zryw - 0.01); return false; }
+        s.zryw += ponad;
+        if (s.zryw <= 0.3 || !this.plugin.panelAktywny(CheckType.SPEED) || this.maRakiete(p)) return false;
+        s.zryw = 0.2;
+        if (!this.wykryj(p, s, e, to, CheckType.SPEED, String.format(Locale.US, "rozpedza sie na elytrze bez rakiety (%.2f kr/tick, max %.2f)", h, pred), false, true)) return false;
+        s.szyb.wlasneOst = now;
+        s.szyb.zeruj();
         if (p.isGliding()) p.setGliding(false);
         return true;
     }
@@ -813,6 +870,7 @@ public final class RuchMonitor implements Listener {
                 s.czysteWybicie = false;
             }
             s.maxSpad = 0.0;
+            if (this.niskiSkok(p, s, e, to, dy, now)) return true;
             // pierwszy tick skoku: szybciej w gore niz pozwala gra
             double maxStart = v + 0.05;
             if (dy > maxStart && lew == null && now >= s.efektDo) {
@@ -887,6 +945,69 @@ public final class RuchMonitor implements Listener {
         if (powod == null) return false;
         if (this.usprawiedliwiony(p, s, to, now)) return false;
         return this.lot(p, s, e, to, dy, h, powod, now);
+    }
+
+    /** Skok w grze zawsze zaczyna sie od 0.42 kratki (chyba ze przeszkodzi sufit albo miod). Speed skraca skoki, zeby czesciej sie odbijac. */
+    private boolean niskiSkok(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, long now) {
+        if (!s.ziemia || s.poWyjsciu || dy < 0.2 || now < s.kbDo || now < s.efektDo || now < s.blokiDo || !s.wDrodze.isEmpty() || bedrock(p)
+                || p.hasPotionEffect(PotionEffectType.LEVITATION)) return false;
+        // Serwer nie pokazuje pluginom ruchow krotszych niz 1/16 kratki: ostatni kawalek ladowania dolicza do skoku
+        dy = s.kroki.get(s.kroki.size() - 1)[1];
+        double v = 0.42;
+        try {
+            AttributeInstance a = p.getAttribute(Attribute.JUMP_STRENGTH);
+            if (a != null) v = a.getValue();
+        } catch (Throwable ignore) {}
+        PotionEffect jb = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        if (jb != null) v += 0.1 * (jb.getAmplifier() + 1);
+        if (Math.abs(dy - v) < 0.004) { s.niskie = 0; return false; }
+        World w = to.getWorld();
+        double pol = this.pol(p), wys = Math.max(1.8, this.wys(p)) + v + 0.05;
+        if (dy > v || !Geo.wolne(w, s.x, s.y + 0.001, s.z, pol, wys) || !Geo.wolne(w, to.getX(), s.y + 0.001, to.getZ(), pol, wys)
+                || Geo.miod(w, s.x, s.y, s.z, pol) || Geo.odbija(w, s.x, s.y, s.z, pol) || Geo.stoiNaBycie(p, s.x, s.y, s.z)) return false;
+        s.niskie = now - s.niskieOst < 4000L ? s.niskie + 1 : 1;
+        s.niskieOst = now;
+        if (s.niskie < 3 || !this.plugin.panelAktywny(CheckType.HIGHJUMP)) return false;
+        return this.wykryj(p, s, e, to, CheckType.HIGHJUMP, String.format(Locale.US, "skok nizszy niz w grze (%.2f zamiast %.2f)", dy, v), false, true);
+    }
+
+    /** Kto leci w gore, tego zatrzymac moze tylko sufit. Step (NCP) udaje poczatek skoku i juz w nastepnym ticku stoi na bloku. */
+    private boolean przerwanySkok(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, int env, long now) {
+        if (e == null || s.ziemia || s.poWyjsciu || s.dy < 0.15 || Double.isNaN(s.vxPrzed) || now < s.kbDo || now < s.efektDo || now < s.blokiDo
+                || !s.wDrodze.isEmpty() || ((env | s.env) & Geo.BEZ_GRAWITACJI) != 0 || bedrock(p) || p.hasPotionEffect(PotionEffectType.LEVITATION)) return false;
+        double pred = (s.dy - this.grawitacja(p)) * OPOR;
+        if (dy > pred - 0.05) return false;
+        World w = to.getWorld();
+        double pol = this.pol(p) + 0.02, wys = Math.max(1.8, this.wys(p)) + pred + 0.05;
+        if (!Geo.wolne(w, s.x, s.y + 0.001, s.z, pol, wys) || !Geo.wolne(w, to.getX(), to.getY() + 0.001, to.getZ(), this.pol(p), wys)
+                || this.popychanie(p, 1.5) > 0.0) return false;
+        // gra najpierw przesuwa w pionie, a dopiero potem w poziomie: sufit mogl byc tylko nad miejscem, z ktorego wyszedl
+        if (!Geo.wolne(w, s.x - s.dx, s.y - s.dy + 0.001, s.z - s.dz, pol, Math.max(1.8, this.wys(p)) + s.dy + 0.05)) return false;
+        s.przerwane = now - s.przerwaneOst < 30000L ? s.przerwane + 1 : 1;
+        s.przerwaneOst = now;
+        // u gracza moze jeszcze stac nad glowa blok, ktorego serwer nie uznal: wtedy pierwszy raz darujemy
+        if (s.przerwane < (now - s.odmowaOst < 5000L || pingMs(p) > 250 ? 2 : 1) || !this.plugin.panelAktywny(CheckType.STEP)) return false;
+        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "przerywa skok w polowie (%.2f zamiast %.2f)", dy, pred), true, s.przerwane >= 2);
+    }
+
+    /** ReverseStep i podobne: w dol nie da sie leciec szybciej, niz ciagnie grawitacja. */
+    private boolean zaSzybkiSpadek(Player p, Stan s, PlayerMoveEvent e, Location to, int env, long now) {
+        if (e == null || Double.isNaN(s.vyPrzed) || now < s.kbDo || now < s.efektDo || now < s.blokiDo || now < s.graceDo || !s.wDrodze.isEmpty()
+                || ((env | s.env) & Geo.BEZ_GRAWITACJI) != 0 || bedrock(p) || p.isGliding() || p.isRiptiding()
+                || p.hasPotionEffect(PotionEffectType.LEVITATION)) { s.zaSzybko = Math.max(0.0, s.zaSzybko - 0.02); return false; }
+        double g = Math.max(GRAWITACJA, this.grawitacja(p)), v = s.vyPrzed, najw = 0.0, pred = 0.0;
+        for (double[] k : s.kroki) {
+            double min = (Math.min(v, 0.0) - g) * OPOR;
+            double ponad = min - k[1] - 0.02;
+            if (ponad > 0.0) { s.zaSzybko += Math.min(ponad, 0.5); if (ponad > najw) { najw = ponad; pred = min; } }
+            else s.zaSzybko = Math.max(0.0, s.zaSzybko - 0.005);
+            v = k[1];
+        }
+        if (s.zaSzybko < 0.2 || najw <= 0.0 || !this.plugin.panelAktywny(CheckType.STEP)) return false;
+        s.zaSzybko = 0.15;
+        boolean licz = now - s.zaSzybkoOst < 30000L;
+        s.zaSzybkoOst = now;
+        return this.wykryj(p, s, e, to, CheckType.STEP, String.format(Locale.US, "spada szybciej niz w grze (%.2f kr/tick, max %.2f)", najw - pred + 0.02, -pred), false, licz);
     }
 
     /** Ostatnia szansa przed wykryciem lotu: drozsze sprawdzenia legalnych powodow. */
@@ -975,7 +1096,7 @@ public final class RuchMonitor implements Listener {
         if (++s.bezSkoku > 1000) s.bezSkoku = 1000;
         double chod = this.chod(p, s, now);
         double skala = Math.max(1.0, chod / 0.13);
-        if ((env & s.env & Geo.WODA) != 0 && ((env | s.env) & Geo.TLOK) == 0 && now >= s.kbDo) return this.woda(p, s, e, to, h, skala);
+        if (((env | s.env) & Geo.WODA) != 0 && ((env | s.env) & (Geo.TLOK | Geo.PAJECZYNA | Geo.SNIEG | Geo.NIEZALADOWANY)) == 0) return this.woda(p, s, e, to, zTo, env, now);
         if (((env | s.env) & (Geo.WODA | Geo.PAJECZYNA | Geo.SNIEG | Geo.TLOK | Geo.NIEZALADOWANY)) != 0) {
             s.nadmiar = Math.max(0.0, s.nadmiar - 0.05);
             s.strafe = 0.0;
@@ -1070,6 +1191,45 @@ public final class RuchMonitor implements Listener {
     }
 
     /**
+     * Lot w bok co do tysiecznych czesci kratki: w powietrzu gra zostawia graczowi 91% predkosci i dodaje najwyzej 0.0255
+     * w te strone, w ktora trzyma klawisze. Zwolnic wolno zawsze (sciana, piasek dusz, cios), przyspieszyc ani ostro
+     * skrecic juz nie. Lapie Strafe, Speed ze skokami i LongJump.
+     */
+    private boolean tor(Player p, Stan s, PlayerMoveEvent e, Location to, boolean zTo, int env, long now) {
+        int inne = Geo.BEZ_GRAWITACJI | Geo.WODA;
+        if (now < s.kbDo || now < s.blokiDo || !s.wDrodze.isEmpty() || p.isOnGround() || ((env | s.env) & inne) != 0 || bedrock(p)
+                || Double.isNaN(s.vxPrzed)) return false;
+        double px = s.vxPrzed, pz = s.vzPrzed, sila = -1.0, najw = 0.0;
+        for (int i = 0; i < s.kroki.size(); ++i) {
+            double[] k = s.kroki.get(i);
+            double dx = k[2], dz = k[3];
+            if (!(i == 0 ? s.ziemia : zTo) && k[0] > 0.1 && Math.hypot(px, pz) > 0.1) {
+                double nx = 0.91 * px, nz = 0.91 * pz;
+                double rx = dx - Math.max(Math.min(nx, 0.0), Math.min(Math.max(nx, 0.0), dx));
+                double rz = dz - Math.max(Math.min(nz, 0.0), Math.min(Math.max(nz, 0.0), dz));
+                double ponad = Math.hypot(rx, rz) - 0.0256;
+                if (ponad > 0.0008) {
+                    if (sila < 0.0) sila = this.popychanie(p, 2.5);
+                    ponad -= sila;
+                }
+                if (ponad > 0.0008) { s.tor += Math.min(ponad, 0.3); najw = Math.max(najw, ponad); }
+                else s.tor = Math.max(0.0, s.tor - 0.0004);
+            } else s.tor = Math.max(0.0, s.tor - 0.0002);
+            px = dx;
+            pz = dz;
+        }
+        double prog = this.plugin.konfigAC().strafeNadmiar;
+        if (s.tor <= prog || najw <= 0.0) return false;
+        CheckType t = najw > 0.03 && this.plugin.panelAktywny(CheckType.STRAFE) || !this.plugin.panelAktywny(CheckType.SPEED) ? CheckType.STRAFE : CheckType.SPEED;
+        if (!this.plugin.panelAktywny(t)) return false;
+        s.tor = prog * 0.8;
+        boolean licz = now - s.torOst < 10000L;
+        s.torOst = now;
+        return this.wykryj(p, s, e, to, t, t == CheckType.STRAFE ? String.format(Locale.US, "skreca albo przyspiesza w powietrzu (o %.2f za duzo)", najw)
+                : String.format(Locale.US, "nie zwalnia w powietrzu (o %.3f za duzo)", najw), false, licz);
+    }
+
+    /**
      * Jesus zanurzony o wlos: gra uznaje, ze gracz jest w wodzie, wiec grawitacja prawie nie dziala, ale i tak w kazdym
      * ticku lekko go topi (albo skok wypycha w gore). Rowna wysokosc przez wiele tickow w ruchu daje tylko cheat.
      */
@@ -1082,30 +1242,97 @@ public final class RuchMonitor implements Listener {
         s.plasko = 0;
         if (!this.plugin.panelAktywny(CheckType.WATERWALK) || Geo.stoiNaBycie(p, to.getX(), to.getY(), to.getZ())) return false;
         // skok trzymany pod sufitem (tunel z woda) tez daje rowna wysokosc
-        if (!Geo.wolne(to.getWorld(), to.getX(), to.getY() + 0.1, to.getZ(), this.pol(p), this.wys(p))) return false;
+        if (!Geo.wolne(to.getWorld(), to.getX(), to.getY() + 0.1, to.getZ(), this.pol(p), this.wys(p))
+                || !Geo.wolne(to.getWorld(), s.x, s.y + 0.1, s.z, this.pol(p), this.wys(p))) return false;
         s.jesusOst = now;
         return this.wykryj(p, s, e, to, CheckType.WATERWALK, "sunie po wodzie jak po ziemi", true, true);
     }
 
-    /** Plywanie: najwyzej ok. 0.28 kr/tick z najlepszymi butami, z pradem troche wiecej. Rozped z ladu szybko znika. */
-    private boolean woda(Player p, Stan s, PlayerMoveEvent e, Location to, double h, double skala) {
+    /**
+     * Pion w wodzie: gracz opada tam najwyzej o 80% poprzedniego ticku i troche, a skok z dna to najwyzej 0.04 na tick (0.3
+     * przy wychodzeniu na brzeg). Kto spada i skacze jak na ladzie, ma wylaczona wode (NoWaterCollision, Jesus).
+     */
+    private boolean jakNaLadzie(Player p, Stan s, PlayerMoveEvent e, Location to, long now) {
+        if (now < s.efektDo || now < s.kbDo || now < s.blokiDo || now - s.delfin < 2000L || !s.wDrodze.isEmpty() || p.isSwimming() || p.isRiptiding() || p.isGliding() || bedrock(p)
+                || p.hasPotionEffect(PotionEffectType.LEVITATION) || this.pol(p) > 0.31) { s.wGlebi = 0; s.pionWoda = 0.0; return false; }
+        World w = to.getWorld();
+        double y = s.y, prev = s.vyPrzed;
+        String pw = null;
+        for (int i = 0; i < s.kroki.size(); ++i) {
+            double dy = s.kroki.get(i)[1], t = (i + 0.0) / s.kroki.size();
+            double x = s.x + (to.getX() - s.x) * t, z = s.z + (to.getZ() - s.z) * t;
+            boolean gleboko = Geo.glebokosc(w, x, y, z) >= 0.6;
+            if (gleboko && ++s.wGlebi >= 3) {
+                double dol = Math.min(0.0, prev) * 0.8 - 0.045 - 0.01;
+                if (dy < dol) s.pionWoda += Math.min(0.2, dol - dy); else s.pionWoda = Math.max(0.0, s.pionWoda - 0.01);
+                if (dy > 0.36 && prev < 0.25) pw = "skacze w wodzie jak na ladzie";
+                else if (s.pionWoda > 0.12) pw = "spada w wodzie jak w powietrzu";
+            } else if (!gleboko) { s.wGlebi = 0; s.pionWoda = 0.0; }
+            y += dy;
+            prev = dy;
+        }
+        if (pw == null || !this.plugin.panelAktywny(CheckType.WATERWALK) || Geo.prad(w, s.x, s.y, s.z, 0.0) && pw.startsWith("spada")) return false;
+        s.pionWoda = 0.06;
+        s.jesusOst = now;
+        return this.wykryj(p, s, e, to, CheckType.WATERWALK, pw, true, true);
+    }
+
+    /**
+     * Woda: gra zostawia graczowi 80% predkosci (90% przy plywaniu sprintem, z Glebinowym Wedrowcem mniej) i dodaje 0.02
+     * w te strone, w ktora plynie, a prad jeszcze do 0.014. Rozped z ladu znika wiec w kilka tickow.
+     */
+    private boolean woda(Player p, Stan s, PlayerMoveEvent e, Location to, boolean zTo, int env, long now) {
         s.strafe = 0.0;
-        if (p.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE)) { s.nadmiar = 0.0; return false; }
-        double ponad = h - Math.max(0.45 * skala, s.h * 0.91 + 0.04);
-        if (ponad <= 0.0) { s.nadmiar = Math.max(0.0, s.nadmiar - 0.05); return false; }
-        s.nadmiar += ponad;
-        double prog = this.plugin.konfigAC().speedNadmiar + Math.min(0.2, pingMs(p) / 1500.0);
-        if (s.nadmiar <= prog) return false;
-        s.nadmiar = prog * 0.7;
-        return this.wykryj(p, s, e, to, CheckType.SPEED, String.format(Locale.US, "%.2f kr/tick w wodzie", h), false, true);
+        s.nadmiar = Math.max(0.0, s.nadmiar - 0.05);
+        if (p.isSprinting() || p.isSwimming()) s.sprintOst = now;
+        if (p.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE)) { s.delfin = now; s.woda = 0.0; return false; }
+        if (now - s.delfin < 2000L + pingMs(p) || now < s.efektDo || now < s.kbDo || now < s.blokiDo || !s.wDrodze.isEmpty()
+                || Double.isNaN(s.vxPrzed) || bedrock(p)) return false;
+        World w = to.getWorld();
+        double chod = this.chod(p, s, now), pol = this.pol(p), v = s.vPrzed, buty = Geo.glebinowy(p), najw = 0.0, dozw = 0.0, prad = -1.0;
+        double slip = Geo.sliskosc(w, s.x, s.y, s.z, pol);
+        double tarcie = now - s.sprintOst < 250L + pingMs(p) ? 0.9 : 0.8;       // bez sprintu woda hamuje mocniej
+        boolean lad = (env & s.env & Geo.WODA) == 0;
+        for (int i = 0; i < s.kroki.size(); ++i) {
+            double h = s.kroki.get(i)[0], dy = s.kroki.get(i)[1];
+            double b = buty * 0.5, pred = v * (tarcie + (0.546 - tarcie) * b) + (0.02 + (chod - 0.02) * b) * 0.98;
+            if (buty > 0.0) pred = Math.max(pred, v * (tarcie + (0.546 - tarcie) * buty) + (0.02 + (chod - 0.02) * buty) * 0.98);
+            if (lad) {
+                // wchodzi do wody albo z niej wychodzi: ten tick mogl byc jeszcze (albo juz) na ladzie
+                pred = Math.max(pred, v * 0.91 + 0.0256);
+                if (s.ziemia || zTo) pred = Math.max(pred, v * slip * 0.91 + chod * 0.98 * (0.21600002 / (slip * slip * slip))) + (dy > 0.1 ? SPRINT_SKOK : 0.0);
+            }
+            double ponad = h - pred;
+            if (ponad > 0.002) {
+                if (prad < 0.0) {
+                    prad = this.popychanie(p);
+                    if (Geo.prad(w, s.x, s.y, s.z, pol) || Geo.prad(w, to.getX(), to.getY(), to.getZ(), pol)) {
+                        double hx = to.getX() - s.x, hz = to.getZ() - s.z;
+                        prad += Math.max(0.0, Math.max(Geo.pomocPradu(w, s.x, s.y, s.z, pol + 0.05, hx, hz), Geo.pomocPradu(w, to.getX(), to.getY(), to.getZ(), pol + 0.05, hx, hz)) + 0.002);
+                    }
+                }
+                ponad -= prad;
+            }
+            if (ponad > 0.002) {
+                s.woda += Math.min(ponad, 0.3);
+                if (ponad > najw) { najw = ponad; dozw = pred; }
+            } else s.woda = Math.max(0.0, s.woda - 0.001 - Math.min(0.01, Math.max(0.0, -ponad) * 0.1));
+            v = h;
+        }
+        double prog = this.plugin.konfigAC().speedWoda + Math.min(0.1, pingMs(p) / 3000.0);
+        if (s.woda <= prog || najw <= 0.0 || !this.plugin.panelAktywny(CheckType.SPEED)) return false;
+        s.woda = prog * 0.8;
+        return this.wykryj(p, s, e, to, CheckType.SPEED, String.format(Locale.US, "za szybko w wodzie (%.2f kr/tick, max %.2f)", dozw + najw, dozw), false, true);
     }
 
     /** Inni gracze i moby wpychaja sie w siebie (do 0.05 na tick od kazdego). */
-    private double popychanie(Player p) {
+    private double popychanie(Player p) { return this.popychanie(p, 0.7); }
+
+    private double popychanie(Player p, double promien) {
         int ile = 0;
         try {
-            for (Entity en : p.getNearbyEntities(0.7, 0.5, 0.7)) {
-                if (en instanceof LivingEntity && ++ile >= 3) break;
+            for (Entity en : p.getNearbyEntities(promien, promien - 0.2, promien)) {
+                if ((en instanceof LivingEntity || en instanceof org.bukkit.entity.Vehicle) && ++ile >= 3) break;
             }
         } catch (Throwable ignore) {}
         return ile * 0.06;
@@ -1165,12 +1392,18 @@ public final class RuchMonitor implements Listener {
     // ==================================================================================
 
     /** Serwer musi widziec ten sam upadek co my. Klient klamiacy "stoje na ziemi" zeruje go w locie. */
-    private void nofall(Player p, Stan s, double y, double dy, boolean zTo, int env, long now) {
+    private void nofall(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, boolean zTo, int env, long now) {
         if (this.bezUpadku(p, s, env, now)) {
             s.spadek = 0.0;
             return;
         }
         KonfigAC kf = this.plugin.konfigAC();
+        if (e != null && zTo && s.spadek - dy >= kf.nofallMin && s.kroki.get(s.kroki.size() - 1)[4] == 0.0 && this.plugin.panelAktywny(CheckType.NOFALL)
+                && Geo.naWierzchu(to.getWorld(), to.getX(), to.getY(), to.getZ(), this.pol(p)) && !this.plugin.kalibracja().testuje(p)) {
+            this.twardeLadowanie(p, s, to, s.spadek - dy);
+            s.spadek = 0.0;
+            return;
+        }
         double widzi = p.getFallDistance();
         if (s.spadek >= kf.nofallMin && widzi < Math.min(kf.nofallFalldistMax, s.spadek - 2.0) && dy < -0.3
                 && this.plugin.panelAktywny(CheckType.NOFALL) && !this.usprawiedliwiony(p, s, new Location(p.getWorld(), s.x, s.y, s.z), now)) {
@@ -1185,6 +1418,26 @@ public final class RuchMonitor implements Listener {
             }
         }
         this.spadek(p, s, dy, zTo, env, now);
+    }
+
+    /** Stanal dokladnie na wierzchu bloku, a mowi, ze dalej leci: serwer nie policzylby mu wtedy upadku, wiec robimy to za niego. */
+    private void twardeLadowanie(Player p, Stan s, Location to, double ile) {
+        World w = to.getWorld();
+        long now = System.currentTimeMillis();
+        if (now - s.nofallOst > 700L) {
+            s.nofallOst = now;
+            String pw = String.format(Locale.US, "wyladowal po upadku z %.1f kratki, a mowi, ze dalej leci", ile);
+            if (bedrock(p)) this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.NOFALL, pw);
+            else this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.NOFALL, pw);
+        }
+        p.setFallDistance(0.0f);
+        double mnoznik = Geo.odbija(w, to.getX(), to.getY(), to.getZ(), this.pol(p)) ? 0.0 : Geo.miekko(w, to) ? 0.2 : 1.0;
+        PotionEffect jb = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        double rany = Math.ceil((ile - 3.0 - (jb == null ? 0 : jb.getAmplifier() + 1)) * mnoznik);
+        try {
+            if (rany > 0.0 && !Boolean.FALSE.equals(w.getGameRuleValue(org.bukkit.GameRule.FALL_DAMAGE)))
+                p.damage(rany, org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.FALL).build());
+        } catch (Throwable ignore) {}
     }
 
     private boolean bezUpadku(Player p, Stan s, int env, long now) {
@@ -1203,24 +1456,108 @@ public final class RuchMonitor implements Listener {
      * AntiKB. Po odrzucie z sila w gore klient MUSI w ktoryms ticku ruszyc w gore z mniej wiecej ta sila -
      * gracz nie ma na to wplywu. Kto cztery razy ani drgnal (a w tym czasie normalnie sie ruszal), blokuje odrzut.
      */
-    private void antyOdrzut(Player p, Stan s, Location to, double dy, int env, long now) {
-        if (s.abkDo == 0L) return;
-        if ((env & Geo.BEZ_GRAWITACJI) != 0 || this.plugin.lagging()) { s.abkDo = 0L; return; }
-        s.abkMax = Math.max(s.abkMax, dy);
+    /** @return true = gracz zostal odepchniety przez serwer, bo sam odrzutu nie przyjal */
+    private boolean antyOdrzut(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, int env, long now) {
+        if (s.abkDo == 0L) return false;
+        if ((env & Geo.BEZ_GRAWITACJI) != 0 || this.plugin.lagging()) { s.abkDo = 0L; return false; }
+        for (double[] k : s.kroki) {
+            s.abkMax = Math.max(s.abkMax, k[1]);
+            if (s.abkMaBok) s.abkBok = Math.max(s.abkBok, this.przyjalBok(p, s, to, k, now));
+        }
         KonfigAC kf = this.plugin.konfigAC();
-        if (s.abkMax >= kf.kbCzesc * s.abkV) {
+        boolean pion = s.abkMax >= kf.kbCzesc * s.abkV, bok = !s.abkMaBok || s.abkBok >= 0.0;
+        if (pion && bok) {
             s.abkDo = 0L;
             s.abkZle = Math.max(0, s.abkZle - 1);
-            return;
+            return false;
         }
-        if (now <= s.abkDo) return;
-        boolean pewne = now - s.abkDo < 200L && s.abkZycie >= 6
-                && !Geo.sufit(to.getWorld(), to.getX(), to.getY(), to.getZ(), this.pol(p), this.wys(p));
+        if (now <= s.abkDo) return false;
+        boolean pewne = now - s.abkDo < 200L && s.abkZycie >= 6;
         s.abkDo = 0L;
-        if (!pewne || ++s.abkZle < kf.kbIle || !this.plugin.panelAktywny(CheckType.VELOCITY)) return;
-        s.abkZle = kf.kbIle / 2;
-        this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.VELOCITY,
-                String.format(Locale.US, "ignoruje odrzut (powinno go podrzucic %.2f, ruszyl sie %.2f)", s.abkV, Math.max(0.0, s.abkMax)));
+        return pewne && this.zignorowal(p, s, e, to, pion, now);
+    }
+
+    /**
+     * W pierwszym ticku po odrzucie gracz leci dokladnie tak, jak kazal serwer; wlasnymi nogami moze dodac albo odjac
+     * tylko jeden krok (i 0.2 przy sprint-skoku). Wynik ponizej zera = bokiem odrzutu nie przyjal.
+     */
+    private double przyjalBok(Player p, Stan s, Location to, double[] k, long now) {
+        double vh = s.abkOdrzut.vh, ux = s.abkOdrzut.vx / vh, uz = s.abkOdrzut.vz / vh;
+        double trzeba = vh - this.chod(p, s, now) - 0.015;
+        if (k[1] > 0.41) {
+            double yaw = Math.toRadians(to.getYaw());
+            trzeba -= SPRINT_SKOK * Math.max(0.0, Math.sin(yaw) * ux - Math.cos(yaw) * uz);
+        }
+        return k[2] * ux + k[3] * uz - Math.min(trzeba, 0.75 * vh);
+    }
+
+    /** Gracz dostal odrzut i mimo to zostal w miejscu. Pierwszy raz to moze byc pech, od drugiego oddajemy mu ten odrzut. */
+    private boolean zignorowal(Player p, Stan s, PlayerMoveEvent e, Location to, boolean pion, long now) {
+        World w = to.getWorld();
+        double pol = this.pol(p), wys = this.wys(p);
+        Pakiety.Strumien.Odrzut o = s.abkOdrzut;
+        if (this.powodWolny(p, s, now) != null || now < s.efektDo || now < s.blokiDo || this.plugin.lagging() || p.isDead()
+                || p.isInsideVehicle() || p.isSleeping() || p.isRiptiding() || bedrock(p) || p.hasPotionEffect(PotionEffectType.LEVITATION)) return false;
+        if (!pion && (Geo.sufit(w, to.getX(), to.getY(), to.getZ(), pol, wys) || Geo.sufit(w, s.abkX, s.abkY, s.abkZ, pol, wys))) return false;
+        double ux = o == null || o.vh < 0.01 ? 0.0 : o.vx / o.vh, uz = o == null || o.vh < 0.01 ? 0.0 : o.vz / o.vh;
+        // sciana za plecami zatrzymuje odrzut, a tlum potrafi go oslabic
+        if (pion && (!Geo.wolne(w, s.abkX + 0.6 * ux, s.abkY + 0.05, s.abkZ + 0.6 * uz, pol + 0.1, wys)
+                || !Geo.wolne(w, to.getX() + 0.6 * ux, to.getY() + 0.05, to.getZ() + 0.6 * uz, pol + 0.1, wys)
+                || this.popychanie(p, 1.5) > 0.0)) return false;
+        KonfigAC kf = this.plugin.konfigAC();
+        s.abkZle = Math.min(s.abkZle + 1, kf.kbIle);
+        int ile = s.abkZle;
+        if (ile < 2 || !this.plugin.panelAktywny(CheckType.VELOCITY) || this.plugin.kalibracja().testuje(p)) return false;
+        String powod = pion ? String.format(Locale.US, "nie daje sie odepchnac w bok (powinien poleciec %.2f, zabraklo %.2f)", o.vh, -s.abkBok)
+                : String.format(Locale.US, "ignoruje odrzut (powinno go podrzucic %.2f, ruszyl sie %.2f)", s.abkV, Math.max(0.0, s.abkMax));
+        if (ile >= kf.kbIle) {
+            s.abkZle = Math.max(1, kf.kbIle / 2);
+            this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.VELOCITY, powod);
+        } else this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.VELOCITY, powod);
+        return o != null && kf.kbOddaj > 0 && ile >= kf.kbOddaj && this.oddajOdrzut(p, s, e, to, ux, uz, Math.min(o.vh, 1.0));
+    }
+
+    /** Przesuwa gracza tam, gdzie polecialby zwykly gracz po takim odrzucie (do pierwszej przeszkody). */
+    private boolean oddajOdrzut(Player p, Stan s, PlayerMoveEvent e, Location to, double ux, double uz, double vh) {
+        World w = to.getWorld();
+        double pol = this.pol(p), wys = this.wys(p), x = to.getX(), y = to.getY(), z = to.getZ();
+        double droga = 3.5 * vh - Math.max(0.0, (x - s.abkX) * ux + (z - s.abkZ) * uz), krok = 0.2;
+        int n = 0;
+        for (double d = krok; d <= droga && n < 30; d += krok, ++n) {
+            double nx = x + ux * krok, nz = z + uz * krok;
+            if (!Geo.wolne(w, nx, y + 0.01, nz, pol, wys)) break;
+            x = nx; z = nz;
+        }
+        if (n == 0) return false;
+        this.przestaw(p, s, e, Geo.kopia(w, x, y, z, to), true, false);
+        return true;
+    }
+
+    /**
+     * Kto po odrzucie w ogole sie nie rusza, ten nie wysyla tez zadnego ruchu. Odpowiedz na pozniejsze pytanie dowodzi,
+     * ze gra dziala i odrzut juz do niej dotarl. (Klient sprzed 1.17 nie zna pytan, za niego odpowiada watek sieciowy.)
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onKoniecTicku(com.destroystokyo.paper.event.server.ServerTickEndEvent e) {
+        long now = System.currentTimeMillis();
+        for (Player p : this.plugin.getServer().getOnlinePlayers()) {
+            Stan s = this.stany.get(p.getUniqueId());
+            Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(p);
+            if (s == null || str == null || !str.widziOdrzut || str.falszywePongi) continue;
+            if (str.staryOdrzut(now - 400L)) {
+                if (!s.ma && now >= s.graceDo) this.ustaw(s, p, p.getLocation());       // od teleportu stoi bez ruchu
+                this.noweOdrzuty(p, s);
+            }
+            if (!s.ma) continue;
+            this.odrzuty(p, s);
+            Pakiety.Strumien.Odrzut o = s.abkOdrzut;
+            if (s.abkDo == 0L || o == null || o.doszedl == 0L || now < o.doszedl + this.plugin.konfigAC().kbZapasMs + 100L) continue;
+            if (str.lagMs(now) > 180L) { s.abkDo = 0L; continue; }      // gra mu sie przyciela, moze jeszcze nie zdazyl poleciec
+            if (str.nieWie(o.doszedl + 300L)) { if (now - o.doszedl > 3000L) s.abkDo = 0L; continue; }
+            boolean pion = s.abkMax >= this.plugin.konfigAC().kbCzesc * s.abkV;
+            s.abkDo = 0L;
+            if ((s.env & Geo.BEZ_GRAWITACJI) == 0 && s.ziemia) this.zignorowal(p, s, null, p.getLocation(), pion, now);
+        }
     }
 
     private boolean phase(Player p, Stan s, PlayerMoveEvent e, Location to, double h, long now) {
@@ -1263,37 +1600,65 @@ public final class RuchMonitor implements Listener {
         return this.wykryj(p, s, e, to, CheckType.FASTCLIMB, String.format(Locale.US, "za szybko po drabinie (%.2f, normalnie 0.12)", dy), false, true);
     }
 
-    private boolean siec(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, double h, int env, long now) {
-        if ((env & Geo.PAJECZYNA) == 0) { s.web = 0; s.webObecny = 0; return false; }
-        ++s.webObecny;
-        double max = this.plugin.konfigAC().webPredkosc * Math.max(1.0, this.chod(p, s, now) / 0.13);
-        boolean weaving = false;
-        try {
-            for (PotionEffect pe : p.getActivePotionEffects()) if (pe.getType().getKey().getKey().equals("weaving")) weaving = true;
-        } catch (Throwable ignore) {}
-        if (weaving) max *= 2.0;
-        if (s.webObecny <= 3 || Math.abs(dy) > 0.08 || h <= max || now < s.kbDo) { s.web = 0; return false; }
-        if (++s.web < 4 || !this.plugin.panelAktywny(CheckType.WEBBYPASS)) return false;
-        s.web = 2;
-        return this.wykryj(p, s, e, to, CheckType.WEBBYPASS, String.format(Locale.US, "biegnie w pajeczynie (%.2f kr/tick)", h), false, true);
+    /**
+     * Pajeczyna i krzak jagod kasuja caly rozped w kazdym ticku: zostaje sam krok z tego ticku, w pajeczynie jeszcze
+     * czterokrotnie skrocony (ok. 0.03 kratki), a w pionie dwudziestokrotnie.
+     */
+    private boolean siec(Player p, Stan s, PlayerMoveEvent e, Location to, int env, long now) {
+        int co = env & s.env & (Geo.PAJECZYNA | Geo.KRZAK);
+        if (co == 0 || (env & (Geo.WODA | Geo.TLOK | Geo.SNIEG)) != 0) { s.web = Math.max(0.0, s.web - 0.05); s.webObecny = 0; return false; }
+        if (++s.webObecny <= 3 || now < s.kbDo && s.kbH > 0.4 || now < s.blokiDo || now < s.efektDo || !s.wDrodze.isEmpty() || Double.isNaN(s.vxPrzed) || bedrock(p)) return false;
+        boolean web = (co & Geo.PAJECZYNA) != 0;
+        double bok = web ? 0.25 : 0.8, pion = web ? 0.05 : 0.75;
+        if (web) {
+            try {
+                for (PotionEffect pe : p.getActivePotionEffects()) if (pe.getType().getKey().getKey().equals("weaving")) { bok = 0.5; pion = 0.25; }
+            } catch (Throwable ignore) {}
+        }
+        KonfigAC kf = this.plugin.konfigAC();
+        double chod = this.chod(p, s, now), max = bok * chod + 0.006, najw = 0.0;
+        if (web && kf.webPredkosc > 0.131) max = Math.max(max, kf.webPredkosc * Math.max(1.0, chod / 0.13));     // admin sam poluzowal
+        if (now < s.kbDo) max += s.kbH;     // rana od krzaka czy pajaka tez wysyla odrzut, zwykle zerowy
+        for (double[] k : s.kroki) {
+            double ponad = Math.max(0.0, k[0] - max - (k[1] > 0.005 ? SPRINT_SKOK * bok : 0.0));
+            if (web && now >= s.kbDo) ponad += Math.max(0.0, Math.abs(k[1]) - 0.45 * pion - 0.02);
+            if (ponad > 0.0) ponad = Math.max(0.0, ponad - this.popychanie(p) * bok);
+            if (ponad > 0.0) { s.web += Math.min(ponad, 0.2); najw = Math.max(najw, k[0]); }
+            else s.web = Math.max(0.0, s.web - 0.002);
+        }
+        if (s.web <= 0.25 || najw <= 0.0 || !this.plugin.panelAktywny(CheckType.WEBBYPASS)) return false;
+        s.web = 0.2;
+        return this.wykryj(p, s, e, to, CheckType.WEBBYPASS, String.format(Locale.US, web ? "za szybko w pajeczynie (%.2f kr/tick, max %.2f)" : "za szybko w krzaku jagod (%.2f kr/tick, max %.2f)", najw, max), false, true);
     }
 
     /** Zdarzenie ruchu laczy czasem kilka drobnych tickow w jeden. Z pakietow wiemy, jak szybki byl kazdy z nich. */
     private void rozbij(Stan s, Pakiety.Strumien str, Location to, double dy, double h) {
         List<double[]> poz = str == null ? null : str.krokiDo(to.getX(), to.getY(), to.getZ());
         s.vPrzed = s.vKrok;
+        s.vxPrzed = s.vx;
+        s.vzPrzed = s.vz;
+        s.vyPrzed = s.vy;
         s.kroki.clear();
+        if (str != null && str.wyslaneTeleporty != s.tpKroki) {
+            // pierwszy ruch po odstawieniu przez serwer: gracz przeskoczyl w inne miejsce, a jego predkosci nie znamy
+            s.tpKroki = str.wyslaneTeleporty;
+            s.kx = Double.NaN;
+        }
         if (poz != null && poz.size() <= 8 && !Double.isNaN(s.kx)) {
             double x = s.kx, y = s.ky, z = s.kz;
             for (double[] k : poz) {
-                s.kroki.add(new double[]{Math.hypot(k[0] - x, k[2] - z), k[1] - y});
+                s.kroki.add(new double[]{Math.hypot(k[0] - x, k[2] - z), k[1] - y, k[0] - x, k[2] - z, k[3], k[4]});
                 x = k[0]; y = k[1]; z = k[2];
             }
         } else {
-            s.kroki.add(new double[]{h, dy});
-            if (Double.isNaN(s.kx)) s.vPrzed = s.h;
+            s.kroki.add(new double[]{h, dy, to.getX() - s.x, to.getZ() - s.z, poz == null ? 1.0 : poz.get(poz.size() - 1)[3], -1.0});
+            if (Double.isNaN(s.kx)) { s.vPrzed = s.h; s.vxPrzed = s.vzPrzed = s.vyPrzed = Double.NaN; }
         }
-        s.vKrok = s.kroki.get(s.kroki.size() - 1)[0];
+        double[] ost = s.kroki.get(s.kroki.size() - 1);
+        s.vKrok = ost[0];
+        s.vx = ost[2];
+        s.vz = ost[3];
+        s.vy = ost[1];
         s.kx = to.getX(); s.ky = to.getY(); s.kz = to.getZ();
     }
 
@@ -1367,6 +1732,107 @@ public final class RuchMonitor implements Listener {
         return this.wykryj(p, s, e, to, CheckType.INVMOVE, String.format(Locale.US, "biegnie z otwartym oknem (%.2f kr/tick)", h), false, true);
     }
 
+    /**
+     * Otwarte okno puszcza wszystkie klawisze: zostaje sam rozped, ktory z kazdym tickiem slabnie. Kto kliknal w oknie, jeszcze
+     * go nie zamknal, a mimo to przyspiesza, skreca albo skacze, ten ma program do chodzenia z otwartym ekwipunkiem.
+     */
+    private boolean klawiszeWOknie(Player p, Stan s, PlayerMoveEvent e, Location to, int env, long now) {
+        if (s.kroki.get(s.kroki.size() - 1)[5] < 2.0 || Double.isNaN(s.vxPrzed) || !this.sameNogi(p, s, env, now)) { s.oknoRuch = 0.0; return false; }
+        double px = s.vxPrzed, pz = s.vzPrzed, sila = -1.0;
+        boolean twardo = s.ziemia && Geo.sliskosc(p.getWorld(), s.x, s.y, s.z, this.pol(p)) < 0.7;
+        for (int i = 0; i < s.kroki.size(); ++i) {
+            double[] k = s.kroki.get(i);
+            if (k[5] >= 2.0) {
+                double ponad = Pakiety.Strumien.ponadPoslizg(k[2], k[3], px, pz, twardo && i == 0 ? 0.62 : 0.91) - 0.002;
+                if (ponad > 0.0) {
+                    if (sila < 0.0) sila = this.popychanie(p, 2.0);
+                    ponad -= sila;
+                }
+                if (ponad > 0.0) s.oknoRuch += Math.min(ponad, 0.05);
+                else s.oknoRuch = Math.max(0.0, s.oknoRuch - 0.002);
+                if (i == 0 && s.ziemia && k[1] > 0.41 && s.maxSpad <= 0.1) s.oknoRuch += 0.05;      // skok
+            }
+            px = k[2];
+            pz = k[3];
+        }
+        if (s.oknoRuch < 0.07 || !this.plugin.panelAktywny(CheckType.INVMOVE)) return false;
+        s.oknoRuch = 0.04;
+        boolean licz = now - s.oknoZle < 20000L;
+        s.oknoZle = now;
+        return this.wykryj(p, s, e, to, CheckType.INVMOVE, "biega z otwartym ekwipunkiem", true, licz);
+    }
+
+    /**
+     * AntiHunger: gracz stoi albo odbija sie od ziemi, a klient ani razu nie przyznaje, ze jej dotknal (serwer wolniej
+     * odejmuje mu wtedy jedzenie). W powietrzu wysokosc zmienia sie w kazdym ticku, wiec rowne zero to na pewno ziemia.
+     */
+    private boolean niebyWPowietrzu(Player p, Stan s, PlayerMoveEvent e, Location to, int env, long now) {
+        boolean czysto = this.sameNogi(p, s, env, now) && ((env | s.env) & Geo.BEZ_GRAWITACJI) == 0 && !p.hasPotionEffect(PotionEffectType.LEVITATION);
+        for (double[] k : s.kroki) {
+            boolean ziemia = k[4] != 0.0;
+            if (ziemia || !czysto) s.niebyPow = 0;
+            else if (k[1] == 0.0) ++s.niebyPow;
+            else if (k[1] > 0.41 && k[1] < 0.43 && !s.ostZiemia) s.niebyPow += 4;
+            s.ostZiemia = ziemia;
+        }
+        if (s.niebyPow < 12 || !this.plugin.panelAktywny(CheckType.BADPACKETS)) return false;
+        s.niebyPow = 6;
+        boolean licz = now - s.niebyPowOst < 20000L;
+        s.niebyPowOst = now;
+        return this.wykryj(p, s, e, to, CheckType.BADPACKETS, "biegnie po ziemi, a mowi, ze jest w powietrzu (AntiHunger)", false, licz);
+    }
+
+    /** Piasek dusz, miod i slime zabieraja w kazdym ticku 60% rozpedu. NoSlow tego nie robi. */
+    private boolean podloze(Player p, Stan s, PlayerMoveEvent e, Location to, boolean zTo, int env, long now) {
+        World w = to.getWorld();
+        double sl;
+        if (!zTo || !s.ziemia || s.nZiemia < 3 || Double.isNaN(s.vxPrzed) || (sl = Geo.lepkie(w, s.x, s.y, s.z, this.pol(p))) == 0.0
+                || Geo.lepkie(w, to.getX(), to.getY(), to.getZ(), this.pol(p)) != sl || now < s.kbDo || now < s.efektDo || now < s.blokiDo
+                || !s.wDrodze.isEmpty() || bedrock(p) || szybkiePodloze(p)) { s.lepkie = 0.0; return false; }
+        double v = s.vPrzed, chod = this.chod(p, s, now), sila = chod * 0.216 / (sl * sl * sl), najw = 0.0, max = 0.0;
+        for (double[] k : s.kroki) {
+            double dozw = v * 0.42 * 0.91 * sl + 1.02 * sila + 0.01, ponad = k[0] - dozw;
+            if (ponad > 0.0) ponad -= this.popychanie(p);
+            if (ponad > 0.0) { s.lepkie += Math.min(ponad, 0.1); if (k[0] > najw) { najw = k[0]; max = dozw; } }
+            else s.lepkie = Math.max(0.0, s.lepkie - 0.01);
+            v = k[0];
+        }
+        if (s.lepkie < 0.25 || najw <= 0.0 || !this.plugin.panelAktywny(CheckType.NOSLOW)) return false;
+        s.lepkie = 0.18;
+        boolean licz = now - s.lepkieOst < 20000L;
+        s.lepkieOst = now;
+        return this.wykryj(p, s, e, to, CheckType.NOSLOW, String.format(Locale.US, "nie zwalnia na lepkim bloku (%.2f kr/tick, max %.2f)", najw, max), false, licz);
+    }
+
+    /** Zaklecie Soul Speed albo atrybut, ktory zdejmuje spowolnienie blokow. */
+    private static boolean szybkiePodloze(Player p) {
+        try {
+            org.bukkit.inventory.ItemStack b = p.getInventory().getBoots();
+            if (b != null && b.containsEnchantment(org.bukkit.enchantments.Enchantment.SOUL_SPEED)) return true;
+            AttributeInstance a = p.getAttribute(Attribute.MOVEMENT_EFFICIENCY);
+            return a != null && a.getValue() > 0.0;
+        } catch (Throwable ignore) { return false; }
+    }
+
+    /** Nic poza wlasnymi nogami nie moze teraz ruszac gracza. */
+    private boolean sameNogi(Player p, Stan s, int env, long now) {
+        return s.ma && now >= s.kbDo && now >= s.efektDo && now >= s.blokiDo && s.wDrodze.isEmpty() && !bedrock(p) && !p.isInsideVehicle()
+                && !p.isGliding() && !p.isRiptiding() && !p.isSwimming() && ((env | s.env) & (Geo.WODA | Geo.TLOK | Geo.MIOD)) == 0
+                && !this.plugin.lagging() && this.powodWolny(p, s, now) == null;
+    }
+
+    /**
+     * Klikniecie w oknie w chwili, gdy gracz sam z siebie przyspiesza. Okno otwiera sie najpozniej tick przed kliknieciem i od
+     * razu puszcza klawisze, wiec w zwyklej grze sie to nie zdarza (AutoTotem, AutoArmor, GuiMove i inne programy).
+     */
+    boolean klikaWBiegu(Player p, Pakiety.Strumien str, Pakiety.Akcja a) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null || a == null || str == null) return false;
+        long now = System.currentTimeMillis();
+        if (now - s.oknoZle < 1000L) return true;
+        return a.przysp > 0.012 && str.lagMs(now) < 150L && this.sameNogi(p, s, s.env, now) && this.popychanie(p, 2.0) <= 0.0;
+    }
+
     // ==================================================================================
     //  REAKCJA
     // ==================================================================================
@@ -1408,7 +1874,13 @@ public final class RuchMonitor implements Listener {
                 cy -= 0.6;
             }
         }
-        Location cel = Geo.kopia(w, cx, cy, cz, to);
+        this.przestaw(p, s, e, Geo.kopia(w, cx, cy, cz, to), naZiemie, ziemia);
+    }
+
+    /** Stawia gracza w podanym miejscu i zaczyna liczyc jego ruch od nowa. */
+    private void przestaw(Player p, Stan s, PlayerMoveEvent e, Location cel, boolean naZiemie, boolean ziemia) {
+        World w = cel.getWorld();
+        double pol = this.pol(p), wys = this.wys(p), cx = cel.getX(), cy = cel.getY(), cz = cel.getZ();
         long now = System.currentTimeMillis();
         s.wlasne = true;
         if (e != null) {
@@ -1422,7 +1894,7 @@ public final class RuchMonitor implements Listener {
         s.x = cx; s.y = cy; s.z = cz;
         s.dx = s.dy = s.dz = s.h = 0.0;
         s.kx = Double.NaN;
-        s.vKrok = 0.0;
+        s.vKrok = s.vx = s.vz = s.vy = 0.0;
         s.ruchWTicku = true;
         s.ziemia = ziemia || Geo.podparty(w, cx, cy, cz, pol);
         s.nZiemia = s.ziemia ? 1 : 0;
@@ -1573,7 +2045,15 @@ public final class RuchMonitor implements Listener {
     private void odepchniety(Player p, Stan s, double vy, double vh, Pakiety.Strumien.Odrzut o) {
         this.odrzut(p, vy, vh, 1);
         KonfigAC kf = this.plugin.konfigAC();
+        if (s.abkDo != 0L && o != null && s.abkOdrzut != null) {
+            // nowy odrzut zastepuje poprzedni, zanim gracz zdazyl sie ruszyc: liczy sie tylko ten ostatni
+            if (o.ms - s.abkOdrzut.ms > 150L) return;
+            s.abkDo = 0L;
+        }
         if (vy < kf.kbMin || !s.ma || s.abkDo != 0L) return;
+        s.abkBok = Double.NEGATIVE_INFINITY;
+        s.abkMaBok = o != null && o.vh > 0.18;
+        s.abkX = s.x; s.abkY = s.y; s.abkZ = s.z;
         s.abkDo = System.currentTimeMillis() + pingMs(p) * 3L / 2L + kf.kbZapasMs;
         s.abkV = vy;
         s.abkMax = 0.0;
@@ -1610,6 +2090,7 @@ public final class RuchMonitor implements Listener {
      */
     private void wybuchl(Player p, Stan s, Pakiety.Strumien.Odrzut o) {
         if (o.vh > 0.5 && p.isGliding()) s.wybuchLotDo = o.ms + 4000L;
+        s.abkMaBok = false;
         if (o.vy < 0.0) s.abkDo = 0L;       // dociska do ziemi, wiec poprzedni odrzut moze nie poderwac gracza
         // zwykly wybuch (TNT, krysztal) dolicza juz odrzutWokol
         if (o.ms - s.wybuchOst < 250L && s.pakV <= s.kbV && s.pakH <= s.kbH) return;
@@ -1624,6 +2105,7 @@ public final class RuchMonitor implements Listener {
         for (java.util.Iterator<Pakiety.Strumien.Odrzut> i = s.wDrodze.iterator(); i.hasNext(); ) {
             Pakiety.Strumien.Odrzut o = i.next();
             long doKiedy = o.doszedl != 0L ? o.doszedl + 450L : now + 300L, zapas = this.plugin.konfigAC().kbZapasMs;
+            if (o.doszedl != 0L && s.abkOdrzut != null && o != s.abkOdrzut && o.ms > s.abkOdrzut.ms && o.doszedl - s.abkOdrzut.doszedl < 120L) s.abkDo = 0L;    // dwa odrzuty w jednym ticku klienta
             if (o.doszedl != 0L || now - o.ms > 6000L) i.remove();
             if (o.doszedl == 0L && now - o.ms > 6000L) continue;
             s.kbDo = Math.max(s.kbDo, doKiedy);

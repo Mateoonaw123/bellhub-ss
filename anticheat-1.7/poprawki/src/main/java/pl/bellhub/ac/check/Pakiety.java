@@ -95,12 +95,17 @@ public final class Pakiety implements Listener {
         public volatile boolean bezObrotu;          // klient skonczyl ten tick, nie obracajac sie: patrzyl tak jak przed czynnoscia
         public double kat;                          // POWROT: o ile stopni skoczyl celownik
         public boolean szybko;                      // POWROT: tam i z powrotem w ulamku jednego ticku
+        public boolean idealnie;                    // POWROT: wrocil dokladnie w to samo miejsce (w bok i w pionie)
         public Akcja zrodlo;                        // POWROT: czynnosc, dla ktorej celownik skoczyl; KOP_STOP: ostatni poczatek kopania
         boolean wTeleporcie;                        // wyslana, zanim klient dowiedzial sie o teleporcie
         /** Wyslana po ruchu z tego samego ticku. Zwykla gra najpierw klika, a dopiero potem sie rusza. */
         public boolean poRuchu;
         public int slotReki = -1;                   // ktory slot gracz trzymal wedlug pakietow
-        public double px, py, pz;                   // BLINK: gdzie stal, zanim przestal nadawac
+        public double przysp;                       // KLIK: o ile gracz tuz przed nim przyspieszyl sam z siebie (wcisniete klawisze)
+        public double px, py, pz;                   // BLINK: gdzie stal, zanim przestal nadawac; KOP: gdzie stal wedlug ostatniego ruchu
+        public double qx, qy, qz;                   // KOP: gdzie stal jeden ruch wczesniej
+        public volatile boolean odRazuPrzerwal;     // KOP_START: w tej samej chwili przerwal to kopanie
+        public boolean wOknie;                      // klikal w oknie i jeszcze go nie zamknal, a zwykla gra z otwartym oknem nie bije i nie kopie
         public int ile;
 
         Akcja(Typ typ, Klatka klatka, long ms) { this.typ = typ; this.klatka = klatka; this.ms = ms; }
@@ -133,7 +138,7 @@ public final class Pakiety implements Listener {
         private Akcja skokAkcja;
         private float skokYaw, skokPitch;
         private double skokKat;
-        private long skokNr, skokMs;
+        private long skokMs;
 
         // cisza (blink): klient zyje, ale nic nie nadaje
         public volatile int paczka = 16;            // 10 nadrabianych tickow + 3 zwykle + zapas (checki.blink.max-ruchow-naraz)
@@ -151,12 +156,14 @@ public final class Pakiety implements Listener {
         /** Odrzut dokladnie taki, jaki serwer wyslal klientowi, i chwila, od ktorej klient juz go zna (0 = jeszcze w drodze). */
         static final class Odrzut {
             final int nr;
-            final double vy, vh;
+            final double vx, vy, vz, vh;
             final long ms;
             final boolean dodaje;       // wybuch: klient DODAJE te predkosc do swojej, zwykly odrzut ja zastepuje
             volatile long doszedl;
 
-            Odrzut(int nr, double vy, double vh, boolean dodaje, long ms) { this.nr = nr; this.vy = vy; this.vh = vh; this.dodaje = dodaje; this.ms = ms; }
+            Odrzut(int nr, double vx, double vy, double vz, boolean dodaje, long ms) {
+                this.nr = nr; this.vx = vx; this.vy = vy; this.vz = vz; this.vh = Math.hypot(vx, vz); this.dodaje = dodaje; this.ms = ms;
+            }
         }
 
         /** Widzimy pakiety odrzutu. Zdarzenie Bukkita przy zwyklym ciosie podaje predkosc SPRZED odrzutu, wiec wtedy mu nie ufamy. */
@@ -168,7 +175,7 @@ public final class Pakiety implements Listener {
         public int odrzutWyslany(double vx, double vy, double vz, long ms) { return this.odrzutWyslany(vx, vy, vz, false, ms); }
 
         public int odrzutWyslany(double vx, double vy, double vz, boolean dodaje, long ms) {
-            Odrzut o = new Odrzut(this.nrOdrzutu = this.nrOdrzutu + 1 & 0xFFFFF, vy, Math.hypot(vx, vz), dodaje, ms);
+            Odrzut o = new Odrzut(this.nrOdrzutu = this.nrOdrzutu + 1 & 0xFFFFF, vx, vy, vz, dodaje, ms);
             this.wDrodze.add(o);
             this.odrzuty.add(o);
             while (this.wDrodze.size() > 100) this.wDrodze.poll();
@@ -199,6 +206,12 @@ public final class Pakiety implements Listener {
         }
 
         Odrzut nowyOdrzut() { return this.odrzuty.poll(); }
+
+        /** Jest odrzut wyslany przed ta chwila, o ktorym gracz jeszcze niczym nie dal znac. */
+        boolean staryOdrzut(long przed) {
+            Odrzut o = this.odrzuty.peek();
+            return o != null && o.ms < przed;
+        }
 
         /** Celownik w walce (aim assist). */
         final Celownik celownik = new Celownik();
@@ -263,11 +276,13 @@ public final class Pakiety implements Listener {
         }
 
         /** Najwieksza dziura w odpowiedziach klienta z ostatnich 3 s (lag albo zawieszony klient). -1 = nie wiadomo. */
-        public long lagMs(long teraz) {
+        public long lagMs(long teraz) { return this.lagMs(teraz, 3000L); }
+
+        long lagMs(long teraz, long okno) {
             long o = this.ostPong;
             if (o == 0L) return -1L;
             long l = Math.max(0L, teraz - o - this.okres);
-            return Math.max(l, teraz - this.lagKiedy < 3000L ? this.lagMs : 0L);
+            return Math.max(l, teraz - this.lagKiedy < okno ? this.lagMs : 0L);
         }
 
         public Klatka klatka() { return this.klatka; }
@@ -281,9 +296,31 @@ public final class Pakiety implements Listener {
             if (t == Typ.BLOK || t == Typ.ATAK || t == Typ.KOP_START || t == Typ.KOP_STOP) {
                 a.poRuchu = this.klatka.ruchy > 0 && !this.klatka.teleport && this.prawdziweTicki();
                 this.klatka.poRuchu |= a.poRuchu;
+                a.wOknie = this.poKliku >= 0 && ms - this.klikMs < 10000L;
+                a.px = this.x; a.py = this.y; a.pz = this.z;
+                a.qx = this.qx; a.qy = this.qy; a.qz = this.qz;
             }
             if (t != Typ.KLIK && this.klatka.sloty > 0 && this.klatka.slotTeraz != this.klatka.slotPrzed) this.klatka.naInnym = true;
             return a;
+        }
+
+        private long luka, lukaMs, ostRuchMs;               // ile ostatnio trwala cisza (kilka zaciec z rzedu sie sumuje) i kiedy przyszedl ostatni ruch
+        private int paczkaRuchow;
+
+        private void luka(long ms) {
+            long l = this.ostMs == 0L ? 3000L : ms - this.ostMs;
+            if (l < 60L) return;
+            if (ms - this.lukaMs >= 3000L) this.luka = 0L;
+            if (l < 250L && l < this.luka) return;
+            this.luka = l < 250L ? l : Math.min(5000L, this.luka + l);
+            this.lukaMs = ms;
+        }
+
+        /** BowPop i podobne: dziesiatki ruchow w jednej milisekundzie. Po zacieciu gry albo lacza przychodzi naraz tylko tyle, ile trwala cisza, i 10 tickow. */
+        private void paczkaRuchow(long ms) {
+            this.paczkaRuchow = ms - this.ostRuchMs <= 2L ? this.paczkaRuchow + 1 : 1;
+            this.ostRuchMs = ms;
+            if (this.paczkaRuchow == 16 + (int) (ms - this.lukaMs < 3000L ? this.luka / 50L : 0L)) this.zglos(this.protokol.paczkaRuchow(ms));
         }
 
         /** Przed kazdym pakietem: starszy klient, ktory chwile milczal, zaczal juz nastepny tick. */
@@ -292,6 +329,7 @@ public final class Pakiety implements Listener {
                 this.zalegle = razem(this.zalegle, this.czyn());     // cios doszedl osobno, a ruch z tego samego ticku dopiero dojdzie
                 this.zamknij(ms, false);
             }
+            this.luka(ms);
             this.ostMs = ms;
         }
 
@@ -327,37 +365,87 @@ public final class Pakiety implements Listener {
             else if (k.ruchy == 1 && (uderzyl || k.bloki > 0)) ++this.dobraKolejnosc;
         }
 
-        /** Celownik skoczyl na cel, cos zrobil i w kilku kolejnych tickach jednym skokiem wrocil tam, gdzie byl. */
+        /**
+         * Celownik skoczyl na cel, cos zrobil i po chwili jednym skokiem wrocil tam, gdzie byl. Liczymy czas, a nie klatki:
+         * u starszego klienta jeden tick to czasem dwie klatki (cios osobno, ruch osobno).
+         */
         private void powrot(Klatka k, long ms) {
             Akcja a = k.pierwszyBlok != null ? k.pierwszyBlok : this.atakKlatki;
             this.atakKlatki = null;
             if (!this.maObrot) return;
+            if (k.teleport) {               // obrocil go serwer (odrodzenie, spawn): takie same katy nic nie znacza
+                this.skok = false;
+                this.skokAkcja = null;
+                this.kameraMs = 0L;
+                this.wrocilaDo = null;
+                return;
+            }
+            if (a != null) this.ostCzyn = a;
             double krok = kat(this.yawKlatki, this.pitchKlatki, this.yaw, this.pitch);
-            if (this.skok && a != null && this.skokAkcja == null && k.nr - this.skokNr <= 3L) this.skokAkcja = a;
+            // po powrocie kamera dalej stoi: czlowiek, ktory przypadkiem trafil w to samo miejsce, zaraz znow ruszy myszka
+            if (this.wrocilaDo != null && ms - this.wrocilaMs >= 150L) {
+                this.powrocil(k, this.wrocilaDo, this.kameraKat, ms).idealnie = true;
+                this.wrocilaDo = null;
+            } else if (krok > 0.0) this.wrocilaDo = null;
+            if (krok >= 5.0) this.idealny(k, krok, ms);
+            if (krok > 0.0) this.obrotMs = ms;
+            long od = ms - this.skokMs;
+            if (this.skok && a != null && this.skokAkcja == null && od <= 260L) this.skokAkcja = a;
             if (this.skok && krok >= 0.6 * this.skokKat && kat(this.skokYaw, this.skokPitch, this.yaw, this.pitch) <= 0.35 * this.skokKat) {
                 if (this.skokAkcja != null) {
-                    Akcja w = new Akcja(Typ.POWROT, k, ms);
-                    w.kat = this.skokKat;
-                    w.zrodlo = this.skokAkcja;
                     long lag = this.lagMs(ms);
-                    w.szybko = ms - this.skokMs <= 20L && lag >= 0L && lag < 150L;
-                    this.dodaj(w);
+                    this.powrocil(k, this.skokAkcja, this.skokKat, ms).szybko = od <= 20L && lag >= 0L && lag < 150L;
                 }
                 this.skok = false;
                 this.skokAkcja = null;
                 return;
             }
-            if (this.skok && k.nr - this.skokNr > 5L) { this.skok = false; this.skokAkcja = null; }
+            if (this.skok && od > 420L) { this.skok = false; this.skokAkcja = null; }
             if (krok >= 30.0 && (!this.skok || this.skokAkcja == null)) {
                 this.skok = true;
                 this.skokAkcja = null;
                 this.skokYaw = this.yawKlatki;
                 this.skokPitch = this.pitchKlatki;
                 this.skokKat = krok;
-                this.skokNr = k.nr;
                 this.skokMs = ms;
             }
-            if (this.skok && a != null && this.skokAkcja == null && k.nr - this.skokNr <= 3L) this.skokAkcja = a;
+            if (this.skok && a != null && this.skokAkcja == null && ms - this.skokMs <= 260L) this.skokAkcja = a;
+        }
+
+        private Akcja powrocil(Klatka k, Akcja zrodlo, double kat, long ms) {
+            Akcja w = new Akcja(Typ.POWROT, k, ms);
+            w.kat = kat;
+            w.zrodlo = zrodlo;
+            this.dodaj(w);
+            return w;
+        }
+
+        private Akcja ostCzyn;
+        private long obrotMs, kameraMs;
+        private float kameraYaw, kameraPitch;       // gdzie stala nieruchoma kamera, zanim celownik z niej zeskoczyl
+        private double kameraKat;
+        private Akcja wrocilaDo;                    // czynnosc, po ktorej celownik wrocil idealnie na miejsce, i kiedy to bylo
+        private long wrocilaMs;
+
+        /**
+         * Kamera stala, celownik zeskoczyl z niej na cel, cos zrobil i jednym skokiem wrocil co do setnej stopnia w to samo
+         * miejsce, w bok i w pionie. Reka tak nie trafi: to kamera, ktorej nikt nie ruszal, a na cel patrzyl program.
+         */
+        private void idealny(Klatka k, double krok, long ms) {
+            if (this.kameraMs != 0L && ms - this.kameraMs <= 15000L && this.ostCzyn != null && this.ostCzyn.ms >= this.kameraMs && Math.abs(this.kameraPitch) < 89.9f
+                    && Math.abs(this.pitch - this.pitchKlatki) >= 0.3f && Math.abs(Sledzenie.wrap(this.yaw - this.yawKlatki)) >= 0.3
+                    && kat(this.kameraYaw, this.kameraPitch, this.yaw, this.pitch) < 0.01) {
+                this.wrocilaDo = this.ostCzyn;
+                this.wrocilaMs = ms;
+                this.kameraMs = 0L;
+                this.ostCzyn = null;
+                return;
+            }
+            if (ms - this.obrotMs < 180L) return;       // kamera juz sie ruszala
+            this.kameraYaw = this.yawKlatki;
+            this.kameraPitch = this.pitchKlatki;
+            this.kameraKat = krok;
+            this.kameraMs = ms;
         }
 
         private Akcja atakKlatki;
@@ -375,8 +463,27 @@ public final class Pakiety implements Listener {
 
         /**
          * Wszystkie pozycje, ktore klient wyslal az do tej (wlacznie). O ruchu krotszym niz 1/16 kratki serwer nie mowi
-         * pluginom, wiec jedno zdarzenie ruchu to czasem kilka tickow. null = tej pozycji nie bylo w pakietach.
+         * pluginom, wiec jedno zdarzenie ruchu to czasem kilka tickow. Czwarta liczba: czy klient twierdzi, ze stoi. null = tej pozycji nie bylo w pakietach.
          */
+        // ---------------------------------------------------------------- okno i klawisze
+
+        /** Ile ruchow minelo od klikniecia w oknie, ktorego klient jeszcze nie zamknal; -1 = okno zamkniete. */
+        private int poKliku = -1;
+        private long klikMs;                 // ostatnie klikniecie w oknie; po 10 s ciszy nie zakladamy juz, ze okno dalej jest otwarte
+        private double qx = Double.NaN, qy, qz;             // pozycja sprzed ostatniego ruchu
+        private double ddx = Double.NaN, ddz, przysp;       // ostatni krok w bok i ile w nim bylo ponad sam rozped
+        private long przyspMs;
+        private volatile long oknoZmienione;                // kiedy serwer sam otworzyl albo zamknal graczowi okno
+
+        /** O ile krok (dx, dz) jest dluzszy, niz wynika z samego rozpedu po kroku (px, pz). Sciana moze go tylko skrocic. */
+        static double ponadPoslizg(double dx, double dz, double px, double pz, double tarcie) {
+            double nx = tarcie * px, nz = tarcie * pz;
+            return Math.hypot(dx - Math.max(Math.min(nx, 0.0), Math.min(Math.max(nx, 0.0), dx)), dz - Math.max(Math.min(nz, 0.0), Math.min(Math.max(nz, 0.0), dz)));
+        }
+
+        /** Serwer zmienia graczowi okno (albo caly swiat). Dopoki klient o tym nie wie, jego klikniecia nic nie mowia. */
+        void oknoOdSerwera(long ms) { this.oknoZmienione = ms; this.poKliku = -1; }
+
         List<double[]> krokiDo(double x, double y, double z) {
             boolean jest = false;
             for (double[] k : this.kroki) if (k[0] == x && k[1] == y && k[2] == z) { jest = true; break; }
@@ -394,6 +501,7 @@ public final class Pakiety implements Listener {
         /** @return false = ten ruch jest nadprogramowy (drugi w jednym ticku) i serwer nie powinien go w ogole dostac */
         public boolean ruch(boolean maPoz, double nx, double ny, double nz, boolean maObrot, float nyaw, float npitch, boolean naZiemi, long ms) {
             this.czas(ms);
+            if (!(maPoz && nx == this.x && ny == this.y && nz == this.z)) this.paczkaRuchow(ms);      // powtorzona pozycja to klikniecie u starszej gry
             for (Odrzut o; (o = this.przedRuchem.poll()) != null; ) o.doszedl = ms;
             Klatka k = this.klatka;
             if (this.teleportCzeka) {
@@ -403,14 +511,33 @@ public final class Pakiety implements Listener {
             }
             if (ms < this.wolneDo) k.teleport = true;
             ++k.ruchy;
+            // Pytanie doszlo przed naszym keep-alive, na ktory klient juz odpowiedzial, a on od tej pory normalnie sie rusza.
+            // Zywa gra odpowiedzialaby na nie przed pierwszym takim ruchem: ktos polyka pytania, zeby udawac laga.
+            if (this.brakNr >= 0 && maPoz && ++this.brakRuchy >= 6) {
+                if (this.brakNr == this.ostNr && !this.falszywePongi) {
+                    this.falszywePongi = true;          // od teraz czas liczymy z keep-alive, tak jak u najstarszych klientow
+                    this.szybkie = 20;
+                    this.zglos(this.protokol.pominalPytania(ms));
+                }
+                this.brakNr = -1;
+            }
             // gra 1.17-1.20.6 przed uzyciem przedmiotu wysyla dodatkowy ruch z ta sama pozycja: to nie jest nowy tick
             boolean nowyTick = k.teleport || !(maPoz && nx == this.x && ny == this.y && nz == this.z);
             if (this.stary && !k.teleport && nowyTick) this.zegarStarszy(ms);
             if (maPoz) {
                 if (nowyTick) {
-                    this.kroki.add(new double[]{nx, ny, nz});
+                    if (this.poKliku >= 0) this.poKliku = ms - this.klikMs < 10000L ? this.poKliku + 1 : -1;
+                    double ddx = nx - this.x, ddz = nz - this.z;
+                    this.qx = this.x; this.qy = this.y; this.qz = this.z;
+                    this.przysp = k.teleport || Double.isNaN(this.ddx) ? 0.0 : ponadPoslizg(ddx, ddz, this.ddx, this.ddz, 0.91);
+                    this.ddx = k.teleport ? Double.NaN : ddx;
+                    this.ddz = ddz;
+                    this.przyspMs = ms;
+                    this.kroki.add(new double[]{nx, ny, nz, naZiemi ? 1.0 : 0.0, this.poKliku});
                     if (this.kroki.size() > 200) this.kroki.poll();
                 }
+                if (k.teleport || !(ny > this.y)) this.wGore = 0;
+                else if (nowyTick && this.wGore++ == 0) this.zanimWstal = new double[]{this.x, this.y, this.z};
                 this.x = nx; this.y = ny; this.z = nz;
             }
             this.ziemia = naZiemi;
@@ -442,7 +569,7 @@ public final class Pakiety implements Listener {
 
         /** Program liczy obrot z miejsca przed ruchem gracza albo tuz po nim, zawsze dla celu, ktorego widzi w tym ticku. */
         private void celuj(boolean ciagla) {
-            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.z, this.yaw, this.pitch, ciagla, this.spadal, razem(this.zalegle, this.czyn()));
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.ostMs, this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.z, this.yaw, this.pitch, ciagla, this.spadal, razem(this.zalegle, this.czyn()));
             if (this.maObrot && !Double.isNaN(this.xPrzed)) this.krok.tick(this.x - this.xPrzed, this.z - this.zPrzed, this.yaw, this.ziemia, ciagla, this.ostMs);
             this.zalegle = Spust.NIC;
             this.spadal = !this.ziemia && this.y < this.yPrzed;
@@ -479,6 +606,7 @@ public final class Pakiety implements Listener {
         public void rozwija(long ms) { this.rozwinalElytre = ms; }
 
         public void koniecTicku(long ms) {
+            this.luka(ms);
             this.ostMs = ms;
             this.celuj(!this.klatka.teleport);
             this.zamknij(ms, true);
@@ -514,8 +642,32 @@ public final class Pakiety implements Listener {
 
         public void slotPoczatkowy(int s) { this.klatka.slotPrzed = this.klatka.slotTeraz = s; }
 
+        private int wGore;                                  // ile ruchow w gore z rzedu od ostatniej odpowiedzi klienta na nasz ping
+        private double[] zanimWstal;                        // gdzie stal przed pierwszym z nich
+        private volatile double[] skokNaRaz;                // {x, y, z, ruchy, ms}
+
+        /**
+         * Burrow: program wysyla caly skok (0.42, 0.75, 1.01, 1.16) w jednej chwili, stawia blok tam, gdzie stoi, i "spada" w nim.
+         * Prawdziwy skok na wysokosc bloku trwa co najmniej 3 ticki. Gra, ktora na chwile stanela, nadrabia ticki naraz, ale wtedy
+         * spoznia sie tez jej odpowiedz na ping; dlatego liczymy, ile tickow moglo minac od ostatniej odpowiedzi.
+         */
+        private void burrow(long ms) {
+            if (this.wGore < 4 || this.zanimWstal == null || this.falszywePongi || this.ostPong == 0L || this.pingMin < 0 || this.y - this.zanimWstal[1] < 0.99) return;
+            double spoznienie = this.ostRtt - this.pingMin;
+            if (spoznienie > 60.0 || this.wGore <= (ms - this.ostPong + spoznienie + 10.0) / 50.0 + 1.0) return;
+            this.skokNaRaz = new double[]{this.zanimWstal[0], this.zanimWstal[1], this.zanimWstal[2], this.wGore, ms};
+        }
+
+        /** Skok wyslany na raz tuz przed postawieniem bloku; null = nie bylo. */
+        double[] skokNaRaz(long teraz) {
+            double[] d = this.skokNaRaz;
+            this.skokNaRaz = null;
+            return d == null || teraz - d[4] > 1500.0 ? null : d;
+        }
+
         public void blok(int bx, int by, int bz, int sciana, double hx, double hy, double hz, boolean wewnatrz, long ms) {
             this.czas(ms);
+            this.burrow(ms);
             Klatka k = this.klatka;
             Akcja a = this.nowa(Typ.BLOK, ms);
             a.x = bx; a.y = by; a.z = bz; a.sciana = sciana; a.hx = hx; a.hy = hy; a.hz = hz; a.wewnatrz = wewnatrz;
@@ -583,6 +735,13 @@ public final class Pakiety implements Listener {
             this.dodaj(a);
         }
 
+        /** Klient przerywa kopanie. Czlowiek robi to dopiero, gdy pusci przycisk albo spojrzy gdzie indziej. */
+        public void przerywa(int bx, int by, int bz, long ms) {
+            this.czas(ms);
+            Akcja z = this.ostStart;
+            if (z != null && z.klatka == this.klatka && ms - z.ms <= NARAZ_MS && z.x == bx && z.y == by && z.z == bz) z.odRazuPrzerwal = true;
+        }
+
         public void slot(int s, long ms) {
             this.czas(ms);
             this.zglos(this.protokol.tenSamSlot(s, ms));
@@ -611,7 +770,10 @@ public final class Pakiety implements Listener {
                 if (!k.seria.contains(slot)) k.seria.add(slot);
                 if (k.seria.size() > k.przelozone.size()) k.przelozone = List.copyOf(k.seria);
             }
+            this.klikMs = ms;
+            if (this.poKliku < 0 && !this.nieWie(this.oknoZmienione)) this.poKliku = 0;
             Akcja a = this.nowa(Typ.KLIK, ms);
+            if (ms - this.przyspMs <= 120L) a.przysp = this.przysp;
             a.slot = slot; a.przycisk = przycisk;
             ++k.kliki;
             if (zwykly) {
@@ -624,6 +786,7 @@ public final class Pakiety implements Listener {
         public void zamkniecie(long ms) {
             this.czas(ms);
             ++this.klatka.zamkniecia;
+            this.poKliku = -1;
         }
 
         // ---------------------------------------------------------------- zegar starszych klientow
@@ -668,7 +831,8 @@ public final class Pakiety implements Listener {
          * mowi o laczu, wiec u nich liczymy czas z naszych keep-alive.
          */
         volatile boolean falszywePongi;
-        private int szybkie;
+        private long ostRtt;
+        private int szybkie, ostNr = -1, brakNr = -1, brakRuchy;
         private final long[] zywe = new long[256];
         private long ostZywy, lukaKiedy;        // kiedy ostatnio takze keep-alive utknal w lagu
 
@@ -679,7 +843,15 @@ public final class Pakiety implements Listener {
             this.szybkie = Math.max(0, Math.min(20, this.szybkie + (ms - w <= 1L ? 1 : -2)));
             if (this.szybkie >= 12) this.falszywePongi = true;
             else if (this.szybkie == 0) this.falszywePongi = false;
-            if (!this.falszywePongi) this.odpowiedz(w, ms, 0L);
+            if (!this.falszywePongi) {
+                this.odpowiedz(w, ms, 0L);
+                // gra odpowiada na kazde pytanie po kolei; kto wybiera, na ktore odpowie, ten udaje laga
+                if (this.ostNr >= 0 && (nr - this.ostNr & 0xFFFFF) > 1 && (nr - this.ostNr & 0xFFFFF) < 200) {
+                    Protokol.Zly z = this.protokol.pominalPytania(ms);
+                    if (z != null) this.zle.add(z);
+                }
+                this.ostNr = nr & 0xFFFFF;
+            } else this.ostNr = -1;
         }
 
         /** Wysylamy nasz keep-alive o tym numerze. */
@@ -689,6 +861,11 @@ public final class Pakiety implements Listener {
             long w;
             synchronized (this.zywe) { w = this.zywe[nr & 255]; }
             if (this.falszywePongi && w != 0L) this.odpowiedz(w, ms, 250L);
+            else if (this.ostNr >= 0 && this.brakNr < 0) {
+                long p;
+                synchronized (this.pingi) { p = this.pingi[this.ostNr + 1 & 1023]; }
+                if (p != 0L && p < w && w - p < 30000L) { this.brakNr = this.ostNr; this.brakRuchy = 0; }
+            }
             if (this.ostZywy != 0L && ms - this.ostZywy > 430L) this.lukaKiedy = ms;
             this.ostZywy = ms;
             this.zywy(ms);
@@ -704,6 +881,8 @@ public final class Pakiety implements Listener {
             this.pongWyslany = Double.isNaN(this.pongWyslany) ? w : Math.max(this.pongWyslany, w);
             long o = this.ostPong;
             this.ostPong = ms;
+            this.ostRtt = ms - w;
+            this.wGore = 0;
             if (o != 0L && ms - o > 180L + okres) {
                 this.lagMs = ms - this.lagKiedy < 3000L ? Math.max(this.lagMs, ms - o) : ms - o;
                 this.lagKiedy = ms;
@@ -898,6 +1077,7 @@ public final class Pakiety implements Listener {
         private Method wybuchOdrzut, wybuchX, wybuchY, wybuchZ;
         final Protokol.Pola inne;
         final Class<?> odrodzenie;
+        final java.util.Set<Class<?>> okna = new java.util.HashSet<Class<?>>();     // pakiety serwera, po ktorych gra sama zamyka albo zmienia okno
 
         Klasy(ClassLoader cl, String p) throws ReflectiveOperationException {
             String g = p + "network.protocol.game.", c = p + "network.protocol.common.";
@@ -983,6 +1163,15 @@ public final class Pakiety implements Listener {
             Class<?> odr = null;
             try { odr = Class.forName(g + "ClientboundRespawnPacket", true, cl); } catch (ClassNotFoundException brak) { }
             this.odrodzenie = odr;
+            for (String n : new String[]{g + "ClientboundOpenScreenPacket", g + "ClientboundContainerClosePacket", g + "ClientboundOpenBookPacket", g + "ClientboundOpenSignEditorPacket",
+                    g + "ClientboundHorseScreenOpenPacket", g + "ClientboundMountScreenOpenPacket", c + "ClientboundShowDialogPacket"}) {
+                Class<?> o = klasa(cl, n);
+                if (o != null) this.okna.add(o);
+            }
+        }
+
+        private static Class<?> klasa(ClassLoader cl, String n) {
+            try { return Class.forName(n, true, cl); } catch (ClassNotFoundException | LinkageError brak) { return null; }
         }
 
         /** O ile wybuch popchnie gracza albo null, gdy go nie dosiegnal. */
@@ -1092,7 +1281,8 @@ public final class Pakiety implements Listener {
             boolean ruchCelu = cel != -1 && this.k.czyjRuch(o) == cel;
             if (o.getClass() == this.k.teleportSerwera) this.s.teleportWyslany();
             else if (o.getClass() == this.k.obrotSerwera) this.s.obrotWyslany(ms);
-            else if (o.getClass() == this.k.odrodzenie) this.s.protokol.odNowa(true, ms);
+            else if (o.getClass() == this.k.odrodzenie) { this.s.protokol.odNowa(true, ms); this.s.oknoOdSerwera(ms); }
+            else if (this.k.okna.contains(o.getClass())) this.s.oknoOdSerwera(ms);
             else if (o.getClass() == this.k.ping) {
                 int nr = this.k.pingId.getInt(o);
                 if ((nr & 0xFFF00000) == 0x5AC00000) this.s.ping(nr, ms);
@@ -1221,8 +1411,13 @@ public final class Pakiety implements Listener {
                     return false;
                 }
                 boolean start = a.equals("START_DESTROY_BLOCK");
-                if (!start && !a.equals("STOP_DESTROY_BLOCK")) return false;
+                boolean przerywa = a.equals("ABORT_DESTROY_BLOCK");
+                if (!start && !przerywa && !a.equals("STOP_DESTROY_BLOCK")) return false;
                 Object b = this.k.kopPoz.invoke(o);
+                if (przerywa) {
+                    this.s.przerywa((Integer) this.k.px.invoke(b), (Integer) this.k.py.invoke(b), (Integer) this.k.pz.invoke(b), ms);
+                    return false;
+                }
                 this.s.kopanie(start, (Integer) this.k.px.invoke(b), (Integer) this.k.py.invoke(b), (Integer) this.k.pz.invoke(b),
                         ((Enum<?>) this.k.kopSciana.invoke(o)).ordinal(), ms);
                 return true;

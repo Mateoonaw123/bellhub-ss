@@ -90,6 +90,57 @@ final class Spust {
         }
     }
 
+    /**
+     * Program, ktory miedzy ciosami czeka losowo (ThunderHack: 2-13 tickow, a z naladowana bronia wcale). Odstepy nie sa ani
+     * rowne, ani "na pelna bron", ani seryjne, a przy tym ani razu nie macha obok i nigdy nie czeka dluzej niz bron.
+     * Liczymy dwa dowody naraz: przeciw komus, kto bije na pelna bron, i przeciw komus, kto klika seriami.
+     */
+    private static final class Losowo {
+        double naBron, seria, urywa;
+        private boolean caly;               // celownik nie zszedl z przeciwnika od ostatniego ciosu
+        private final int[] ost = new int[3];
+        private int ile, cisza = -1;
+
+        void dodaj(double b, double s) {
+            this.naBron = Math.max(0.0, Math.min(12.0, this.naBron + b));
+            this.seria = Math.max(0.0, Math.min(12.0, this.seria + s));
+        }
+
+        void tick(boolean na, boolean blisko, int czyn, int od, int ladowanie) {
+            if (czyn == CIOS) {
+                if (this.caly && ladowanie >= 10) {
+                    if (od <= 4) this.dodaj(1.6, -0.95);
+                    else if (od <= 10) this.dodaj(1.6, 0.5);
+                    else if (od <= ladowanie + 1) this.dodaj(-0.7, 2.0);
+                    else this.dodaj(-3.0, -3.0);
+                }
+                this.ost[this.ile++ % 3] = this.caly ? od : 99;
+                this.caly = na;
+                this.cisza = -1;
+                return;
+            }
+            if (czyn == PUDLO) {
+                this.dodaj(-1.5, -1.5);
+                if (this.cisza >= 0) this.urywa = Math.max(0.0, this.urywa - 2.0);
+                this.cisza = -1;
+                this.caly = false;
+                return;
+            }
+            if (this.caly && !na) {         // celownik zjechal: serii klikniec nikt nie urywa co do ticku
+                int m = Math.max(this.ost[0], Math.max(this.ost[1], this.ost[2]));
+                this.cisza = this.ile >= 3 && m <= 5 ? 2 * m + 2 : -1;
+                this.caly = false;
+            } else if (this.caly && od == Math.max(15, ladowanie + 2)) this.dodaj(-3.0, -3.0);
+            if (this.cisza < 0) return;
+            if (na || !blisko) this.cisza = -1;
+            else if (this.cisza-- == 0) this.urywa = Math.min(8.0, this.urywa + 1.2);
+        }
+
+        void przerwa() { this.caly = false; this.cisza = -1; }
+        void reset() { this.przerwa(); this.naBron = this.seria = this.urywa = 0.0; this.ile = 0; }
+    }
+
+    private final Losowo losowo = new Losowo();
     private final Brama[] bramy = {new Brama(), new Brama()};
     private int od = 100;                   // ticki od ostatniego zamachu
     private boolean naPrzed;
@@ -105,6 +156,7 @@ final class Spust {
     void tick(boolean ciagla, boolean na, boolean blisko, boolean spada, int czyn) {
         if (this.od < 1000) ++this.od;
         if (ciagla) {
+            this.losowo.tick(na, blisko, czyn, this.od, this.ladowanie);
             this.licz(this.bramy[0], na, na, blisko, czyn);
             this.licz(this.bramy[1], na && spada, na, blisko, czyn);
         } else this.przerwa();
@@ -172,17 +224,22 @@ final class Spust {
             this.reset();
             return o;
         }
-        return null;
+        Dowody d = this.bramy[0].dowody[0][1];
+        if (d.zgodne < 3 || d.zgodne * 5 < d.wejsc * 4 || Math.min(this.losowo.naBron, this.losowo.seria) < 0.45 * pewne && this.losowo.urywa < 0.35 * pewne) return null;
+        String o = "program klika za gracza (" + d.zgodne + " z " + d.wejsc + " razy uderzyl w tym samym ticku, w ktorym celownik wszedl na cel, i ani razu obok)";
+        this.reset();
+        return o;
     }
 
-    void przerwa() { for (Brama b : this.bramy) b.przerwij(); }
+    void przerwa() { this.losowo.przerwa(); for (Brama b : this.bramy) b.przerwij(); }
 
-    void reset() { for (Brama b : this.bramy) for (Dowody[] d : b.dowody) { d[0].zeruj(); d[1].zeruj(); } }
+    void reset() { this.losowo.reset(); for (Brama b : this.bramy) for (Dowody[] d : b.dowody) { d[0].zeruj(); d[1].zeruj(); } }
 
     /** Do podgladu w /ac debug. */
     String stan() {
         Dowody n = this.bramy[0].dowody[0][0];
         for (Brama b : this.bramy) for (Dowody[] w : b.dowody) for (Dowody d : w) if (d.suma > n.suma) n = d;
-        return String.format(java.util.Locale.US, "%.1f (wejscia %d z %d, rowno z bronia %d, odstep %d)", n.suma, n.zgodne, n.wejsc, n.rowne, this.bramy[0].wzor());
+        return String.format(java.util.Locale.US, "%.1f (wejscia %d z %d, rowno z bronia %d, odstep %d, losowo %.1f/%.1f, urywa %.1f)", n.suma, n.zgodne, n.wejsc, n.rowne, this.bramy[0].wzor(),
+                this.losowo.naBron, this.losowo.seria, this.losowo.urywa);
     }
 }

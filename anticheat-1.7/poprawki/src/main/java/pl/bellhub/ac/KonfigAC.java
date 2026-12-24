@@ -83,8 +83,8 @@ public final class KonfigAC {
     public volatile long scaffoldOknoMs;
 
     // odrzut, celownik, ekwipunek, stawianie i kopanie
-    public volatile double kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
-    public volatile int kbIle, auraCele, skokIle, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja,
+    public volatile double jazdaZapas, kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, strafeNadmiar, speedWoda, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile int kbIle, kbOddaj, auraCele, skokIle, auraProste, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja,
             badIle, kolejnoscIle, machanieIle, sprintTicki, lodkaTicki, rzutyNaSekunde;
     public volatile long kbZapasMs;
     // gracze z lagiem
@@ -106,6 +106,7 @@ public final class KonfigAC {
         new Prog("checki.speed.powietrze", 0.36, 0.33, 2.0, (k, v) -> k.speedPowietrze = v, 0.62),
         new Prog("checki.speed.lod", 0.45, 0.35, 3.0, (k, v) -> k.speedLod = v, 0.70),
         new Prog("checki.speed.nadmiar", 0.35, 0.15, 5.0, (k, v) -> k.speedNadmiar = v),
+        new Prog("checki.speed.woda", 0.15, 0.05, 5, (k, v) -> k.speedWoda = v),
         new Prog("checki.timer.deny-ratio", 1.05, 1.02, 3.0, (k, v) -> k.timerDeny = v, 1.22),
         new Prog("checki.timer.ban-ratio", 1.20, 1.04, 5.0, (k, v) -> k.timerBan = v, 1.45),
         new Prog("checki.step.max-wysokosc", 0.70, 0.61, 5.0, (k, v) -> k.stepMax = v),
@@ -116,12 +117,14 @@ public final class KonfigAC {
         new Prog("checki.nofall.min-upadek", 4.0, 3.0, 50.0, (k, v) -> k.nofallMin = v),
         new Prog("checki.nofall.max-falldistance", 3.0, 0.5, 50.0, (k, v) -> k.nofallFalldistMax = v),
         new Prog("checki.strafe.max-przyspieszenie", 0.20, 0.08, 3.0, (k, v) -> k.airAccelMax = v),
+        new Prog("checki.strafe.nadmiar", 0.10, 0.03, 5, (k, v) -> k.strafeNadmiar = v),
         new Prog("checki.strafe.ticki", 3, 2, 100, (k, v) -> k.airPod = (int) v),
         new Prog("checki.scaffold.min-blokow", 4, 3, 100, (k, v) -> k.scaffoldMin = (int) v),
         new Prog("checki.scaffold.okno-ms", 1600, 200, 20000, (k, v) -> k.scaffoldOknoMs = (long) v),
         new Prog("checki.velocity.min-odrzut", 0.25, 0.1, 2, (k, v) -> k.kbMin = v),
         new Prog("checki.velocity.ile-musi-przyjac", 0.35, 0.05, 0.9, (k, v) -> k.kbCzesc = v),
         new Prog("checki.velocity.po-ilu-odrzutach", 4, 2, 50, (k, v) -> k.kbIle = (int) v),
+        new Prog("checki.velocity.oddaj-od", 2, 0, 50, (k, v) -> k.kbOddaj = (int) v),
         new Prog("checki.velocity.czas-na-reakcje-ms", 450, 250, 3000, (k, v) -> k.kbZapasMs = (long) v),
         new Prog("checki.multiaura.cele-naraz", 2, 2, 20, (k, v) -> k.auraCele = (int) v),
         new Prog("checki.crystal.zapas-zasiegu", 0.15, 0, 3, (k, v) -> k.krysztalZapas = v),
@@ -129,6 +132,7 @@ public final class KonfigAC {
         new Prog("checki.aimlock.blokada-ciosow-sekund", 3.0, 0, 60, (k, v) -> k.skokBlokada = v),
         new Prog("checki.aimlock.ciosy-z-przelaczanym-sprintem", 2, 1, 20, (k, v) -> k.sprintIle = (int) v),
         new Prog("checki.aimlock.kroki-w-inna-strone", 8, 5, 16, (k, v) -> k.krokIle = (int) v),
+        new Prog("checki.aimlock.proste-tory-celownika", 5, 3, 30, (k, v) -> k.auraProste = (int) v),
         new Prog("checki.aimlock.max-dryf-celownika", 0.075, 0.02, 0.09, (k, v) -> k.auraDryf = v),
         new Prog("checki.cheststealer.przedmioty-naraz", 3, 2, 54, (k, v) -> k.skrzyniaNaraz = (int) v),
         new Prog("checki.cheststealer.przedmioty-na-sekunde", 15, 5, 100, (k, v) -> k.skrzyniaNaSekunde = (int) v),
@@ -158,6 +162,7 @@ public final class KonfigAC {
         new Prog("checki.sprint.ticki", 8, 4, 200, (k, v) -> k.sprintTicki = (int) v),
         new Prog("checki.fastuse.rzuty-na-sekunde", 16, 10, 100, (k, v) -> k.rzutyNaSekunde = (int) v),
         new Prog("checki.boatfly.ticki-w-powietrzu", 20, 15, 200, (k, v) -> k.lodkaTicki = (int) v),
+        new Prog("checki.boatfly.zapas-predkosci", 1.1, 1, 5, (k, v) -> k.jazdaZapas = v),
     };
 
     /** Ustawienia z anticheat.yml, ktore sa tez w mozg.yml. */

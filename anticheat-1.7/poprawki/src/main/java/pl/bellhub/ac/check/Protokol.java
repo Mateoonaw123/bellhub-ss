@@ -83,6 +83,10 @@ final class Protokol {
 
     private Zly psuje(String regula, String powod, long ms) { return this.crash ? new Zly(CheckType.PACKETSPAM, regula, powod, ms) : null; }
 
+    Zly paczkaRuchow(long ms) { return this.bad("paczka-ruchow", "wysyla mnostwo ruchow w jednej chwili", ms); }
+
+    Zly pominalPytania(long ms) { return this.bad("pytania", "nie odpowiada na czesc pytan serwera (udaje laga)", ms); }
+
     // ---------------------------------------------------------------- pakiety, ktorych serwer nie powinien dostac
 
     /** @return powod, dla ktorego pakiet trzeba wyrzucic, albo null */
@@ -141,6 +145,8 @@ final class Protokol {
     }
 
     /** Poczatek i koniec sprintu ida zawsze na zmiane. */
+    boolean mowiSprint() { return this.sprint == 1; }
+
     Zly sprint(boolean start, long ms) {
         int teraz = start ? 1 : -1;
         boolean powtorka = this.sprint == teraz;

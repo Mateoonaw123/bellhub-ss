@@ -29,7 +29,7 @@ public final class Ciosy implements Listener {
         long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs;
         int cel = -1;
         CheckType blokadaTyp = CheckType.AIMLOCK;
-        final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), sprinty = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
+        final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), sprinty = new ArrayDeque<Long>(), idealne = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
     }
 
     private final Vexorac plugin;
@@ -168,9 +168,14 @@ public final class Ciosy implements Listener {
     void powrot(Player p, Pakiety.Akcja w) {
         if (Bloki.pomijaj(p) || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return;
         Stan s = this.stan(p);
-        if (slad(s.powroty, 10000L) < this.plugin.konfigAC().skokIle && !w.szybko) return;
-        s.powroty.clear();
         String pw = String.format(Locale.US, "celownik skacze na cel tylko na chwile ciosu (%.0f stopni i z powrotem)", w.kat);
+        if (w.idealnie) {
+            // raz na sto walk moze sie to udac przypadkiem, wiec pierwszy raz tylko zabieramy ciosy
+            if (slad(s.idealne, 60000L) < 2) pw = "?" + pw;
+        } else {
+            if (slad(s.powroty, 10000L) < this.plugin.konfigAC().skokIle && !w.szybko) return;
+            s.powroty.clear();
+        }
         if (this.test(p, CheckType.AIMLOCK, pw)) return;
         this.zablokuj(s, CheckType.AIMLOCK, (long) (this.plugin.konfigAC().skokBlokada * 1000.0));
         this.zglos(p, CheckType.AIMLOCK, pw);
@@ -226,6 +231,11 @@ public final class Ciosy implements Listener {
         this.zglos(p, CheckType.AIM, pw);
     }
 
+    private boolean prosta(Pakiety.Strumien str, int ile) {
+        int[] w = str.celownik.plynie.wynik();
+        return w[0] >= ile && w[0] * 3 >= w[1];
+    }
+
     /** Aura z plynnym celownikiem (tryb Track): trzyma sie ciala, ktore przeskakuje, albo gracz idzie gdzie indziej, niz patrzy. */
     private void aura(Player p, Stan s, Pakiety.Strumien str) {
         if (!this.plugin.panelAktywny(CheckType.AIMLOCK) || Bloki.pomijaj(p) || p.isGliding() || p.isInsideVehicle()) return;
@@ -248,6 +258,15 @@ public final class Ciosy implements Listener {
                 str.celownik.trzyma.policz();
                 s.trzymaMs = now;
             }
+        } else if (this.prosta(str, kf.auraProste)) {
+            boolean pewne = this.prosta(str, 2 * kf.auraProste);
+            if (!pewne && trwa) {
+                if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
+                return;
+            }
+            int[] w = str.celownik.plynie.wynik();
+            pw = (pewne ? "" : "?") + "celownik plynie po ciele gracza idealnie prosto (" + w[0] + " pkt, reka drzy)";
+            if (pewne) str.celownik.plynie.policz();
         } else if (s.cel != -1) {
             int kroki = str.krok.wyrok(kf.krokIle, now);
             if (kroki > 0 && trwa && now - s.krokiMs < ile) {

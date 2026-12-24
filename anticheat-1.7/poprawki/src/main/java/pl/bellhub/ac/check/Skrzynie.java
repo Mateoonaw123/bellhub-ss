@@ -31,6 +31,9 @@ final class Skrzynie implements Listener {
         long stopDo, alert;
         Pakiety.Klatka klatka;          // ostatnio oceniona chwila i jej wynik
         String ocena;
+        long ostMs;                     // kiedy zabral z poprzedniego slotu
+        int skoki;                      // ile razy w tej skrzyni zawrocil do dalekiego slotu szybciej, niz da sie zawrocic myszka
+        int ruchX, ruchY;               // o ile slotow przesunal sie poprzednio
         int ostSlot = -1, kolej;        // kolej: ile slotow po kolei zabral od chwili otwarcia
         ItemStack ostSzybki;            // co i kiedy zabral ostatnio z shiftem (dwuklik z shiftem zabiera wszystkie takie same)
         long ostSzybkiMs;
@@ -54,6 +57,8 @@ final class Skrzynie implements Listener {
         s.otwarto = System.currentTimeMillis();
         s.stopDo = 0L;
         s.ostSlot = -1;
+        s.skoki = s.skoki >= 2 ? 1 : 0;
+        s.ruchX = s.ruchY = 0;
     }
 
     /** Co jest nie tak z zabraniem tego przedmiotu ("?" na poczatku = blokada bez naruszenia) albo null. */
@@ -90,7 +95,22 @@ final class Skrzynie implements Listener {
             s.ostSzybkiMs = now;
         }
         if (takieSame || slot == s.ostSlot) return null;
+        // Kto przeciaga myszka po rzedach, jedzie szybko, ale caly czas w jedna strone. Program skacze raz w lewo, raz w prawo.
+        // Ponizej 55 ms to juz nie osobne klikniecia, tylko przeciaganie (albo "naraz", ocenione wyzej).
+        int dx = s.ostSlot < 0 ? 0 : slot % 9 - s.ostSlot % 9, dy = s.ostSlot < 0 ? 0 : slot / 9 - s.ostSlot / 9;
+        long kiedy = a == null ? now : a.ms, po = kiedy - s.ostMs;
+        if (po >= 95L || lag < 0L || lag >= 150L) s.skoki = Math.max(0, s.skoki - 1);
+        else if (po >= 55L && Math.abs(dx) + Math.abs(dy) >= 3 && dx * s.ruchX + dy * s.ruchY < 0) ++s.skoki;
+        s.ruchX = dx;
+        s.ruchY = dy;
+        s.ostMs = kiedy;
         s.ostSlot = slot;
+        if (skrzynia && s.skoki >= 3) {
+            s.skoki = 0;
+            s.stopDo = now + 1000L;
+            this.zamknij(p);
+            return "bierze z roznych stron skrzyni szybciej, niz da sie ruszac myszka";
+        }
         while (!s.zabrane.isEmpty() && now - s.zabrane.peekFirst() > 1000L) s.zabrane.removeFirst();
         if (lag >= 150L) s.zabrane.clear();             // po zacieciu lacza klikniecia z calej sekundy przychodza razem
         if (skrzynia && s.zabrane.size() >= this.plugin.konfigAC().skrzyniaNaSekunde) return "?zabiera ze skrzyni szybciej niz czlowiek";

@@ -173,6 +173,17 @@ final class Geo {
         }
     }
 
+    /** Sliskosc, gdy gracz stoi w calosci na piasku dusz, miodzie albo slime (wszystkie zabieraja rozped); 0 = nie stoi. */
+    static double lepkie(World w, double x, double y, double z, double pol) {
+        Material naj = null;
+        for (int i = 0; i < 5; ++i) {
+            Material m = w.getBlockAt(f(x + (i == 0 ? 0.0 : i % 2 == 0 ? pol : -pol)), f(y - 0.2), f(z + (i == 0 ? 0.0 : i > 2 ? pol : -pol))).getType();
+            if (m != Material.SOUL_SAND && m != Material.HONEY_BLOCK && m != Material.SLIME_BLOCK || naj != null && m != naj) return 0.0;
+            naj = m;
+        }
+        return naj == Material.SLIME_BLOCK ? 0.8 : 0.6;
+    }
+
     /** Blok, ktory po upadku odbija do gory (slime, lozko). */
     static boolean odbija(World w, double x, double y, double z, double pol) {
         for (int i = 0; i < 5; ++i) {
@@ -180,6 +191,109 @@ final class Geo {
             double oz = i == 0 ? 0.0 : (i > 2 ? pol : -pol);
             Material m = w.getBlockAt(f(x + ox), f(y - 0.1), f(z + oz)).getType();
             if (m == Material.SLIME_BLOCK || m.name().endsWith("_BED")) return true;
+        }
+        return false;
+    }
+
+    /** Glebinowy Wedrowiec na butach: 0 = brak, 1 = poziom III. */
+    static double glebinowy(Player p) {
+        double v = 0.0;
+        try {
+            org.bukkit.inventory.ItemStack b = p.getInventory().getBoots();
+            if (b != null) v = Math.min(1.0, b.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.DEPTH_STRIDER) / 3.0);
+            org.bukkit.attribute.AttributeInstance a = p.getAttribute(org.bukkit.attribute.Attribute.WATER_MOVEMENT_EFFICIENCY);
+            if (a != null) v = Math.max(v, Math.min(1.0, a.getValue()));
+        } catch (Throwable ignore) {}
+        return v;
+    }
+
+    /** Czy woda (albo lawa), ktorej gracz dotyka, moze plynac: plynaca, z babelkami albo z pustym miejscem obok. */
+    static boolean prad(World w, double x, double y, double z, double pol) {
+        for (int by = f(y); by <= f(y + 1.8); ++by) {
+            for (int bx = f(x - pol) - 1; bx <= f(x + pol) + 1; ++bx) {
+                for (int bz = f(z - pol) - 1; bz <= f(z + pol) + 1; ++bz) {
+                    if (!w.isChunkLoaded(bx >> 4, bz >> 4)) return true;
+                    Block b = w.getBlockAt(bx, by, bz);
+                    Material m = b.getType();
+                    if (m == Material.BUBBLE_COLUMN) return true;
+                    if (m == Material.WATER || m == Material.LAVA) {
+                        if (b.getBlockData() instanceof org.bukkit.block.data.Levelled lv && lv.getLevel() != 0) return true;
+                    } else if (!m.isSolid() && w.getBlockAt(bx, by - 1, bz).isLiquid() && by == f(y)) return true;      // brzeg wodospadu
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Jak gleboko (kratki) stopy sa pod powierzchnia wody w tym slupie; 0 = nie sa w wodzie. */
+    static double glebokosc(World w, double x, double y, double z) {
+        int bx = f(x), bz = f(z), by = f(y);
+        if (!w.isChunkLoaded(bx >> 4, bz >> 4)) return 0.0;
+        double wierzch = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < 3; ++i) {
+            Block b = w.getBlockAt(bx, by + i, bz);
+            Material m = b.getType();
+            double h = 8.0 / 9.0;
+            if (m == Material.WATER) {
+                int l = b.getBlockData() instanceof org.bukkit.block.data.Levelled lv ? lv.getLevel() : 0;
+                if (l > 0 && l < 8) h = (8 - l) / 9.0;
+            } else if (m != Material.KELP && m != Material.KELP_PLANT && m != Material.SEAGRASS && m != Material.TALL_SEAGRASS
+                    && !(b.getBlockData() instanceof Waterlogged wl && wl.isWaterlogged())) break;
+            wierzch = by + i + h;
+        }
+        return Math.max(0.0, wierzch - y);
+    }
+
+    private static boolean znaPrad = true;
+
+    /**
+     * Ile kratek na tick prad moze dolozyc graczowi, ktory plynie w strone (hx, hz): dodatnie z pradem, ujemne pod prad.
+     * Gra liczy srednia ze wszystkich dotykanych kratek wody, my bierzemy najkorzystniejsza dla gracza.
+     */
+    static double pomocPradu(World w, double x, double y, double z, double pol, double hx, double hz) {
+        double naj = Double.NEGATIVE_INFINITY, d = Math.hypot(hx, hz);
+        if (d < 1.0E-6 || !znaPrad) return SILA_PRADU;
+        for (int bx = f(x - pol); bx <= f(x + pol); ++bx) {
+            for (int bz = f(z - pol); bz <= f(z + pol); ++bz) {
+                if (!w.isChunkLoaded(bx >> 4, bz >> 4)) return SILA_PRADU;
+                for (int by = f(y); by <= f(y + 1.8); ++by) {
+                    Block b = w.getBlockAt(bx, by, bz);
+                    Material m = b.getType();
+                    if (m == Material.BUBBLE_COLUMN || m == Material.LAVA) return SILA_PRADU;
+                    if (m != Material.WATER) continue;
+                    try {
+                        org.bukkit.util.Vector v = w.getFluidData(bx, by, bz).computeFlowDirection(b.getLocation());
+                        double l = v.length();
+                        naj = Math.max(naj, l < 1.0E-6 ? 0.0 : (v.getX() * hx + v.getZ() * hz) / l / d);
+                    } catch (Throwable t) {
+                        znaPrad = false;        // serwer bez tego API: jak dawniej, prad pomaga w kazda strone
+                        return SILA_PRADU;
+                    }
+                }
+            }
+        }
+        return naj == Double.NEGATIVE_INFINITY ? 0.0 : naj * SILA_PRADU;
+    }
+
+    static final double SILA_PRADU = 0.0145;
+
+    /** Stopy dokladnie na wierzchu bloku (co do stutysiecznej czesci kratki). */
+    static boolean naWierzchu(World w, double x, double y, double z, double pol) {
+        return koliduje(w, new BoundingBox(x - pol, y - 1.0E-5, z - pol, x + pol, y - 1.0E-7, z + pol)) && wolne(w, x, y + 1.0E-5, z, pol, 0.5);
+    }
+
+    /** Siano i miod zabieraja 80% obrazen od upadku. */
+    static boolean miekko(World w, Location l) {
+        Material m = w.getBlockAt(f(l.getX()), f(l.getY() - 0.2), f(l.getZ())).getType();
+        return m == Material.HAY_BLOCK || m == Material.HONEY_BLOCK;
+    }
+
+    /** Miod pod stopami (z niego skacze sie o polowe nizej). */
+    static boolean miod(World w, double x, double y, double z, double pol) {
+        for (int i = 0; i < 5; ++i) {
+            double ox = i == 0 ? 0.0 : ((i & 1) == 0 ? pol : -pol), oz = i == 0 ? 0.0 : (i > 2 ? pol : -pol);
+            if (w.getBlockAt(f(x + ox), f(y - 0.5000010), f(z + oz)).getType() == Material.HONEY_BLOCK
+                    || w.getBlockAt(f(x + ox), f(y), f(z + oz)).getType() == Material.HONEY_BLOCK) return true;
         }
         return false;
     }
