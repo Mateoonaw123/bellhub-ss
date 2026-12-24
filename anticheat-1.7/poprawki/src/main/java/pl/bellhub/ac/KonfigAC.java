@@ -83,7 +83,7 @@ public final class KonfigAC {
     public volatile long scaffoldOknoMs;
 
     // odrzut, celownik, ekwipunek, stawianie i kopanie
-    public volatile double jazdaZapas, kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, auraPewnosc, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, strafeNadmiar, speedWoda, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile double jazdaZapas, kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, auraPewnosc, auraSkok, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, strafeNadmiar, speedWoda, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
     public volatile int kbIle, kbOddaj, auraCele, skokIle, auraProste, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja,
             badIle, kolejnoscIle, machanieIle, sprintTicki, lodkaTicki, rzutyNaSekunde;
     public volatile long kbZapasMs;
@@ -134,6 +134,7 @@ public final class KonfigAC {
         new Prog("checki.aimlock.kroki-w-inna-strone", 8, 5, 16, (k, v) -> k.krokIle = (int) v),
         new Prog("checki.aimlock.proste-tory-celownika", 5, 3, 30, (k, v) -> k.auraProste = (int) v),
         new Prog("checki.aimlock.pewnosc-aury", 0.7, 0.6, 10, (k, v) -> k.auraPewnosc = v),
+        new Prog("checki.aimlock.pewnosc-kamery", 1.0, 0.9, 10, (k, v) -> k.auraSkok = v),
         new Prog("checki.aimlock.max-dryf-celownika", 0.075, 0.02, 0.09, (k, v) -> k.auraDryf = v),
         new Prog("checki.cheststealer.przedmioty-naraz", 3, 2, 54, (k, v) -> k.skrzyniaNaraz = (int) v),
         new Prog("checki.cheststealer.przedmioty-na-sekunde", 15, 5, 100, (k, v) -> k.skrzyniaNaSekunde = (int) v),

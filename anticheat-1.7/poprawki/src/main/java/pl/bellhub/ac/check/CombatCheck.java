@@ -30,6 +30,8 @@ import pl.bellhub.ac.util.Collision;
 public final class CombatCheck implements Listener {
    private final Vexorac plugin;
    private int zgodne = 20;
+   /** Kamera, która przyszła zaraz po właśnie sprawdzanym ciosie (null, gdy gracz nie ruszył myszą). */
+   private Vector poCiosie;
    private int niezgodne;
    private boolean ostrzezone;
 
@@ -158,6 +160,7 @@ public final class CombatCheck implements Listener {
                         }
 
                         CombatCheck.Settings var31 = new CombatCheck.Settings(this.plugin, CheckType.HITBOX);
+                        this.poCiosie = null;
                         if (var31.enabled() && var26 instanceof Player var32 && this.dokladnie(var2, var27, var32, var9, var31, var5, var1)) {
                            return;
                         }
@@ -178,7 +181,9 @@ public final class CombatCheck implements Listener {
                            }
 
                            World var38 = var33 && this.plugin.settings().check(CheckType.WALLHIT).enabled ? var2.getWorld() : null;
-                           boolean var39 = looksAt(var38, var9, var8.getDirection(), var37, var34);
+                           // gra wysyła cios przed ruchem myszy z tego samego ticku, więc liczy się też kamera, która przyszła zaraz po ciosie
+                           Vector poCiosie = this.poCiosie;
+                           boolean var39 = looksAt(var38, var9, var8.getDirection(), var37, var34) || poCiosie != null && looksAt(var38, var9, poCiosie, var37, var34);
                            this.debug(
                               var2,
                               String.format(
@@ -201,7 +206,13 @@ public final class CombatCheck implements Listener {
                               // Kazdy taki zablokowany cios (ghost hit) ma sie TERAZ wyswietlac na AC I liczyc do bana.
                               // flag() -> HITBOX jest w ALERTOWE (alert) + POTWIERDZ need=1 (od razu) + liczy sie do 5 wykryc = tempban 7d.
                               // Bramka buffer>=0.5 ponizej chroni przed pojedyncza falszywka (musi byc juz wczesniejszy chybiony cios).
-                              this.plugin.violations().flag(var2, var27, CheckType.HITBOX, "trafia obok gracza (powiększony hitbox)");
+                              // Tu trafiają ciosy, których dokładne sprawdzenie nie objęło (lag, teleport celu), a pozycja celu jest znana co do ticku, nie co do klatki.
+                              // Tuż przy krawędzi pokazujemy więc sam alert, do bana liczy się wyraźne pudło albo czwarte takie w minucie.
+                              if (tuzObok(var37, var9, var34, var8.getDirection(), var27.curLookDir, poCiosie) && var27.repeat(CheckType.HITBOX, 60000L) < 4) {
+                                 this.plugin.violations().alertOnly(var2, var27, CheckType.HITBOX, "trafia tuż obok gracza - cios zablokowany");
+                              } else {
+                                 this.plugin.violations().flag(var2, var27, CheckType.HITBOX, "trafia obok gracza (powiększony hitbox)");
+                              }
                            }
 
                            if (!var39) {
@@ -230,9 +241,26 @@ public final class CombatCheck implements Listener {
       }
    }
 
+   /** Czy celownik minął cel o włos (do 15 cm). */
+   private static boolean tuzObok(List<BoundingBox> cel, Vector oko, double zasieg, Vector... kierunki) {
+      ArrayList<BoundingBox> szersze = new ArrayList<>(cel.size());
+      for (BoundingBox b : cel) {
+         szersze.add(b.clone().expand(0.15));
+      }
+
+      for (Vector k : kierunki) {
+         if (k != null && looksAt(null, oko, k, szersze, zasieg)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    private boolean dokladnie(Player var1, PlayerData var2, Player var3, Vector var4, CombatCheck.Settings var5, int var6, EntityDamageByEntityEvent var7) {
       Widok.Strzal var8 = var2.strzal;
       var2.strzal = null;
+      this.poCiosie = var8 != null && var8.obrot && var8.cel() == var3.getEntityId() ? dir(var1.getEyeLocation(), var8.yaw, var8.pitch) : null;
       if (var8 != null && var5.b("precise", true) && var6 >= var2.exemptUntil && !this.plugin.lagging() && var8.cel() == var3.getEntityId()) {
          PlayerData var9 = this.plugin.data(var3);
          if (var6 < var9.exemptUntil) {

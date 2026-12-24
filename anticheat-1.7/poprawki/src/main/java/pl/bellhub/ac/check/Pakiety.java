@@ -569,7 +569,7 @@ public final class Pakiety implements Listener {
 
         /** Program liczy obrot z miejsca przed ruchem gracza albo tuz po nim, zawsze dla celu, ktorego widzi w tym ticku. */
         private void celuj(boolean ciagla) {
-            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.ostMs, this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.z, this.yaw, this.pitch, ciagla, this.spadal, this.lecial, razem(this.zalegle, this.czyn()), this.biegnie);
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.ostMs, this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.y, this.z, this.yaw, this.pitch, ciagla, this.spadal, this.lecial, razem(this.zalegle, this.czyn()), this.biegnie);
             if (this.maObrot && !Double.isNaN(this.xPrzed)) this.krok.tick(this.x - this.xPrzed, this.z - this.zPrzed, this.yaw, this.ziemia, ciagla, this.ostMs);
             this.zalegle = Spust.NIC;
             this.spadal = !this.ziemia && this.y < this.yPrzed;

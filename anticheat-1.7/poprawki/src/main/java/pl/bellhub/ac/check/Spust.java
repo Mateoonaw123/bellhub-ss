@@ -77,12 +77,14 @@ final class Spust {
         /** @param ile o ile tickow pozniej (albo wczesniej, na minusie) niz zwykle padl cios */
         void naladowanie(int ile) {
             boolean rowno = ile == 0;
-            this.rytm.dodaj(rowno ? Rytm.ROWNO : ile > 0 ? Rytm.POZNO : Rytm.NIEROWNO, rowno);
+            this.rytm(ile);
             for (Dowody[] d : this.dowody) {
                 if (rowno) ++d[0].rowne;
                 d[0].dodaj(rowno ? ROWNO : ile > 0 ? POZNO : NIEROWNO);
             }
         }
+
+        void rytm(int ile) { this.rytm.dodaj(ile == 0 ? Rytm.ROWNO : ile > 0 ? Rytm.POZNO : Rytm.NIEROWNO, ile == 0); }
 
         void chybiony() { this.rytm.dodaj(false); for (Dowody[] d : this.dowody) for (Dowody e : d) e.dodaj(CHYBIONY); }
 
@@ -233,8 +235,10 @@ final class Spust {
         if (b.osadzone) return;
         if (b.wejscie) { b.wejscie(b.wiek); return; }
         // celownik juz byl na przeciwniku, wiec program czekal tylko na bron
-        if (b.wiek < 2 || this.ladowanie < 10 || this.od < 0.7 * this.ladowanie || this.od > 60) return;
-        if (wzor > 0) b.naladowanie(this.od - wzor);
+        boolean szybka = this.ladowanie < 10;       // piesc i szybka bron nie musza czekac, wiec liczy sie tylko sam rowny rytm
+        if (b.wiek < 2 || this.od > 60 || this.od < (szybka ? 8.0 : 0.7 * this.ladowanie)) return;
+        if (wzor > 0 && szybka) b.rytm(this.od - wzor);
+        else if (wzor > 0) b.naladowanie(this.od - wzor);
         b.odstep(this.od);
     }
 
@@ -253,7 +257,8 @@ final class Spust {
     /** Co jest nie tak albo null. */
     String wyrok(double pewne) {
         for (Brama b : this.bramy) for (Dowody[] w : b.dowody) for (Dowody d : w) {
-            if (d.suma < pewne || d.zgodne < 3) continue;
+            // gdy celownik nigdy nie schodzi z przeciwnika, okazji nie ma, ale kilkanascie ciosow zaraz po naladowaniu broni mowi to samo
+            if (d.suma < pewne || d.zgodne < 3 && d.rowne < 12) continue;
             String o = "program klika za gracza (" + (d.zgodne + d.rowne) + " ciosów co do ticku w chwili, gdy można było uderzyć)";
             this.reset();
             return o;

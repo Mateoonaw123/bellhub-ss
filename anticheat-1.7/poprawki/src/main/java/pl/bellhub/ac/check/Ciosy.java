@@ -26,8 +26,8 @@ import pl.bellhub.ac.Vexorac;
  */
 public final class Ciosy implements Listener {
     private static final class Stan {
-        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, obaMs;
-        int aimIle, triggerIle;
+        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, obaMs, auraMs;
+        int aimIle, triggerIle, auraIle;
         int cel = -1;
         CheckType blokadaTyp = CheckType.AIMLOCK;
         final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), sprinty = new ArrayDeque<Long>(), idealne = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
@@ -239,7 +239,7 @@ public final class Ciosy implements Listener {
 
     /** Aura z plynna kamera: obraca sie za celem bez ludzkiego opoznienia i bije co do ticku, gdy tylko moze. */
     private boolean obaNaraz(Player p, Stan s, Celownik c, pl.bellhub.ac.KonfigAC kf, long now) {
-        double slad = c.obaNaraz();
+        double slad = c.obaNaraz(kf.auraSkok);
         if (slad < kf.auraPewnosc || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return false;
         long ile = (long) (kf.skokBlokada * 1000.0);
         // najpierw tylko zabieramy ciosy, a do bana liczymy dopiero dwa razy mocniejszy slad (albo powtorke w ciagu 3 minut)
@@ -253,11 +253,18 @@ public final class Ciosy implements Listener {
         if (pewne) {
             s.obaMs = now;
             c.policzOba();
-            ile = Math.max(ile, naIle(kf.triggerBlokada, kf.triggerBlokada2, 0));
+            ile = Math.max(ile, this.kolejna(s, kf, now));
         }
         this.zablokuj(s, CheckType.AIMLOCK, ile);
         this.zglos(p, CheckType.AIMLOCK, pw);
         return true;
+    }
+
+    /** Na ile zabrac ciosy po policzonym wykryciu aury: kto po nim gra na niej dalej, traci je za kazdym razem na dluzej. */
+    private long kolejna(Stan s, pl.bellhub.ac.KonfigAC kf, long now) {
+        s.auraIle = now - s.auraMs < 180000L ? s.auraIle + 1 : 0;
+        s.auraMs = now;
+        return naIle(kf.triggerBlokada, kf.triggerBlokada2, s.auraIle);
     }
 
     /** Te cheaty nie daja bana, wiec kto po wykryciu gra na nich dalej, za kazdym razem traci ciosy na dluzej (najwyzej 3x druga blokada). */
@@ -311,6 +318,7 @@ public final class Ciosy implements Listener {
         }
         if (pw == null || this.test(p, CheckType.AIMLOCK, pw)) return;
         s.krokiMs = now;
+        if (!pw.startsWith("?")) ile = Math.max(ile, this.kolejna(s, kf, now));
         this.zablokuj(s, CheckType.AIMLOCK, ile);
         this.zglos(p, CheckType.AIMLOCK, pw);
     }

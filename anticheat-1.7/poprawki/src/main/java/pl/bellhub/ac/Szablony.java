@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 11;
+    static final int WERSJA = 12;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia ogólne.
@@ -52,7 +52,7 @@ final class Szablony {
         # Do wiadomości możesz wstawić: {gracz} {check} {powod} {ping} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Do komend możesz wstawić: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 11
+        wersja-configu: 12
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -103,7 +103,8 @@ final class Szablony {
             blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
             ciosy-z-przelaczanym-sprintem: 2  # tyle razy wyłączył i włączył sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
             kroki-w-inna-strone: 8      # tyle z 16 ostatnich kroków nie pasuje do kierunku patrzenia = cichy celownik aury
-            pewnosc-aury: 0.7           # celownik bez ludzkiego opóźnienia i ciosy co do ticku naraz; więcej = trzeba dłuższych dowodów (ludzie: 0)
+            pewnosc-aury: 0.7           # kilka śladów aury naraz: reakcja celownika, rytm ciosów, kamera w skoku, sprint tuż przed ciosem; więcej = trzeba dłuższych dowodów (ludzie: 0)
+            pewnosc-kamery: 1.0         # kamera wyrównuje każdy skok i bieg dookoła celu co do ticku; więcej = trzeba dłuższych dowodów (ludzie: najwyżej 0.8)
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
             proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
             ban: { banowac: true }
@@ -306,7 +307,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w każdym ticku: uwzględnia odrzut, wybuchy,
         # slime, lód, efekty, drabiny i ping. Poniżej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 11
+        wersja-configu: 12
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -478,7 +479,8 @@ final class Szablony {
             blokada-ciosow-sekund: 3.0  # na tyle zabiera ciosy po wykryciu
             ciosy-z-przelaczanym-sprintem: 2  # tyle razy wyłączył i włączył sprint w chwili ciosu = cheat (starsze wersje gry; nowe od razu)
             kroki-w-inna-strone: 8      # tyle z 16 ostatnich kroków nie pasuje do kierunku patrzenia = cichy celownik aury
-            pewnosc-aury: 0.7           # celownik bez ludzkiego opóźnienia i ciosy co do ticku naraz; więcej = trzeba dłuższych dowodów (ludzie: 0)
+            pewnosc-aury: 0.7           # kilka śladów aury naraz: reakcja celownika, rytm ciosów, kamera w skoku, sprint tuż przed ciosem; więcej = trzeba dłuższych dowodów (ludzie: 0)
+            pewnosc-kamery: 1.0         # kamera wyrównuje każdy skok i bieg dookoła celu co do ticku; więcej = trzeba dłuższych dowodów (ludzie: najwyżej 0.8)
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
             proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
           aim:
