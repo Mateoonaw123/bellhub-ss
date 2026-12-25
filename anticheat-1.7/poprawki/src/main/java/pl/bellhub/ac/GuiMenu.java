@@ -61,7 +61,7 @@ public class GuiMenu implements Listener {
         opis(CheckType.ELYTRA, Kategoria.WALKA, Material.ELYTRA, "Niemożliwe ciosy w locie na elytrze (AntyKomar)");
         opis(CheckType.AUTOCLICKER, Kategoria.WALKA, Material.STONE_BUTTON, "Klika za szybko albo zbyt równo jak na człowieka");
         opis(CheckType.VELOCITY, Kategoria.WALKA, Material.SHIELD, "Nie odlatuje po uderzeniu (Velocity, AntiKB)");
-        opis(CheckType.WALLHIT, Kategoria.WALKA, Material.BRICKS, "Bije przez ścianę");
+        opis(CheckType.WALLHIT, Kategoria.WALKA, Material.BRICKS, "Bije przez ścianę albo pajęczynę");
         opis(CheckType.MULTITASK, Kategoria.WALKA, Material.GOLDEN_APPLE, "Bije w trakcie jedzenia albo z otwartą skrzynią");
         opis(CheckType.WEAPONSWAP, Kategoria.WALKA, Material.MACE, "Wyciąga broń tylko na ułamek sekundy, żeby uderzyć");
         opis(CheckType.CRYSTAL, Kategoria.WALKA, Material.END_CRYSTAL, "Stawia i wysadza kryształy szybciej, niż potrafi człowiek");

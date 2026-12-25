@@ -1609,6 +1609,8 @@ public final class RuchMonitor implements Listener {
         if (co == 0 || (env & (Geo.WODA | Geo.TLOK | Geo.SNIEG)) != 0) { s.web = Math.max(0.0, s.web - 0.05); s.webObecny = 0; return false; }
         if (++s.webObecny <= 3 || now < s.kbDo && s.kbH > 0.4 || now < s.blokiDo || now < s.efektDo || !s.wDrodze.isEmpty() || Double.isNaN(s.vxPrzed) || bedrock(p)) return false;
         boolean web = (co & Geo.PAJECZYNA) != 0;
+        Pakiety.Strumien str = web && this.plugin.pakiety() != null ? this.plugin.pakiety().strumien(p) : null;
+        if (str != null && str.swiezaPajeczyna(now)) return false;      // gracz z lagiem jeszcze o niej nie wie
         double bok = web ? 0.25 : 0.8, pion = web ? 0.05 : 0.75;
         if (web) {
             try {

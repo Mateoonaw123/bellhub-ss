@@ -26,11 +26,12 @@ import pl.bellhub.ac.Vexorac;
  */
 public final class Ciosy implements Listener {
     private static final class Stan {
-        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, obaMs, auraMs;
+        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, obaMs, auraMs, razemMs;
+        double razem;
         int aimIle, triggerIle, auraIle;
         int cel = -1;
         CheckType blokadaTyp = CheckType.AIMLOCK;
-        final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), sprinty = new ArrayDeque<Long>(), idealne = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>();
+        final ArrayDeque<Long> powroty = new ArrayDeque<Long>(), krytyki = new ArrayDeque<Long>(), sprinty = new ArrayDeque<Long>(), idealne = new ArrayDeque<Long>(), krysztaly = new ArrayDeque<Long>(), pajeczyny = new ArrayDeque<Long>();
     }
 
     private final Vexorac plugin;
@@ -108,6 +109,12 @@ public final class Ciosy implements Listener {
         if (zle == null && cel instanceof EnderCrystal && this.plugin.panelAktywny(CheckType.CRYSTAL)) {
             typ = CheckType.CRYSTAL;
             zle = this.krysztal(p, s, a, cel);
+        }
+        int przezSiec = this.plugin.konfigAC().ciosyPrzezPajeczyne;
+        if (zle == null && przezSiec > 0 && (cel instanceof Player || cel instanceof EnderCrystal) && this.plugin.panelAktywny(CheckType.WALLHIT) && Pajeczyna.zaslania(this.plugin, p, str, a, cel)) {
+            typ = CheckType.WALLHIT;
+            // cios jest zablokowany zawsze, od pierwszego razu; liczy sie dopiero powtorka
+            zle = (slad(s.pajeczyny, 60000L) >= przezSiec ? "" : "?") + (cel instanceof Player ? "bije gracza przez pajęczynę" : "niszczy kryształ przez pajęczynę");
         }
         if (zle == null && this.zasady.odmow(p, a, "bije")) { e.setCancelled(true); return; }
         if (zle == null || this.test(p, typ, zle)) return;
@@ -232,18 +239,36 @@ public final class Ciosy implements Listener {
         this.trigger(p, s, c.spust, ile);
         if (pw == null || !this.plugin.panelAktywny(CheckType.AIM) || this.test(p, CheckType.AIM, pw)) return;
         s.aimIle = now - s.aimMs < 180000L ? s.aimIle + 1 : 0;
-        this.zablokuj(s, CheckType.AIM, naIle(kf.aimBlokada, kf.aimBlokada2, s.aimIle));
+        long naIle = naIle(kf.aimBlokada, kf.aimBlokada2, s.aimIle);
         s.aimMs = now;
-        this.zglos(p, CheckType.AIM, pw);
+        this.zlapany(p, s, CheckType.AIM, pw, ile, naIle, kf, now);
+    }
+
+    /**
+     * Jedna i ta sama aura raz wyglada jak AimAssist, raz jak TriggerBot, a raz jak KillAura, zaleznie od tego, co akurat robi
+     * przeciwnik. Osobno zaden licznik nie doszedlby do bana, dlatego dowody sie sumuja: pierwsze wykrycie ma swoja nazwe, a kazde
+     * kolejne w ciagu 3 minut liczy sie jako KillAura. "Waga" to czesc pelnego dowodu (po wykryciu wystarczaja slabsze).
+     */
+    private void zlapany(Player p, Stan s, CheckType t, String pw, double waga, long naIle, pl.bellhub.ac.KonfigAC kf, long now) {
+        if (kf.auraRazem > 0 && now - s.razemMs < 180000L && this.plugin.panelAktywny(CheckType.AIMLOCK)) {
+            s.razem += waga;
+            if (s.razem >= 0.999) {
+                s.razem -= 1.0;
+                t = CheckType.AIMLOCK;
+            }
+        } else s.razem = 0.0;
+        s.razemMs = now;
+        this.zablokuj(s, t, naIle);
+        this.zglos(p, t, pw);
     }
 
     /** Aura z plynna kamera: obraca sie za celem bez ludzkiego opoznienia i bije co do ticku, gdy tylko moze. */
     private boolean obaNaraz(Player p, Stan s, Celownik c, pl.bellhub.ac.KonfigAC kf, long now) {
         double slad = c.obaNaraz(kf.auraSkok);
-        if (slad < kf.auraPewnosc || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return false;
+        if (slad < 0.75 * kf.auraPewnosc || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return false;
         long ile = (long) (kf.skokBlokada * 1000.0);
         // najpierw tylko zabieramy ciosy, a do bana liczymy dopiero dwa razy mocniejszy slad (albo powtorke w ciagu 3 minut)
-        boolean pewne = slad >= 2.0 * kf.auraPewnosc || now - s.obaMs < 180000L;
+        boolean pewne = slad >= 2.0 * kf.auraPewnosc || slad >= kf.auraPewnosc && now - Math.max(s.obaMs, kf.auraRazem > 0 ? s.razemMs : 0L) < 180000L;
         if (!pewne && now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK) {
             if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
             return true;
@@ -263,7 +288,7 @@ public final class Ciosy implements Listener {
     /** Na ile zabrac ciosy po policzonym wykryciu aury: kto po nim gra na niej dalej, traci je za kazdym razem na dluzej. */
     private long kolejna(Stan s, pl.bellhub.ac.KonfigAC kf, long now) {
         s.auraIle = now - s.auraMs < 180000L ? s.auraIle + 1 : 0;
-        s.auraMs = now;
+        s.auraMs = s.razemMs = now;
         return naIle(kf.triggerBlokada, kf.triggerBlokada2, s.auraIle);
     }
 
@@ -343,9 +368,8 @@ public final class Ciosy implements Listener {
         if (pw == null || this.test(p, CheckType.TRIGGERBOT, pw)) return;
         long now = System.currentTimeMillis();
         s.triggerIle = now - s.triggerMs < 180000L ? s.triggerIle + 1 : 0;
-        this.zablokuj(s, CheckType.TRIGGERBOT, naIle(kf.triggerBlokada, kf.triggerBlokada2, s.triggerIle));
         s.triggerMs = now;
-        this.zglos(p, CheckType.TRIGGERBOT, pw);
+        this.zlapany(p, s, CheckType.TRIGGERBOT, pw, ile, naIle(kf.triggerBlokada, kf.triggerBlokada2, s.triggerIle), kf, now);
     }
 
     private boolean test(Player p, CheckType t, String pw) {

@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 12;
+    static final int WERSJA = 13;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia ogólne.
@@ -52,7 +52,7 @@ final class Szablony {
         # Do wiadomości możesz wstawić: {gracz} {check} {powod} {ping} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Do komend możesz wstawić: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 12
+        wersja-configu: 13
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -81,8 +81,9 @@ final class Szablony {
             oddaj-od: 2                 # od tylu zignorowanych odrzutów serwer sam odpycha gracza (0 = nigdy)
             czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarł do gracza
             ban: { banowac: false }
-          wallhit:                      # bije przez ścianę
+          wallhit:                      # bije przez ścianę albo przez pajęczynę
             wlaczony: true
+            ciosy-przez-pajeczyne: 2    # każdy cios przez pajęczynę jest blokowany od razu, a od tylu w ciągu minuty liczy się wykrycie (0 = nie sprawdza)
             ban: { banowac: false }
           multitask:                    # bije w trakcie jedzenia albo z otwartą skrzynia
             wlaczony: true
@@ -106,6 +107,7 @@ final class Szablony {
             pewnosc-aury: 0.7           # kilka śladów aury naraz: reakcja celownika, rytm ciosów, kamera w skoku, sprint tuż przed ciosem; więcej = trzeba dłuższych dowodów (ludzie: 0)
             pewnosc-kamery: 1.0         # kamera wyrównuje każdy skok i bieg dookoła celu co do ticku; więcej = trzeba dłuższych dowodów (ludzie: najwyżej 0.8)
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
+            wspolny-licznik: 1          # 1 = AimAssist i TriggerBot złapane drugi raz w ciągu 3 minut liczą się do bana jako KillAura, 0 = każdy osobno
             proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
             ban: { banowac: true }
           aim:                          # aim assist: celownik prowadzony przez program
@@ -307,7 +309,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w każdym ticku: uwzględnia odrzut, wybuchy,
         # slime, lód, efekty, drabiny i ping. Poniżej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 12
+        wersja-configu: 13
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -472,6 +474,8 @@ final class Szablony {
             po-ilu-odrzutach: 4         # po tylu zignorowanych odrzutach alert
             oddaj-od: 2                 # od tylu zignorowanych odrzutów serwer sam odpycha gracza (0 = nigdy)
             czas-na-reakcje-ms: 450     # tyle czasu od chwili, gdy odrzut dotarł do gracza
+          wallhit:
+            ciosy-przez-pajeczyne: 2    # każdy cios przez pajęczynę jest blokowany od razu, a od tylu w ciągu minuty liczy się wykrycie (0 = nie sprawdza)
           crystal:
             zapas-zasiegu: 0.15         # o ile kratek dalej niż normalnie można zniszczyć kryształ
           aimlock:
@@ -482,6 +486,7 @@ final class Szablony {
             pewnosc-aury: 0.7           # kilka śladów aury naraz: reakcja celownika, rytm ciosów, kamera w skoku, sprint tuż przed ciosem; więcej = trzeba dłuższych dowodów (ludzie: 0)
             pewnosc-kamery: 1.0         # kamera wyrównuje każdy skok i bieg dookoła celu co do ticku; więcej = trzeba dłuższych dowodów (ludzie: najwyżej 0.8)
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
+            wspolny-licznik: 1          # 1 = AimAssist i TriggerBot złapane drugi raz w ciągu 3 minut liczą się do bana jako KillAura, 0 = każdy osobno
             proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
           aim:
             max-blad-stopni: 0.35       # celownik trzymany na graczu dokładniej niż tyle = cheat (ludzie: od 0.6 w górę)

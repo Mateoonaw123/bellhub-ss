@@ -104,6 +104,7 @@ public final class Pakiety implements Listener {
         public double przysp;                       // KLIK: o ile gracz tuz przed nim przyspieszyl sam z siebie (wcisniete klawisze)
         public double px, py, pz;                   // BLINK: gdzie stal, zanim przestal nadawac; KOP: gdzie stal wedlug ostatniego ruchu
         public double qx, qy, qz;                   // KOP: gdzie stal jeden ruch wczesniej
+        double znane = Double.NaN;                  // ATAK: wszystko, co serwer wyslal przed ta chwila, klient juz na pewno widzial
         public volatile boolean odRazuPrzerwal;     // KOP_START: w tej samej chwili przerwal to kopanie
         public boolean wOknie;                      // klikal w oknie i jeszcze go nie zamknal, a zwykla gra z otwartym oknem nie bije i nie kopie
         public int ile;
@@ -299,6 +300,7 @@ public final class Pakiety implements Listener {
                 a.wOknie = this.poKliku >= 0 && ms - this.klikMs < 10000L;
                 a.px = this.x; a.py = this.y; a.pz = this.z;
                 a.qx = this.qx; a.qy = this.qy; a.qz = this.qz;
+                a.znane = this.falszywePongi ? Double.NaN : this.pongWyslany;
             }
             if (t != Typ.KLIK && this.klatka.sloty > 0 && this.klatka.slotTeraz != this.klatka.slotPrzed) this.klatka.naInnym = true;
             return a;
@@ -346,7 +348,10 @@ public final class Pakiety implements Listener {
             }
             this.nawyki(k);
             this.powrot(k, ms);
-            if (znacznik) this.bezObrotu.clear();
+            if (znacznik) {
+                if (k.koniec) for (Akcja a : this.bezObrotu) a.bezObrotu = true;
+                this.bezObrotu.clear();
+            }
             else if (this.bezObrotu.size() > 40) this.bezObrotu.clear();
             this.yawKlatki = this.yaw;
             this.pitchKlatki = this.pitch;
@@ -734,7 +739,10 @@ public final class Pakiety implements Listener {
                 if (p == null) { k.pierwszyStart = a; k.starty = 1; }
                 else if (p.x != bx || p.y != by || p.z != bz) ++k.starty;
                 this.ostStart = a;
-            } else a.zrodlo = this.ostStart;
+            } else {
+                a.zrodlo = this.ostStart;
+                this.skopal(bx, by, bz, ms);
+            }
             this.bezObrotu.add(a);
             this.dodaj(a);
         }
@@ -913,6 +921,49 @@ public final class Pakiety implements Listener {
 
         /** Czy klient na pewno nie wie jeszcze o tym, co serwer wyslal w tej chwili (nie odpowiedzial na zadne pozniejsze pytanie). */
         boolean nieWie(long wyslane) { return this.pongWyslany < wyslane; }
+
+        /** Pajeczyny, ktore pojawily sie niedawno: miejsce i chwila, w ktorej serwer wyslal je klientowi. */
+        private final Map<Long, Long> pajeczyny = new ConcurrentHashMap<Long, Long>();
+
+        /** Bloki, ktore klient przed chwila skopal do konca. */
+        private final Map<Long, Long> skopane = new ConcurrentHashMap<Long, Long>();
+        /** Nie wiemy, kiedy klient dostaje nowe pajeczyny (nieznana wersja serwera). */
+        volatile boolean bezPajeczyn;
+
+        private void skopal(int x, int y, int z, long ms) {
+            if (this.skopane.size() > 50) this.skopane.values().removeIf(t -> ms - t > 5000L);
+            this.skopane.put(miejsce(x, y, z), ms);
+        }
+
+        private static long miejsce(int x, int y, int z) { return (x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL; }
+
+        /** Serwer wyslal klientowi nowa pajeczyne w tym miejscu. */
+        public void pajeczyna(int x, int y, int z, long ms) {
+            if (this.pajeczyny.size() > 300) this.pajeczyny.values().removeIf(t -> ms - t > 10000L);
+            if (this.pajeczyny.putIfAbsent(miejsce(x, y, z), ms) == null) this.ostPajeczyna = ms;
+        }
+
+        private volatile long ostPajeczyna;
+
+        /** Czy ktoras nowa pajeczyna mogla jeszcze nie dojsc do klienta. */
+        boolean swiezaPajeczyna(long ms) {
+            long t = this.ostPajeczyna;
+            return t != 0L && ms - t < 3000L && (this.falszywePongi || Double.isNaN(this.pongWyslany) ? ms - t < 300L + 2L * Math.max(0, this.pingMax) : this.pongWyslany < t + 100.0);
+        }
+
+        /** Serwer wyslal klientowi, ze w tym miejscu jest teraz cos innego. */
+        public void bezPajeczyny(int x, int y, int z) { if (!this.pajeczyny.isEmpty()) this.pajeczyny.remove(miejsce(x, y, z)); }
+
+        /** Czy w chwili tego ciosu klient na pewno mial juz te pajeczyne u siebie. */
+        boolean znaPajeczyne(Akcja a, int x, int y, int z) {
+            long m = miejsce(x, y, z);
+            Long t = this.skopane.get(m);
+            if (t != null && a.ms - t < 600L + 2L * Math.max(0, this.pingMax)) return false;       // u siebie juz ja skopal, a serwer jeszcze liczy
+            t = this.pajeczyny.get(m);
+            if (t == null) return true;
+            if (!Double.isNaN(a.znane)) return a.znane > t;
+            return a.ms - t > 300L + 2L * Math.max(0, this.pingMax);
+        }
 
         /** Ile tickow ponad norme przybylo od ostatniego pytania (tylko starsze wersje gry). */
         int nadmiarTickow() { return this.nadmiar.getAndSet(0); }
@@ -1164,6 +1215,7 @@ public final class Pakiety implements Listener {
             } catch (ReflectiveOperationException brak) { wy = null; }
             this.wybuch = wy;
             this.inne = new Protokol.Pola(cl, p);
+            this.bloki(cl, g);
             Class<?> odr = null;
             try { odr = Class.forName(g + "ClientboundRespawnPacket", true, cl); } catch (ClassNotFoundException brak) { }
             this.odrodzenie = odr;
@@ -1172,6 +1224,48 @@ public final class Pakiety implements Listener {
                 Class<?> o = klasa(cl, n);
                 if (o != null) this.okna.add(o);
             }
+        }
+
+        // zmiany blokow wysylane do klienta: interesuja nas tylko pajeczyny
+        private Class<?> zmianaBloku, zmianaBlokow;
+        private Field zbPoz, zbStan, zsSekcja, zsMiejsca, zsStany;
+        private Object stanPajeczyny;
+
+        private void bloki(ClassLoader cl, String g) {
+            try {
+                Object pajeczyna = Class.forName("net.minecraft.world.level.block.Blocks", true, cl).getField("COBWEB").get(null);
+                this.stanPajeczyny = m(pajeczyna.getClass(), "defaultBlockState").invoke(pajeczyna);
+                Class<?> a = Class.forName(g + "ClientboundBlockUpdatePacket", true, cl), b = Class.forName(g + "ClientboundSectionBlocksUpdatePacket", true, cl);
+                this.zbPoz = f(a, "pos"); this.zbStan = f(a, "blockState");
+                this.zsSekcja = f(b, "sectionPos"); this.zsMiejsca = f(b, "positions"); this.zsStany = f(b, "states");
+                this.zmianaBloku = a; this.zmianaBlokow = b;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException brak) { this.zmianaBloku = this.zmianaBlokow = null; }
+        }
+
+        /** Czy da sie sledzic nowe pajeczyny. Bez tego nie wiadomo, czy gracz juz je widzi, wiec ciosow przez nie nie oceniamy. */
+        boolean znaPajeczyny() { return this.zmianaBloku != null; }
+
+        /** Zapisuje pajeczyny, ktore serwer wlasnie postawil albo zabral u klienta. */
+        void bloki(Object o, Strumien s, long ms) {
+            Class<?> c = o.getClass();
+            if (c != this.zmianaBloku && c != this.zmianaBlokow) return;
+            try {
+                if (c == this.zmianaBloku) {
+                    Object p = this.zbPoz.get(o);
+                    this.blok(s, this.zbStan.get(o), (Integer) this.px.invoke(p), (Integer) this.py.invoke(p), (Integer) this.pz.invoke(p), ms);
+                    return;
+                }
+                Object sekcja = this.zsSekcja.get(o);
+                int x = (Integer) this.px.invoke(sekcja) << 4, y = (Integer) this.py.invoke(sekcja) << 4, z = (Integer) this.pz.invoke(sekcja) << 4;
+                short[] gdzie = (short[]) this.zsMiejsca.get(o);
+                Object[] stany = (Object[]) this.zsStany.get(o);
+                for (int i = 0; i < gdzie.length; ++i) this.blok(s, stany[i], x + (gdzie[i] >>> 8 & 15), y + (gdzie[i] & 15), z + (gdzie[i] >>> 4 & 15), ms);
+            } catch (ReflectiveOperationException | RuntimeException e) { this.zmianaBloku = this.zmianaBlokow = null; }
+        }
+
+        private void blok(Strumien s, Object stan, int x, int y, int z, long ms) {
+            if (stan == this.stanPajeczyny) s.pajeczyna(x, y, z, ms);
+            else s.bezPajeczyny(x, y, z);
         }
 
         private static Class<?> klasa(ClassLoader cl, String n) {
@@ -1291,6 +1385,8 @@ public final class Pakiety implements Listener {
                 int nr = this.k.pingId.getInt(o);
                 if ((nr & 0xFFF00000) == 0x5AC00000) this.s.ping(nr, ms);
             }
+            if (this.k.znaPajeczyny()) this.k.bloki(o, this.s, ms);
+            else this.s.bezPajeczyn = true;
             boolean wybuch = this.k.odrzut != null && o.getClass() == this.k.wybuch;
             double[] v = wybuch ? this.k.wybuch(o) : this.k.odrzut != null && o.getClass() == this.k.odrzut ? this.k.odrzut(o, this.ja) : null;
             int nrOdrzutu = v == null ? -1 : this.s.odrzutWyslany(v[0], v[1], v[2], wybuch, ms);

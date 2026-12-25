@@ -566,20 +566,25 @@ public final class CombatCheck implements Listener {
    }
 
    private List<BoundingBox> playerHitboxBoxes(Player var1, Player var2) {
+      return gdzieWidzi(this.plugin, var1, var2);
+   }
+
+   /** Wszystkie miejsca, w ktorych bijacy mogl widziec cel w chwili ciosu. */
+   static List<BoundingBox> gdzieWidzi(Vexorac plugin, Player var1, Player var2) {
       ArrayList var3 = new ArrayList();
       long var4 = System.currentTimeMillis();
       // gra podaje ping usredniony z ostatniej minuty, wiec liczy sie tez najmniejszy i najwiekszy zmierzony przed chwila
-      Pakiety.Strumien str = this.plugin.pakiety() == null ? null : this.plugin.pakiety().strumien(var1);
+      Pakiety.Strumien str = plugin.pakiety() == null ? null : plugin.pakiety().strumien(var1);
       int naj = str == null ? -1 : str.pingMin(var4);
       long odPing = naj < 0 ? var1.getPing() : Math.min(naj, var1.getPing());
-      long doPing = Math.max(odPing, Math.min(this.plugin.ping(var1), odPing + 300L));
+      long doPing = Math.max(odPing, Math.min(plugin.ping(var1), odPing + 300L));
       long var6 = var4 - (odPing + doPing) / 2L - 100L;
       long var8 = var4 - doPing - 210L;
       long var10 = var4 - odPing + 10L;
       BoundingBox var12 = null;
       long var13 = Long.MAX_VALUE;
 
-      for (PlayerData.Snapshot var16 : this.plugin.data(var2).history) {
+      for (PlayerData.Snapshot var16 : plugin.data(var2).history) {
          if (var16.timeMs() >= var8 && var16.timeMs() <= var10) {
             var3.add(var16.box());
          }

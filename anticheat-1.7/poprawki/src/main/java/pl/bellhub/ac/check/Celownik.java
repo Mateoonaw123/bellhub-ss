@@ -60,6 +60,7 @@ public final class Celownik {
     final Zegarek spust = new Zegarek();
     final Skok skok = new Skok();
     final Bok bok = new Bok();
+    final Zwroty zwroty = new Zwroty();
 
     /**
      * Ciosy w czasie liczone na dwa sposoby naraz: tak, jak padly, i tak, jak zdecydowal o nich program, ktory przed ciosem
@@ -173,12 +174,14 @@ public final class Celownik {
             }
             if (!licz || skok || !k.ciagla || this.poprz == null || d < 1.0 || d > 6.5) {
                 this.reakcja.przerwa();
+                this.zwroty.przerwa();
                 this.klej.przerwa();
                 this.trzyma.przerwa();
                 this.plynie.przerwa();
             } else {
                 double teraz = kat(this.cx, this.cz, k.x, k.z), bezCelu = kat(this.pcx, this.pcz, k.x, k.z), przed = kat(this.pcx, this.pcz, this.poprz.x, this.poprz.z);
                 this.reakcja.tick(k.yaw, teraz, bezCelu, przed);
+                this.zwroty.tick(k, Sledzenie.wrap(teraz - bezCelu), Sledzenie.wrap(bezCelu - przed), this.cx, this.cz, this.pcx, this.pcz, this.tx, this.tz);
                 ++this.probek;
                 boolean trzeci = !Double.isNaN(this.ppcx);
                 this.klej.tick(k.yaw, Sledzenie.wrap(teraz - bezCelu), teraz, bezCelu, trzeci ? kat(this.ppcx, this.ppcz, k.x, k.z) : bezCelu,
@@ -285,7 +288,7 @@ public final class Celownik {
      */
     double obaNaraz(double pewnoscSkoku) {
         double[] w = {this.reakcja.ile() < 100 ? 0.0 : this.pewnoscReakcji / 9.0, Math.max(this.spust.suma() / 10.0, this.spust.rytm() / 6.0), Math.max(this.skok.slad(), this.bok.slad()), this.spust.puszcza() / 7.0};
-        double suma = 0.0, sam = Math.max(this.skok.sam(), this.bok.sam()) / pewnoscSkoku;
+        double suma = 0.0, sam = Math.max(Math.max(this.skok.sam(), this.bok.sam()), this.zwroty.slad() / 1.4) / pewnoscSkoku;
         int ile = 0;
         for (int i = 0; i < w.length; ++i) {
             if (w[i] < OD_ILU[i]) continue;
@@ -294,7 +297,8 @@ public final class Celownik {
         }
         suma = ile >= 2 ? 0.7 * suma : 0.0;
         // reakcja celownika i rytm ciosow razem: sprawdzone najdluzej, wiec wystarcza slabsze
-        if (w[0] >= 1.5 / 9.0 && w[1] >= 0.2) suma = Math.max(suma, w[0] + w[1]);
+        double patrzy = Math.max(w[0], this.zwroty.slad() - 0.3);      // cztery udane zwroty z rzedu to jeszcze przypadek
+        if (patrzy >= 1.5 / 9.0 && w[1] >= 0.2) suma = Math.max(suma, patrzy + w[1]);
         return Math.max(suma, sam >= 1.0 ? 0.7 * sam : 0.0);
     }
 
@@ -307,6 +311,7 @@ public final class Celownik {
         this.spust.reset();
         this.skok.reset();
         this.bok.reset();
+        this.zwroty.reset();
     }
 
     private void reset() {
@@ -467,6 +472,64 @@ public final class Celownik {
         private static double jeden(double b) { return Math.max(0.0, (0.1 - b) / 0.05); }
 
         String stan() { return String.format(java.util.Locale.US, "%.2f, wcześniej %.2f", this.blad, this.poprzedni); }
+    }
+
+    /**
+     * Przeciwnik nagle zmienia kierunek, a celownik ani na chwile z niego nie schodzi. Czlowiek zauwaza zwrot dopiero po
+     * 2-5 tickach i przez ten czas celuje obok (najlepszy utrzymuje sie na celu przy co drugim zwrocie), program prawie nigdy.
+     * Licza sie tylko zwroty, po ktorych kamera bez poprawki zeszlaby z przeciwnika.
+     */
+    static final class Zwroty {
+        private static final int OKNO = 6;
+        private static final double UTRZYMAL = 0.5, ZGUBIL = -1.9;
+        private double srednio, stad;           // jak szybko cel ostatnio uciekal w bok (stopnie na tick); kamera, ktora nie zauwazyla zwrotu
+        private int od = 99, ciag;
+        private boolean caly, trudny;
+        private double suma;
+        int dobrych, wszystkich;
+
+        void przerwa() { this.ciag = 0; this.od = 99; this.srednio = 0.0; }
+        void reset() { this.przerwa(); this.suma = 0.0; }
+
+        /** @param ruch o ile stopni przesunal sie sam cel; @param wlasny o ile przesunal sie obraz przez ruch gracza; @param cele pary (x, z): gdzie program mogl widziec cel */
+        void tick(Klatka k, double ruch, double wlasny, double... cele) {
+            ++this.ciag;
+            this.stad += wlasny;
+            if (this.ciag > 4 && Math.abs(this.srednio) > 1.5 && Math.abs(ruch) > 0.7 && ruch * this.srednio < 0.0) {
+                this.koniec();
+                this.od = 0;
+                this.stad = k.yaw;
+                this.caly = true;
+                this.trudny = false;
+                this.srednio = ruch;
+            } else this.srednio += 0.4 * (ruch - this.srednio);
+            if (this.od >= OKNO) return;
+            this.caly &= trafia(k, k.yaw, cele);
+            this.trudny |= !trafia(k, this.stad, cele);
+            if (++this.od == OKNO) this.koniec();
+        }
+
+        private void koniec() {
+            if (this.od < 3 || this.od > OKNO) return;
+            this.od = 99;
+            if (!this.trudny) return;
+            ++this.wszystkich;
+            if (this.caly) ++this.dobrych;
+            this.suma = Math.max(0.0, Math.min(14.0, this.suma + (this.caly ? UTRZYMAL : ZGUBIL)));
+        }
+
+        private static boolean trafia(Klatka k, double yaw, double[] cele) {
+            double r = Math.toRadians(yaw), dx = -Math.sin(r), dz = Math.cos(r);
+            for (int c = 0; c < cele.length; c += 2) for (int i = 0; i < 2; ++i) {
+                double x = cele[c] - (i == 0 ? k.x : k.px), z = cele[c + 1] - (i == 0 ? k.z : k.pz);
+                double a = (x - 0.3) / dx, b = (x + 0.3) / dx, e = (z - 0.3) / dz, f = (z + 0.3) / dz;
+                if (Math.max(0.0, Math.max(Math.min(a, b), Math.min(e, f))) <= Math.min(Math.max(a, b), Math.max(e, f))) return true;
+            }
+            return false;
+        }
+
+        double slad() { return this.suma / 7.0; }
+        String stan() { return String.format(java.util.Locale.US, "%.2f (%d z %d)", this.slad(), this.dobrych, this.wszystkich); }
     }
 
     /** Jak daleko od srodka celu jest celownik, gdy cel szybko ucieka w bok. */
