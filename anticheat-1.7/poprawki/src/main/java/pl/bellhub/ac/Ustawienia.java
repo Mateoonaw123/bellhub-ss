@@ -200,6 +200,17 @@ public final class Ustawienia {
         return v == null ? p.fabryczna : v;
     }
 
+    /** Liczby i przelaczniki inne niz fabryczne (do nagran walk). Bez komend, tekstow i linkow. */
+    public List<String> zmienione() {
+        List<String> w = new ArrayList<String>();
+        for (Pole p : this.pola.values()) {
+            if (p.plik != null || p.rodzaj == Rodzaj.TEKST || p.tajne || p.fabryczna == null) continue;
+            String teraz = tekst(p, this.teraz(p)), fabryczna = tekst(p, p.fabryczna);
+            if (!teraz.equals(fabryczna)) w.add(p.krotka() + " = " + teraz + " (fabrycznie " + fabryczna + ")");
+        }
+        return w;
+    }
+
     /** Wartosc do pokazania graczowi. */
     static String tekst(Pole p, Object v) {
         if (v == null || v.toString().isBlank()) return p.rodzaj == Rodzaj.TEKST ? "brak" : "jak ogólne";

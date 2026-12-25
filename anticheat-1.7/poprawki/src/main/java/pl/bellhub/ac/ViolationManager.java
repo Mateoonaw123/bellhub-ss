@@ -594,6 +594,13 @@ public final class ViolationManager {
         int prog = this.progBan(checkType);
         KonfigAC kcfg = this.plugin.konfigAC();
         boolean banuje = kcfg == null || kcfg.banujeFor(checkType);  // per-check: czy w ogole banowac
+        pl.bellhub.ac.check.Nagranie nag = this.plugin.nagranie(player);
+        if (nag != null) {
+            // nagrywany gracz ma osobny licznik i nie dostaje zadnej kary, zeby walka nagrala sie do konca
+            this.alertSpec(player, checkType, nag.policz(checkType, powod, prog, this.wygasMs(checkType), banuje), prog, powod, true);
+            this.historiaDetal(player, checkType, powod, 0.0, false, false);
+            return false;
+        }
         // OSOBNY licznik per cheat + wygasanie: dolicz 1 do VL TEGO typu (po uwzglednieniu wygasniecia)
         double cur = this.vlTeraz(id, checkType, now);
         double nowy = Math.min(prog, cur + 1.0);
@@ -664,6 +671,11 @@ public final class ViolationManager {
     /** JEDYNA droga do automatycznego bana (licznik X/5 i potwierdzony lot). */
     private boolean zbanuj(Player player, PlayerData playerData, CheckType checkType, String opis, String powod, int prog, String wlasnaKomenda, Component ogloszenie) {
         UUID id = player.getUniqueId();
+        pl.bellhub.ac.check.Nagranie nag = this.plugin.nagranie(player);
+        if (nag != null) {
+            nag.ban(checkType);
+            return false;
+        }
         if (player.hasPermission("vexorac.noban")) {
             this.naglosnij(player.getName() + " miałby teraz bana (" + opis + "), ale ma uprawnienie vexorac.noban");
             EnumMap<CheckType, double[]> vm = this.vlBan.get(id);
@@ -956,6 +968,8 @@ public final class ViolationManager {
     /** Zablokowany ruch, ktory widac na alertach, ale ktory NIE liczy sie do bana (np. pojedyncze cofniecie). */
     public void blokada(Player player, PlayerData playerData, CheckType checkType, String powod) {
         if (playerData == null || playerData.banned || Vexorac.bypass((Permissible) player)) return;
+        pl.bellhub.ac.check.Nagranie nag = this.plugin.nagranie(player);
+        if (nag != null) nag.zablokowano(checkType, powod);
         KonfigAC k = this.plugin.konfigAC();
         if (k != null && !k.alertKazdaBlokada) return;
         long now = System.currentTimeMillis();
@@ -1087,7 +1101,7 @@ public final class ViolationManager {
     }
 
     private void punish(Player player, PlayerData playerData, CheckType checkType2, Settings.CheckSettings checkSettings, double d) {
-        if (checkSettings.punishments.isEmpty() || !player.getName().matches("[A-Za-z0-9_.]{1,16}")) {
+        if (checkSettings.punishments.isEmpty() || this.plugin.nagranie(player) != null || !player.getName().matches("[A-Za-z0-9_.]{1,16}")) {
             return;
         }
         Set set = playerData.punished.computeIfAbsent(checkType2, checkType -> new HashSet());

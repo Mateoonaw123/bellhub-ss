@@ -16,6 +16,7 @@ public final class Celownik {
 
     // --- watek sieci ---
     volatile int cel = -1;
+    volatile Nagranie zapis;        // nagranie walki (/ac nagraj) albo null
     private final ConcurrentLinkedQueue<Klatka> klatki = new ConcurrentLinkedQueue<Klatka>();
     private final ConcurrentLinkedQueue<Wyslany> wyslane = new ConcurrentLinkedQueue<Wyslany>();
     private long numer, znany;
@@ -23,11 +24,13 @@ public final class Celownik {
     /** Serwer wyslal klientowi nowe miejsce celu. Zwraca numer pytania, ktore trzeba wyslac zaraz za nim. */
     int wyslano(int tick) {
         this.wyslane.add(new Wyslany(++this.numer, tick));
+        if (this.zapis != null) this.zapis.pisz('x', System.currentTimeMillis(), tick, this.numer & 0xFFFFFL);
         return (int) (this.numer & 0xFFFFF);
     }
 
     /** Klient odpowiedzial, czyli wszystko do tego numeru juz widzi. */
     void potwierdzono(int nr) {
+        if (this.zapis != null) this.zapis.pisz('y', System.currentTimeMillis(), nr);
         long n = this.numer & ~0xFFFFFL | nr;
         if (n > this.numer) n -= 0x100000L;
         this.znany = Math.max(this.znany, n);
@@ -304,6 +307,8 @@ public final class Celownik {
 
     /** Od ilu slad w ogole sie liczy (najwiecej u czystych graczy przez 2 minuty: rytm 0.5, skok 1.3, sprint 0.4, ale nigdy naraz). */
     private static final double[] OD_ILU = {1.5 / 9.0, 0.4, 0.3, 0.45};
+
+    double pewnosc() { return this.pewnoscReakcji / 9.0; }
 
     /** Po policzonym wykryciu oba slady zbieramy od nowa. */
     void policzOba() {

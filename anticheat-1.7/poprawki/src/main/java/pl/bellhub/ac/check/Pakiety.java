@@ -177,6 +177,7 @@ public final class Pakiety implements Listener {
 
         public int odrzutWyslany(double vx, double vy, double vz, boolean dodaje, long ms) {
             Odrzut o = new Odrzut(this.nrOdrzutu = this.nrOdrzutu + 1 & 0xFFFFF, vx, vy, vz, dodaje, ms);
+            if (this.zapis != null) this.zapis.pisz('v', ms, vx, vy, vz, dodaje, o.nr);
             this.wDrodze.add(o);
             this.odrzuty.add(o);
             while (this.wDrodze.size() > 100) this.wDrodze.poll();
@@ -186,6 +187,7 @@ public final class Pakiety implements Listener {
 
         /** Klient odpowiedzial na pytanie po odrzucie: ten i wszystkie wczesniejsze juz go popchnely. */
         public void odrzutDoszedl(int nr, long ms) {
+            if (this.zapis != null) this.zapis.pisz('V', ms, nr);
             boolean jest = false;
             for (Odrzut o : this.wDrodze) jest |= o.nr == nr;
             if (!jest) return;
@@ -216,6 +218,8 @@ public final class Pakiety implements Listener {
 
         /** Celownik w walce (aim assist). */
         final Celownik celownik = new Celownik();
+        /** Nagranie walki (/ac nagraj) albo null. */
+        volatile Nagranie zapis;
         /** Pakiety, ktorych zwykla gra nie wysyla; to, co znalazl watek sieciowy, odbiera watek glowny. */
         final Protokol protokol;
         final ConcurrentLinkedQueue<Protokol.Zly> zle = new ConcurrentLinkedQueue<Protokol.Zly>();
@@ -505,6 +509,7 @@ public final class Pakiety implements Listener {
 
         /** @return false = ten ruch jest nadprogramowy (drugi w jednym ticku) i serwer nie powinien go w ogole dostac */
         public boolean ruch(boolean maPoz, double nx, double ny, double nz, boolean maObrot, float nyaw, float npitch, boolean naZiemi, long ms) {
+            if (this.zapis != null) this.zapis.pisz('r', ms, maPoz, nx, ny, nz, maObrot, nyaw, npitch, naZiemi);
             this.czas(ms);
             if (!(maPoz && nx == this.x && ny == this.y && nz == this.z)) this.paczkaRuchow(ms);      // powtorzona pozycja to klikniecie u starszej gry
             for (Odrzut o; (o = this.przedRuchem.poll()) != null; ) o.doszedl = ms;
@@ -602,6 +607,7 @@ public final class Pakiety implements Listener {
         }
 
         public void machniecie(long ms) {
+            if (this.zapis != null) this.zapis.pisz('m', ms);
             this.czas(ms);
             ++this.klatka.machniecia;
         }
@@ -609,9 +615,13 @@ public final class Pakiety implements Listener {
         /** Kiedy klient ostatnio powiedzial, ze rozwija elytre (0 = jeszcze nigdy). */
         volatile long rozwinalElytre;
 
-        public void rozwija(long ms) { this.rozwinalElytre = ms; }
+        public void rozwija(long ms) {
+            if (this.zapis != null) this.zapis.pisz('e', ms);
+            this.rozwinalElytre = ms;
+        }
 
         public void koniecTicku(long ms) {
+            if (this.zapis != null) this.zapis.pisz('t', ms);
             this.luka(ms);
             this.ostMs = ms;
             this.celuj(!this.klatka.teleport);
@@ -621,6 +631,7 @@ public final class Pakiety implements Listener {
 
         /** Serwer wyslal teleport / obrot: klient odpowie na niego dodatkowym ruchem. */
         public void teleportWyslany() {
+            if (this.zapis != null) this.zapis.pisz('T', System.currentTimeMillis());
             this.teleporty.incrementAndGet();
             ++this.wyslaneTeleporty;
             this.teleportKiedy = System.currentTimeMillis();
@@ -636,10 +647,14 @@ public final class Pakiety implements Listener {
             return (this.teleporty.get() > 0 || a != null && a.wTeleporcie) && System.currentTimeMillis() - this.teleportKiedy < 3000L;
         }
 
-        public void obrotWyslany(long ms) { this.wolneDo = ms + 2000L; this.protokol.odNowa(false, ms); }
+        public void obrotWyslany(long ms) {
+            if (this.zapis != null) this.zapis.pisz('O', ms);
+            this.wolneDo = ms + 2000L; this.protokol.odNowa(false, ms);
+        }
 
         /** Potwierdzenie teleportu. Bez teleportu od serwera nic nie znaczy (cheat moglby tak wylaczyc liczenie ruchow). */
         public void teleport() {
+            if (this.zapis != null) this.zapis.pisz('A', System.currentTimeMillis());
             if (this.teleporty.get() <= 0) return;
             this.teleporty.decrementAndGet();
             this.teleportCzeka = true;
@@ -672,6 +687,7 @@ public final class Pakiety implements Listener {
         }
 
         public void blok(int bx, int by, int bz, int sciana, double hx, double hy, double hz, boolean wewnatrz, long ms) {
+            if (this.zapis != null) this.zapis.pisz('b', ms, bx, by, bz, sciana, hx, hy, hz, wewnatrz);
             this.czas(ms);
             this.burrow(ms);
             Klatka k = this.klatka;
@@ -692,6 +708,7 @@ public final class Pakiety implements Listener {
 
         /** Klient mowi, ze zaczal albo skonczyl sprint. */
         public void sprint(boolean start, long ms) {
+            if (this.zapis != null) this.zapis.pisz('s', ms, start);
             this.czas(ms);
             this.zglos(this.protokol.sprint(start, ms));
             this.biegnie = start;
@@ -702,11 +719,13 @@ public final class Pakiety implements Listener {
 
         /** Klient opuszcza tarcze (albo przestaje uzywac innego przedmiotu). */
         public void puszcza(long ms) {
+            if (this.zapis != null) this.zapis.pisz('p', ms);
             this.czas(ms);
             this.klatka.tarczaMs = ms;
         }
 
         public void uzycie(long ms) {
+            if (this.zapis != null) this.zapis.pisz('u', ms);
             this.czas(ms);
             ++this.klatka.uzycia;
             this.klatka.tarczaWrocila |= this.klatka.ciosPoTarczy && ms - this.klatka.tarczaMs <= NARAZ_MS;
@@ -714,6 +733,7 @@ public final class Pakiety implements Listener {
         }
 
         public void atak(int encja, long ms) {
+            if (this.zapis != null) this.zapis.pisz('a', ms, encja);
             this.czas(ms);
             Klatka k = this.klatka;
             Akcja a = this.nowa(Typ.ATAK, ms);
@@ -730,6 +750,7 @@ public final class Pakiety implements Listener {
         }
 
         public void kopanie(boolean start, int bx, int by, int bz, int sciana, long ms) {
+            if (this.zapis != null) this.zapis.pisz('k', ms, start, bx, by, bz, sciana);
             this.czas(ms);
             Klatka k = this.klatka;
             Akcja a = this.nowa(start ? Typ.KOP_START : Typ.KOP_STOP, ms);
@@ -749,12 +770,14 @@ public final class Pakiety implements Listener {
 
         /** Klient przerywa kopanie. Czlowiek robi to dopiero, gdy pusci przycisk albo spojrzy gdzie indziej. */
         public void przerywa(int bx, int by, int bz, long ms) {
+            if (this.zapis != null) this.zapis.pisz('q', ms, bx, by, bz);
             this.czas(ms);
             Akcja z = this.ostStart;
             if (z != null && z.klatka == this.klatka && ms - z.ms <= NARAZ_MS && z.x == bx && z.y == by && z.z == bz) z.odRazuPrzerwal = true;
         }
 
         public void slot(int s, long ms) {
+            if (this.zapis != null) this.zapis.pisz('l', ms, s);
             this.czas(ms);
             this.zglos(this.protokol.tenSamSlot(s, ms));
             Klatka k = this.klatka;
@@ -764,6 +787,7 @@ public final class Pakiety implements Listener {
         }
 
         public void swap(long ms) {
+            if (this.zapis != null) this.zapis.pisz('w', ms);
             this.czas(ms);
             this.dodaj(this.nowa(Typ.SWAP, ms));
         }
@@ -772,6 +796,7 @@ public final class Pakiety implements Listener {
 
         /** @param zabiera klikniecie, ktore cos zabiera ze slotu (nie: rozkladanie przeciaganiem i zbieranie dwuklikiem) */
         public void klik(int slot, int przycisk, boolean zwykly, boolean zabiera, long ms) {
+            if (this.zapis != null) this.zapis.pisz('c', ms, slot, przycisk, zwykly, zabiera);
             this.czas(ms);
             Klatka k = this.klatka;
             if (zabiera) {
@@ -796,6 +821,7 @@ public final class Pakiety implements Listener {
         }
 
         public void zamkniecie(long ms) {
+            if (this.zapis != null) this.zapis.pisz('z', ms);
             this.czas(ms);
             ++this.klatka.zamkniecia;
             this.poKliku = -1;
@@ -836,7 +862,10 @@ public final class Pakiety implements Listener {
         }
 
         /** Serwer wysyla ping o tym numerze. */
-        public void ping(int nr, long ms) { synchronized (this.pingi) { this.pingi[nr & 1023] = ms; } }
+        public void ping(int nr, long ms) {
+            if (this.zapis != null) this.zapis.pisz('i', ms, nr);
+            synchronized (this.pingi) { this.pingi[nr & 1023] = ms; }
+        }
 
         /**
          * Gracze na 1.16.5 nie znaja pingow: ViaBackwards odpowiada za nich od razu na serwerze. Taka odpowiedz nic nie
@@ -849,6 +878,7 @@ public final class Pakiety implements Listener {
         private long ostZywy, lukaKiedy;        // kiedy ostatnio takze keep-alive utknal w lagu
 
         public void pong(int nr, long ms) {
+            if (this.zapis != null) this.zapis.pisz('o', ms, nr);
             long w;
             synchronized (this.pingi) { w = this.pingi[nr & 1023]; }
             if (w == 0L) return;
@@ -867,9 +897,13 @@ public final class Pakiety implements Listener {
         }
 
         /** Wysylamy nasz keep-alive o tym numerze. */
-        public void zywyWyslany(int nr, long ms) { synchronized (this.zywe) { this.zywe[nr & 255] = ms; } }
+        public void zywyWyslany(int nr, long ms) {
+            if (this.zapis != null) this.zapis.pisz('I', ms, nr);
+            synchronized (this.zywe) { this.zywe[nr & 255] = ms; }
+        }
 
         public void zywy(int nr, long ms) {
+            if (this.zapis != null) this.zapis.pisz('J', ms, nr);
             long w;
             synchronized (this.zywe) { w = this.zywe[nr & 255]; }
             if (this.falszywePongi && w != 0L) this.odpowiedz(w, ms, 250L);
@@ -940,7 +974,9 @@ public final class Pakiety implements Listener {
         /** Serwer wyslal klientowi nowa pajeczyne w tym miejscu. */
         public void pajeczyna(int x, int y, int z, long ms) {
             if (this.pajeczyny.size() > 300) this.pajeczyny.values().removeIf(t -> ms - t > 10000L);
-            if (this.pajeczyny.putIfAbsent(miejsce(x, y, z), ms) == null) this.ostPajeczyna = ms;
+            if (this.pajeczyny.putIfAbsent(miejsce(x, y, z), ms) != null) return;
+            this.ostPajeczyna = ms;
+            if (this.zapis != null) this.zapis.pisz('+', ms, x, y, z);
         }
 
         private volatile long ostPajeczyna;
@@ -952,7 +988,10 @@ public final class Pakiety implements Listener {
         }
 
         /** Serwer wyslal klientowi, ze w tym miejscu jest teraz cos innego. */
-        public void bezPajeczyny(int x, int y, int z) { if (!this.pajeczyny.isEmpty()) this.pajeczyny.remove(miejsce(x, y, z)); }
+        public void bezPajeczyny(int x, int y, int z) {
+            if (this.pajeczyny.isEmpty() || this.pajeczyny.remove(miejsce(x, y, z)) == null) return;
+            if (this.zapis != null) this.zapis.pisz('-', System.currentTimeMillis(), x, y, z);
+        }
 
         /** Czy w chwili tego ciosu klient na pewno mial juz te pajeczyne u siebie. */
         boolean znaPajeczyne(Akcja a, int x, int y, int z) {

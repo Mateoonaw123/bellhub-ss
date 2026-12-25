@@ -157,6 +157,14 @@ implements Listener {
 
     private pl.bellhub.ac.check.Pakiety pakiety;
     private pl.bellhub.ac.check.Straz straz;
+    private final pl.bellhub.ac.check.Nagrania nagrania = new pl.bellhub.ac.check.Nagrania(this);
+
+    /** Nagrywanie walk (/ac nagraj). */
+    public pl.bellhub.ac.check.Nagrania nagrania() { return this.nagrania; }
+
+    /** Trwajace nagranie tego gracza albo null. */
+    public pl.bellhub.ac.check.Nagranie nagranie(Player p) { return this.nagrania.trwa(p); }
+
     /** Kolejnosc pakietow kazdego gracza (null, dopoki plugin nie jest aktywny). */
     public pl.bellhub.ac.check.Pakiety pakiety() { return this.pakiety; }
 
@@ -356,6 +364,7 @@ implements Listener {
         this.pakiety = new pl.bellhub.ac.check.Pakiety(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.pakiety, (Plugin)this);
         this.straz = new pl.bellhub.ac.check.Straz(this);
+        Bukkit.getPluginManager().registerEvents((Listener)this.nagrania, (Plugin)this);
         this.packets = new PacketCheck(this);
         Bukkit.getPluginManager().registerEvents((Listener)this.packets, (Plugin)this);
         Bukkit.getOnlinePlayers().forEach(this.packets::add);
@@ -484,6 +493,7 @@ implements Listener {
         if (this.api != null) {
             this.api.stop();
         }
+        this.nagrania.stopWszystkie();
         if (this.packets != null) {
             this.packets.stop();
         }

@@ -217,6 +217,14 @@ public final class AcCommand implements TabExecutor {
             return true;
         }
 
+        // /ac nagraj <nick> [sekundy] | stop - zapis walki do pliku, z ktorego da sie dopracowac wykrywanie
+        if (sub.equals("nagraj") || sub.equals("nagranie")) {
+            boolean ok = commandSender.hasPermission("vexorac.admin") || this.can(commandSender, "reload") || !(commandSender instanceof Player);
+            if (!ok) { this.send(commandSender, this.msg("no-permission", "<red>Nie masz do tego uprawnień.")); return true; }
+            this.nagraj(commandSender, args);
+            return true;
+        }
+
         // /ac historia <nick> - co gracz robil (z historia.log)
         if (sub.equals("historia") || sub.equals("history")) {
             if (!commandSender.hasPermission("vexorac.admin") && !this.can(commandSender, "list")) {
@@ -298,6 +306,7 @@ public final class AcCommand implements TabExecutor {
         {"bossbar", "pasek na górze ekranu"},
         {"nazwa <nazwa>", "zmienia nazwę antycheata"},
         {"test", "dopasowanie progów do Twojego serwera"},
+        {"nagraj <nick>", "nagrywa walkę gracza do pliku, na podstawie którego można poprawić wykrywanie"},
         {"debug <nick>", "pokazuje na czacie, co liczy antycheat"},
         {"reload", "wczytuje zmiany z plików"},
         {"id", "ID serwera do licencji"},
@@ -469,6 +478,51 @@ public final class AcCommand implements TabExecutor {
                 + "'><yellow>[wyzeruj]</yellow></click> <click:run_command:'/ac pomin " + nick + " 10'><yellow>[pomiń 10 minut]</yellow></click>");
     }
 
+    /** /ac nagraj <nick> [sekundy] | stop - caly zapis walki jednego gracza do pliku. */
+    private void nagraj(CommandSender s, String[] args) {
+        pl.bellhub.ac.check.Nagrania nagrania = this.plugin.nagrania();
+        if (args.length < 2) {
+            this.send(s, "<gray>Wpisz <white>/ac nagraj \\<nick></white>, a potem niech ten gracz walczy z włączonym cheatem. Nagranie trwa 2 minuty, wcześniej skończysz je przez <white>/ac nagraj stop");
+            return;
+        }
+        if (args[1].equalsIgnoreCase("stop")) {
+            List<pl.bellhub.ac.check.Nagranie> l = new ArrayList<pl.bellhub.ac.check.Nagranie>(nagrania.wszystkie());
+            for (pl.bellhub.ac.check.Nagranie n : l) nagrania.stop(n.gracz, false);
+            if (l.isEmpty()) this.send(s, "<gray>Teraz nikt nie jest nagrywany.");
+            return;
+        }
+        if (!this.plugin.aktywowany() || this.plugin.pakiety() == null) {
+            this.send(s, "<red>Vexorac nie ma licencji i nikogo nie sprawdza. Najpierw wpisz <white>/ac acces \\<klucz>");
+            return;
+        }
+        Player p = org.bukkit.Bukkit.getPlayerExact(args[1]);
+        if (p == null) {
+            this.send(s, "<red>Gracza <white>" + GuiMenu.esc(args[1]) + "</white> nie ma teraz na serwerze.");
+            return;
+        }
+        int sek = pl.bellhub.ac.check.Nagrania.DOMYSLNIE;
+        if (args.length >= 3) {
+            try { sek = Integer.parseInt(args[2]); } catch (NumberFormatException e) { sek = 0; }
+            if (sek < pl.bellhub.ac.check.Nagrania.NAJKROCEJ || sek > pl.bellhub.ac.check.Nagrania.NAJDLUZEJ) {
+                this.send(s, "<red>Podaj liczbę sekund od " + pl.bellhub.ac.check.Nagrania.NAJKROCEJ + " do " + pl.bellhub.ac.check.Nagrania.NAJDLUZEJ + ".");
+                return;
+            }
+        }
+        try {
+            nagrania.start(p, sek, m -> {
+                this.send(s, m);
+                if (s instanceof Player) this.plugin.getLogger().info(Slowa.konsola(m.replaceAll("<[^>]*>", "")));
+            });
+        } catch (java.io.IOException e) {
+            this.send(s, "<red>Nie udało się utworzyć pliku nagrania: " + GuiMenu.esc(String.valueOf(e.getMessage())));
+            return;
+        }
+        this.plugin.getLogger().info("Nagrywanie gracza " + p.getName() + " zaczęte (" + s.getName() + ").");
+        this.send(s, "<green><bold>Nagrywam</bold></green> <white>" + p.getName() + "</white> <gray>przez " + Slowa.ile(sek, "sekundę", "sekundy", "sekund")
+                + ". Niech teraz walczy z włączonym cheatem. W tym czasie antycheat blokuje ciosy jak zawsze, ale nie da mu bana.");
+        for (String u : nagrania.uwagi(p)) this.send(s, "<yellow>Uwaga: <gray>" + GuiMenu.esc(u));
+    }
+
     /** /ac test czysty|cheat [nick], stop, wynik, zastosuj - kalibracja progow na jednym graczu. */
     private void test(CommandSender s, String[] args) {
         Kalibracja kal = this.plugin.kalibracja();
@@ -519,10 +573,17 @@ public final class AcCommand implements TabExecutor {
         }
     }
 
+    private boolean mozeCokolwiek(CommandSender s) {
+        if (!(s instanceof Player) || GuiMenu.mozeZmieniac(s) || s.hasPermission("vexorac.alerts") || s.hasPermission("vexorac.bossbar")) return true;
+        for (String k : List.of("id", "acces", "list", "nazwa", "alerts", "bossbar", "reload", "info", "reset")) if (this.can(s, k)) return true;
+        return false;
+    }
+
     public List<String> onTabComplete(CommandSender commandSender, Command command, String label, String[] args) {
         ArrayList<String> lista = new ArrayList<String>();
+        if (!this.mozeCokolwiek(commandSender)) return lista;      // zwykly gracz nie musi wiedziec, jakie sa komendy
         if (args.length == 1) {
-            for (String s : List.of("gui", "ustaw", "wlacz", "wylacz", "fabryczne", "info", "reset", "pomin", "pilnuj", "list", "historia", "nazwa", "alerts", "bossbar", "test", "debug", "reload", "id", "pomoc")) {
+            for (String s : List.of("gui", "ustaw", "wlacz", "wylacz", "fabryczne", "info", "reset", "pomin", "pilnuj", "list", "historia", "nazwa", "alerts", "bossbar", "test", "nagraj", "debug", "reload", "id", "pomoc")) {
                 if (s.startsWith(args[0].toLowerCase())) lista.add(s);
             }
         } else if (args.length == 2) {
@@ -531,6 +592,9 @@ public final class AcCommand implements TabExecutor {
                 for (String s : List.of("on", "off")) if (s.startsWith(args[1].toLowerCase())) lista.add(s);
             } else if (s0.equals("test") || s0.equals("kalibracja")) {
                 for (String s : List.of("czysty", "cheat", "stop", "wynik", "zastosuj")) if (s.startsWith(args[1].toLowerCase())) lista.add(s);
+            } else if (s0.equals("nagraj")) {
+                for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) if (p.getName().toLowerCase().startsWith(args[1].toLowerCase())) lista.add(p.getName());
+                if ("stop".startsWith(args[1].toLowerCase())) lista.add("stop");
             } else if (List.of("historia", "debug", "info", "reset", "pomin", "pilnuj").contains(s0)) {
                 return null;    // nicki graczy online
             } else if (!GuiMenu.mozeZmieniac(commandSender) || this.plugin.ustawienia() == null) {
@@ -547,6 +611,8 @@ public final class AcCommand implements TabExecutor {
             }
         } else if (args.length == 3 && args[0].equalsIgnoreCase("test")) {
             return null;
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("nagraj")) {
+            lista.addAll(List.of("60", "120", "300"));
         } else if (args.length == 3 && args[0].equalsIgnoreCase("pomin")) {
             lista.addAll(List.of("10", "30", "60"));
         } else if (args.length == 3 && args[0].equalsIgnoreCase("fabryczne")) {

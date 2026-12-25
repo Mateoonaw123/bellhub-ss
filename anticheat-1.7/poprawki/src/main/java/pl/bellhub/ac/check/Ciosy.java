@@ -67,10 +67,12 @@ public final class Ciosy implements Listener {
         Pakiety.Strumien str = this.plugin.pakiety().strumien(p);
         final int nr = cel.getEntityId();
         Pakiety.Akcja a = str == null ? null : str.wez(Pakiety.Typ.ATAK, q -> q.encja == nr);
-        if (Bloki.pomijaj(p)) return;
+        boolean pomin = Bloki.pomijaj(p);
+        if (pomin && this.plugin.nagranie(p) == null) return;
         Stan s = this.stan(p);
         long now = System.currentTimeMillis();
         if (cel instanceof Player) { s.cel = nr; s.celMs = now; }
+        if (pomin) return;      // nagrywanego i tak sledzimy, zeby w nagraniu bylo widac, na kogo celuje
         if (now < s.blokadaDo) {
             e.setCancelled(true);
             if (now - s.blokadaAlert > 500L) {
@@ -227,6 +229,8 @@ public final class Ciosy implements Listener {
         c.zasieg = Spojrzenie.zasiegCiosu(p);
         c.spust.ladowanie(Spojrzenie.ladowanie(p));
         boolean licz = !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle() && !this.plugin.lagging();
+        Nagranie n = this.plugin.nagranie(p);
+        if (n != null) n.pisz('G', System.currentTimeMillis(), tick, s.cel, c.oko, c.zasieg, Spojrzenie.ladowanie(p), licz);
         c.licz(t -> m[t & 63] != null && m[t & 63][0] == t ? java.util.Arrays.copyOfRange(m[t & 63], 1, 5) : null, licz);
         if ((tick + p.getEntityId()) % 5 == 0) this.aura(p, s, str);
         if ((tick + p.getEntityId()) % 10 != 0) return;

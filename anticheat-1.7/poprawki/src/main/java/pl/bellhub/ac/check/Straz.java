@@ -51,6 +51,7 @@ public final class Straz {
             if (a.zrodlo.typ == Pakiety.Typ.ATAK) this.ciosy.powrot(p, a);
             else this.bloki.powrot(p, a);
         }
+        this.plugin.nagrania().tick(p, str);
         this.ciosy.krok(p, str);
         this.ciosy.celownik(p, str);
         GameMode g = p.getGameMode();
