@@ -74,7 +74,7 @@ public class GuiMenu implements Listener {
         opis(CheckType.AUTOARMOR, Kategoria.WALKA, Material.DIAMOND_CHESTPLATE, "Sam zakłada zbroję w ułamku sekundy");
 
         opis(CheckType.FLY, Kategoria.RUCH, Material.FEATHER, "Lata, wisi w powietrzu albo spada za wolno");
-        opis(CheckType.AIRWALK, Kategoria.RUCH, Material.WHITE_WOOL, "Chodzi po powietrzu na stalej wysokości");
+        opis(CheckType.AIRWALK, Kategoria.RUCH, Material.WHITE_WOOL, "Chodzi po powietrzu na stałej wysokości");
         opis(CheckType.SPEED, Kategoria.RUCH, Material.SUGAR, "Biega szybciej, niż pozwala gra");
         opis(CheckType.TIMER, Kategoria.RUCH, Material.CLOCK, "Przyspiesza czas w swojej grze");
         opis(CheckType.HIGHJUMP, Kategoria.RUCH, Material.RABBIT_FOOT, "Skacze wyżej, niż pozwala gra");
@@ -214,7 +214,8 @@ public class GuiMenu implements Listener {
                 "<gray>Wersja: <white>" + this.plugin.getPluginMeta().getVersion(),
                 "<gray>Włączone checki: <white>" + on + "</white>/" + checki.length,
                 "<gray>TPS serwera: <white>" + String.format(Locale.US, "%.1f", Math.min(20.0, Bukkit.getTPS()[0])),
-                "<gray>Licencja: <green>aktywna</green> <gray>(z gry nie da się jej usunąć)",
+                "<gray>Licencja: <green>" + this.plugin.licencja().doKiedy() + "</green>",
+                "<gray>Dzisiaj: <white>" + Slowa.ile(this.plugin.flagiDzis(), "wykrycie", "wykrycia", "wykryć") + "</white>, <white>" + Slowa.ile(this.plugin.banyDzis(), "ban", "bany", "banów"),
                 "",
                 "<gray>Ban po <white>" + Slowa.ile(k.progBan, "wykryciu", "wykryciach", "wykryciach") + "</white>, na <white>" + dni(k.dniBana),
                 "<gray>Cheater stoi w miejscu: " + (k.zamrozenieWlaczone ? "<green>tak</green> <gray>(od " + k.zamrozenieOdVl + ". wykrycia)" : "<red>nie")), true));
@@ -501,10 +502,9 @@ public class GuiMenu implements Listener {
             case S_ZASADY -> { this.klik(p); this.otworz(p, Kategoria.ZASADY); return; }
             case S_USTAWIENIA -> { this.klik(p); this.otworzUstawienia(p, null); return; }
             case S_ALERTY -> {
-                UUID u = p.getUniqueId();
-                if (!this.plugin.violations().alertsDisabled.remove(u)) this.plugin.violations().alertsDisabled.add(u);
+                this.plugin.wybor().alerty(p, null);
             }
-            case S_BOSSBAR -> this.plugin.bossBar().toggle(p, null);
+            case S_BOSSBAR -> this.plugin.wybor().bossbar(p, null);
             case S_ON -> {
                 if (!this.wolno(p)) return;
                 this.plugin.setWszystkieAktywne(true);
@@ -533,15 +533,20 @@ public class GuiMenu implements Listener {
         this.rysuj(h, p);
     }
 
+    /** Wiadomosc dla gracza albo konsoli (konsola bez polskich liter, gdy pokazalaby pytajniki). */
+    static void powiedz(org.bukkit.command.CommandSender s, String tekst) {
+        s.sendMessage(Kolory.tekst(s instanceof Player ? tekst : Slowa.konsola(tekst)));
+    }
+
     /** Przeladowanie z czytelna odpowiedzia (GUI i /ac reload). */
     void raportReload(org.bukkit.command.CommandSender s) {
         List<String> bledy = this.plugin.reload();
         String prefix = this.plugin.settings().prefix;
         if (bledy.isEmpty()) {
-            s.sendMessage(Kolory.tekst(prefix + "<green>Gotowe, nowe ustawienia już działają."));
+            powiedz(s, prefix + "<green>Gotowe, nowe ustawienia już działają.");
         } else {
-            s.sendMessage(Kolory.tekst(prefix + "<red>Jest błąd w pliku <white>" + esc(String.join(", ", bledy))
-                    + "</white>. Zostają poprzednie ustawienia, a numer linii z błędem znajdziesz w konsoli."));
+            powiedz(s, prefix + "<red>Jest błąd w pliku <white>" + esc(String.join(", ", bledy))
+                    + "</white>. Zostają poprzednie ustawienia, a numer linii z błędem znajdziesz w konsoli.");
         }
     }
 

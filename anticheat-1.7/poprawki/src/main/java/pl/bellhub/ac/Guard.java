@@ -67,14 +67,22 @@ public final class Guard {
             java.lang.reflect.Method m = org.bukkit.plugin.java.JavaPlugin.class.getDeclaredMethod("getFile");
             m.setAccessible(true);
             Object f = m.invoke(plugin);
-            if (f instanceof java.io.File file && file.isFile()) return file;
+            if (f instanceof java.io.File file && file.isFile()) return zPlugins(file);
         } catch (Throwable ignored) {}
         // 2) fallback: CodeSource
         try {
             URI uri = plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI();
-            return new java.io.File(uri);
+            return zPlugins(new java.io.File(uri));
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    /** Paper trzyma swoja przerobiona kopie w plugins/.paper-remapped; podpisany jest plik obok, w plugins. */
+    private static java.io.File zPlugins(java.io.File f) {
+        java.io.File dir = f.getAbsoluteFile().getParentFile();
+        if (dir == null || !dir.getName().equals(".paper-remapped")) return f;
+        java.io.File o = new java.io.File(dir.getParentFile(), f.getName());
+        return o.isFile() ? o : f;
     }
 
     /** Ten sam porzadek po stronie podpisywania i sprawdzania: posortowane "nazwa:sha256\n". */

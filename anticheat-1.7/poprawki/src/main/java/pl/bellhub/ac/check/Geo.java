@@ -10,6 +10,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Waterlogged;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
 
 /**
@@ -77,6 +78,21 @@ final class Geo {
     /** Czy pod stopami (do 0.07 kratki) jest realne podparcie. Nie ufa temu, co mowi klient. */
     static boolean podparty(World w, double x, double y, double z, double pol) {
         return koliduje(w, new BoundingBox(x - pol + 1.0E-6, y - 0.07, z - pol + 1.0E-6, x + pol - 1.0E-6, y + 0.001, z + pol - 1.0E-6));
+    }
+
+    /** W skorzanych butach stoi sie na wierzchu sypkiego sniegu, choc dla serwera ten blok nie ma scian. */
+    static boolean naSniegu(Player p, double x, double y, double z, double pol) {
+        int by = f(y + 0.001) - 1;
+        if (y - by - 1.0 > 0.07) return false;
+        ItemStack buty = p.getInventory().getBoots();
+        if (buty == null || buty.getType() != Material.LEATHER_BOOTS) return false;
+        World w = p.getWorld();
+        for (int bx = f(x - pol); bx <= f(x + pol); ++bx) {
+            for (int bz = f(z - pol); bz <= f(z + pol); ++bz) {
+                if (w.isChunkLoaded(bx >> 4, bz >> 4) && w.getBlockAt(bx, by, bz).getType() == Material.POWDER_SNOW) return true;
+            }
+        }
+        return false;
     }
 
     /** Czy cos litego jest tuz nad glowa (niski sufit przyspiesza skakanie). */

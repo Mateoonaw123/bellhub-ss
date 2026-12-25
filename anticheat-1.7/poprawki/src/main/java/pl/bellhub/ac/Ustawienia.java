@@ -81,7 +81,8 @@ public final class Ustawienia {
         YamlConfiguration m = KonfigAC.zTekstu(Szablony.MOZG), c = KonfigAC.zTekstu(Szablony.CHECKI);
         for (Ogolne o : OGOLNE) {
             CheckType t = o.sciezka.startsWith("hitbox.") ? CheckType.HITBOX : null;
-            this.dodaj(o.sciezka, o.nazwa, opis(m, o.sciezka), m.get(o.sciezka), o.min, o.max, t, null, o.sciezka);
+            String zPliku = opis(m, o.sciezka);
+            this.dodaj(o.sciezka, o.nazwa, zPliku.isEmpty() ? NazwyUstawien.opis(o.sciezka) : zPliku, m.get(o.sciezka), o.min, o.max, t, null, o.sciezka);
         }
         this.dodaj("prefix", "Początek wiadomości", "To, co stoi przed każdą wiadomością antycheata. %name% to jego nazwa.",
                 this.zJara(F_OGOLNE).getString("prefix", "&8[&c%name%&8] "), 0, 0, null, F_OGOLNE, "prefix");
@@ -89,9 +90,9 @@ public final class Ustawienia {
         YamlConfiguration b = this.zJara(F_BOSSBAR), w = this.zJara(F_WIADOMOSCI);
         for (String k : b.getKeys(true)) {
             if (b.isConfigurationSection(k) || b.isList(k)) continue;
-            this.dodaj("bossbar." + k, "BossBar: " + ladna(k), opis(b, k), b.get(k), 0, 100000, null, F_BOSSBAR, k);
+            this.dodaj("bossbar." + k, NazwyUstawien.nazwa("bossbar." + k), NazwyUstawien.opis("bossbar." + k), b.get(k), 0, 100000, null, F_BOSSBAR, k);
         }
-        for (String k : List.of("no-permission", "ban-broadcast")) this.dodaj("wiadomosci." + k, "Wiadomość: " + ladna(k), opis(w, k), w.get(k), 0, 0, null, F_WIADOMOSCI, k);
+        for (String k : List.of("no-permission", "ban-broadcast")) this.dodaj("wiadomosci." + k, NazwyUstawien.nazwa("wiadomosci." + k), NazwyUstawien.opis("wiadomosci." + k), w.get(k), 0, 0, null, F_WIADOMOSCI, k);
     }
 
     private void dodajCheck(CheckType t, YamlConfiguration m, YamlConfiguration c) {
@@ -99,8 +100,9 @@ public final class Ustawienia {
         this.dodaj(s + "wlaczony", "Włączony", "Czy antycheat w ogóle tego pilnuje.", c.getBoolean(s + "wlaczony", true), 0, 0, t, null, s + "wlaczony");
         for (Map.Entry<String, double[]> p : KonfigAC.zakresy().entrySet()) {
             if (!p.getKey().startsWith(s)) continue;
-            String o = opis(c, p.getKey());
-            this.dodaj(p.getKey(), ladna(p.getKey().substring(s.length())), o.isEmpty() ? opis(m, p.getKey()) : o,
+            String o = NazwyUstawien.opis(p.getKey());
+            if (o.isEmpty()) o = opis(c, p.getKey());
+            this.dodaj(p.getKey(), NazwyUstawien.nazwa(p.getKey()), o.isEmpty() ? opis(m, p.getKey()) : o,
                     m.isSet(p.getKey()) ? m.get(p.getKey()) : c.get(p.getKey()), p.getValue()[0], p.getValue()[1], t, null, p.getKey());
         }
         this.dodaj(s + "ban.banowac", "Ban za to", "Tak = po kilku wykryciach ban. Nie = tylko blokuje i pokazuje alert.", c.getBoolean(s + "ban.banowac", true), 0, 0, t, null, s + "ban.banowac");
@@ -132,13 +134,8 @@ public final class Ustawienia {
         List<String> o = new ArrayList<String>(c.getInlineComments(k));
         if (o.isEmpty()) o.addAll(c.getComments(k));
         o.removeIf(x -> x == null || x.isBlank() || x.contains("---") || x.contains("==="));
-        String s = String.join(" ", o).replaceAll("\\s+", " ").trim();
+        String s = String.join(" ", o).replaceAll("\\s+", " ").replaceAll("\\btrue\\b", "tak").replaceAll("\\bfalse\\b", "nie").trim();
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1) + (s.matches(".*[.!?)]") ? "" : ".");
-    }
-
-    private static String ladna(String klucz) {
-        String s = klucz.replace('-', ' ').replace('.', ' ');
-        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     // ===================== ODCZYT =====================

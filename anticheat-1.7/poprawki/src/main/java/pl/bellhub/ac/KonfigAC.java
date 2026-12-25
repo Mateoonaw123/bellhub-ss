@@ -334,16 +334,14 @@ public final class KonfigAC {
 
     private void zapisz(YamlConfiguration c, File f) {
         try {
-            f.getParentFile().mkdirs();
-            c.save(f);
+            Pliki.zapisz(f.toPath(), c.saveToString());
         } catch (IOException e) {
             this.log.warning("Nie mogę zapisać " + f.getName() + ": " + e.getMessage());
         }
     }
 
     private void utworz(File f, String tresc) throws IOException {
-        f.getParentFile().mkdirs();
-        Files.writeString(f.toPath(), tresc, StandardCharsets.UTF_8);
+        Pliki.zapisz(f.toPath(), tresc);
     }
 
     private void kopia(File f) {
@@ -672,6 +670,10 @@ public final class KonfigAC {
         if (wygrywaInny) { m.set(k, vi); zm[1] = true; }
         else { inny.set(k, vm); zm[ktory] = true; }
         String nazwa = ktory == 0 ? "anticheat.yml" : "checki.yml";
+        if (k.endsWith("webhook-url")) {        // kto ma ten link, moze pisac na Discordzie, a konsole ludzie wklejaja na forum
+            this.log.info("Link do Discorda w mozg.yml był inny niż w " + nazwa + ". Używam tego z " + (wygrywaInny ? nazwa : "mozg.yml") + ".");
+            return;
+        }
         this.log.info("Ustawienie " + k + ": w mozg.yml było " + vm + ", w " + nazwa + " " + vi + ". Używam " + (wygrywaInny ? vi : vm) + ".");
     }
 

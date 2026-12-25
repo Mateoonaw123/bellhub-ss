@@ -1,5 +1,7 @@
 package pl.bellhub.ac;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,7 +33,10 @@ public final class BanListaGui implements Listener {
     private static final Pattern LINIA = Pattern.compile("^\\[(.*?)\\]\\s+(\\S+)\\s+\\(([^)]*)\\)\\s+\\|\\s+(.*)$");
     private static final int NA_STRONE = 45, S_WSTECZ = 45, S_PANEL = 49, S_DALEJ = 53;
 
-    private record Ban(String nick, UUID uuid, String check, String powod, String kiedy) {}
+    private static final DateTimeFormatter CZAS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /** koniec = null: ban na zawsze. */
+    private record Ban(String nick, UUID uuid, String check, String powod, String kiedy, LocalDateTime koniec) {}
 
     private final Vexorac plugin;
 
@@ -54,8 +59,9 @@ public final class BanListaGui implements Listener {
         public Inventory getInventory() { return this.inv; }
     }
 
-    /** Aktualne bany, najnowsze pierwsze, kazdy gracz raz. */
+    /** Bany, ktore jeszcze trwaja: najnowsze pierwsze, kazdy gracz raz. Czyta cala historie, wiec tylko poza glownym watkiem. */
     private List<Ban> bany() {
+        LocalDateTime teraz = LocalDateTime.now();
         List<String> linie = this.plugin.violations().liniaHistorii();
         List<Ban> wynik = new ArrayList<Ban>();
         Set<String> byli = new HashSet<String>();
@@ -68,15 +74,37 @@ public final class BanListaGui implements Listener {
             String[] pola = m.group(4).split("\\s+\\|\\s+");
             UUID uuid = null;
             try { uuid = UUID.fromString(m.group(3)); } catch (IllegalArgumentException ignore) {}
-            wynik.add(new Ban(m.group(2), uuid, pola[0], pola.length > 2 ? pola[2] : "", m.group(1)));
+            LocalDateTime koniec = this.koniec(m.group(1), pola[pola.length - 1]);
+            if (koniec != null && koniec.isBefore(teraz)) continue;
+            wynik.add(new Ban(m.group(2), uuid, pola[0], pola.length > 2 ? pola[2] : "", m.group(1), koniec));
         }
         return wynik;
     }
 
-    public void otworz(Player p) { this.otworz(p, 0); }
+    /** Kiedy konczy sie ban z tej linii. Wpisy sprzed 1.7.124 nie maja liczby dni, wtedy liczy sie ta z ustawien. */
+    private LocalDateTime koniec(String kiedy, String ostatniePole) {
+        int dni = this.plugin.konfigAC().dniBana;
+        try {
+            if (ostatniePole.startsWith("Dni: ")) dni = Integer.parseInt(ostatniePole.substring(5).trim());
+            return dni <= 0 ? null : LocalDateTime.parse(kiedy, CZAS).plusDays(dni);
+        } catch (RuntimeException zlaLinia) { return null; }
+    }
 
-    private void otworz(Player p, int strona) {
-        List<Ban> bany = this.bany();
+    /** Historia ma nawet kilkanascie MB, wiec czytamy ja w tle, a okno otwieramy, gdy jest gotowa. */
+    private <T> void wTle(java.util.function.Supplier<T> czytaj, java.util.function.Consumer<T> potem) {
+        Bukkit.getScheduler().runTaskAsynchronously(this.plugin, () -> {
+            T wynik = czytaj.get();
+            if (this.plugin.isEnabled()) Bukkit.getScheduler().runTask(this.plugin, () -> potem.accept(wynik));
+        });
+    }
+
+    public void otworz(Player p) { this.wczytaj(p, 0); }
+
+    private void wczytaj(Player p, int strona) {
+        this.wTle(this::bany, bany -> { if (p.isOnline()) this.otworz(p, bany, strona); });
+    }
+
+    private void otworz(Player p, List<Ban> bany, int strona) {
         int stron = Math.max(1, (bany.size() + NA_STRONE - 1) / NA_STRONE);
         Holder h = new Holder(bany, Math.max(0, Math.min(strona, stron - 1)));
         h.inv = Bukkit.createInventory(h, 54, Kolory.tekst("<gradient:#ff5f6d:#ffc371><bold>" + GuiMenu.esc(this.plugin.konfigAC().nazwaAC)
@@ -102,6 +130,7 @@ public final class BanListaGui implements Listener {
         lore.add("<gray>Za: <red>" + GuiMenu.esc(b.check()));
         if (!b.powod().isBlank()) lore.add("<gray>Co robił: <white>" + GuiMenu.esc(b.powod().length() > 60 ? b.powod().substring(0, 57) + "..." : b.powod()));
         lore.add("<gray>Kiedy: <white>" + b.kiedy());
+        lore.add("<gray>Do kiedy: <white>" + (b.koniec() == null ? "na zawsze" : b.koniec().format(CZAS)));
         lore.add("");
         lore.add("<yellow>Lewy klik:</yellow> <gray>pokaż historię na czacie");
         lore.add(pewny ? "<red><bold>Na pewno? Kliknij prawym jeszcze raz" : "<yellow>Prawy klik:</yellow> <gray>odbanuj");
@@ -128,8 +157,8 @@ public final class BanListaGui implements Listener {
         int slot = e.getRawSlot();
         if (slot < 0 || slot >= 54) return;
         if (slot == S_PANEL) { this.plugin.gui().otworz(admin); return; }
-        if (slot == S_WSTECZ && h.strona > 0) { this.otworz(admin, h.strona - 1); return; }
-        if (slot == S_DALEJ && (h.strona + 1) * NA_STRONE < h.bany.size()) { this.otworz(admin, h.strona + 1); return; }
+        if (slot == S_WSTECZ && h.strona > 0) { this.otworz(admin, h.bany, h.strona - 1); return; }
+        if (slot == S_DALEJ && (h.strona + 1) * NA_STRONE < h.bany.size()) { this.otworz(admin, h.bany, h.strona + 1); return; }
         int i = h.strona * NA_STRONE + slot;
         if (slot >= NA_STRONE || i >= h.bany.size()) return;
         Ban b = h.bany.get(i);
@@ -146,16 +175,19 @@ public final class BanListaGui implements Listener {
             this.plugin.violations().odbanuj(b.nick(), b.uuid());
             admin.sendMessage(Kolory.tekst(this.plugin.settings().prefix + "<green>Odbanowano <white>" + b.nick()
                     + "</white>. Licznik wykryć tego gracza zaczyna od zera."));
-            this.otworz(admin, h.strona);
+            this.wczytaj(admin, h.strona);
         }
     }
 
     /** Ostatnie wykrycia gracza na czacie - zeby zobaczyc, czy ban byl sluszny. */
     void pokazHistorie(org.bukkit.command.CommandSender komu, String nick) {
-        List<String> linie = this.plugin.violations().historiaGracza(nick, 400);
+        this.wTle(() -> this.plugin.violations().historiaGracza(nick, 400), linie -> this.pokazHistorie(komu, nick, linie));
+    }
+
+    private void pokazHistorie(org.bukkit.command.CommandSender komu, String nick, List<String> linie) {
         String prefix = this.plugin.settings().prefix;
         if (linie.isEmpty()) {
-            komu.sendMessage(Kolory.tekst(prefix + "<gray>Antycheat nic nie ma na gracza <white>" + GuiMenu.esc(nick)));
+            GuiMenu.powiedz(komu, prefix + "<gray>Antycheat nic nie ma na gracza <white>" + GuiMenu.esc(nick));
             return;
         }
         Map<String, Integer> ile = new HashMap<String, Integer>();
@@ -175,7 +207,7 @@ public final class BanListaGui implements Listener {
         StringBuilder suma = new StringBuilder();
         ile.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(6)
                 .forEach(x -> suma.append(suma.length() == 0 ? "" : ", ").append(GuiMenu.esc(x.getKey())).append(" x").append(x.getValue()));
-        komu.sendMessage(Kolory.tekst(prefix + "<white><bold>" + GuiMenu.esc(nick) + "</bold></white> <gray>- " + suma));
-        for (String s : ostatnie.subList(Math.max(0, ostatnie.size() - 10), ostatnie.size())) komu.sendMessage(Kolory.tekst(s));
+        GuiMenu.powiedz(komu, prefix + "<white><bold>" + GuiMenu.esc(nick) + "</bold></white> <gray>- " + suma);
+        for (String s : ostatnie.subList(Math.max(0, ostatnie.size() - 10), ostatnie.size())) GuiMenu.powiedz(komu, s);
     }
 }

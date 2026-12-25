@@ -85,7 +85,7 @@ final class Szablony {
             wlaczony: true
             ciosy-przez-pajeczyne: 2    # każdy cios przez pajęczynę jest blokowany od razu, a od tylu w ciągu minuty liczy się wykrycie (0 = nie sprawdza)
             ban: { banowac: false }
-          multitask:                    # bije w trakcie jedzenia albo z otwartą skrzynia
+          multitask:                    # bije w trakcie jedzenia albo z otwartą skrzynią
             wlaczony: true
             ban: { banowac: false }
           weaponswap:                   # automatyczna zmiana broni do ciosu
@@ -145,7 +145,7 @@ final class Szablony {
             na-poziom-jumpboost: 0.75   # +tyle za każdy poziom Jump Boost
             prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofnięcie (20 = 1 sekunda)
             czas-lotu-sekund: 2.0       # tyle ciągłego latania = ban od razu
-            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej łapie lot na elytrze niezgodny z gra (najmniej 0.2)
+            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej łapie lot na elytrze niezgodny z grą (najmniej 0.2)
             ban: { banowac: true }
           airwalk:
             wlaczony: true
@@ -197,7 +197,7 @@ final class Szablony {
             ticki: 3
             nadmiar: 0.10               # ile kratek ponad to, co pozwala gra w powietrzu (mniej = ostrzej)
             ban: { banowac: true }
-          inventorymove:                # biega z otwartą skrzynia
+          inventorymove:                # biega z otwartą skrzynią
             wlaczony: true
             ban: { banowac: true }
           webbypass:                    # szybko w pajęczynie
@@ -269,7 +269,7 @@ final class Szablony {
             wlaczony: true
             po-ilu-razach: 2
             ban: { banowac: false }
-          sprint:                       # sprint do tylu, na boki albo na głodniaka (OmniSprint)
+          sprint:                       # sprint do tyłu, na boki albo na głodniaka (OmniSprint)
             wlaczony: true
             ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
             ban: { banowac: false }
@@ -448,7 +448,7 @@ final class Szablony {
             na-poziom-jumpboost: 0.75   # +tyle za każdy poziom Jump Boost
             prog-wznoszenia-tickow: 9   # po tylu tickach latania alert i cofnięcie
             czas-lotu-sekund: 2.0       # tyle ciągłego latania = ban od razu
-            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej łapie lot na elytrze niezgodny z gra (najmniej 0.2)
+            elytra-dokladnosc: 0.35     # ElytraFly: im mniej, tym szybciej łapie lot na elytrze niezgodny z grą (najmniej 0.2)
           speed:
             ziemia: 0.32                # poniżej tej prędkości nigdy nie ma alertu
             powietrze: 0.36
@@ -540,7 +540,7 @@ final class Szablony {
             po-ilu-razach: 2            # za pierwszym razem tylko blokuje, a od tylu razy w minucie liczy jako wykrycie
           noswing:                      # uderza bez machnięcia ręką
             po-ilu-razach: 2
-          sprint:                       # sprint do tylu, na boki albo na głodniaka
+          sprint:                       # sprint do tyłu, na boki albo na głodniaka
             ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
           boatfly:
             unoszenie-krat: 0.35        # ile kratek łódka może unieść się ponad to, co pozwala gra (mniej = ostrzej)

@@ -1,5 +1,5 @@
 name: Vexorac
-version: 1.7.123
+version: 1.7.124
 main: pl.bellhub.ac.Vexorac
 api-version: '1.21'
 softdepend: [BellCore]
@@ -29,13 +29,10 @@ permissions:
       vexorac.command.reload: true
       vexorac.command.ustaw: true
       vexorac.command.debug: true
-      vexorac.command.name: true
-      vexorac.command.prefix: true
-      vexorac.command.reason: true
-      vexorac.command.message: true
+      vexorac.command.list: true
+      vexorac.command.nazwa: true
       vexorac.command.acces: true
       vexorac.command.id: true
-      vexorac.command.testuj: true
   vexorac.alerts:
     description: Widzi alerty i bany antycheata
     default: op
@@ -43,10 +40,10 @@ permissions:
     description: Widzi BossBar antycheata
     default: op
   vexorac.command.bossbar:
-    description: /ac bossbar - pokazuje albo chowa BossBar
+    description: /ac bossbar [on|off] - pokazuje albo chowa BossBar
     default: op
   vexorac.command.alerts:
-    description: /ac alerts - włącza albo wyłącza alerty na czacie
+    description: /ac alerts [on|off] - włącza albo wyłącza alerty na czacie
     default: op
   vexorac.command.info:
     description: /ac info <gracz> - co antycheat wie o graczu
@@ -55,7 +52,7 @@ permissions:
     description: /ac reset <gracz> - zeruje licznik wykryć
     default: op
   vexorac.command.reload:
-    description: /ac reload - wczytuje zmienione ustawienia
+    description: Otwiera i zmienia panel, a do tego /ac reload, test, nagraj i debug
     default: op
   vexorac.command.ustaw:
     description: Zmienianie wszystkich ustawień w /ac gui i komendami (licencji i tak nie da się usunąć)
@@ -63,26 +60,17 @@ permissions:
   vexorac.command.debug:
     description: /ac debug - pokazuje na czacie, co liczy antycheat
     default: op
-  vexorac.command.name:
+  vexorac.command.list:
+    description: /ac list i /ac historia - zbanowani gracze, odbanowanie i co kto robił
+    default: op
+  vexorac.command.nazwa:
     description: /ac nazwa - zmienia nazwę antycheata
-    default: op
-  vexorac.command.prefix:
-    description: /ac prefix - zmienia początek wiadomości
-    default: op
-  vexorac.command.reason:
-    description: /ac reason - zmienia powód bana
-    default: op
-  vexorac.command.message:
-    description: /ac message - zmienia wiadomości
     default: op
   vexorac.command.acces:
     description: /ac acces - włącza plugin kluczem licencji
     default: op
   vexorac.command.id:
     description: /ac id - pokazuje ID serwera
-    default: op
-  vexorac.command.testuj:
-    description: /ac testuj - tryb nauki, bez banów
     default: op
   vexorac.admin:
     description: Dawne uprawnienie, daje wszystkie komendy /ac

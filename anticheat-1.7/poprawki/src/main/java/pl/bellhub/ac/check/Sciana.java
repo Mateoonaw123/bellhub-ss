@@ -64,6 +64,7 @@ final class Sciana implements Listener {
         if (Math.abs(b.getX() - a.getX()) + Math.abs(b.getZ() - a.getZ()) < 0.02 && Math.abs(b.getY() - a.getY()) < 0.02) return;
         long now = System.currentTimeMillis();
         double dy = b.getY() - a.getY();
+        if (this.plugin.ruch().przyTloku(p)) return;     // pchany blok jest u gracza i na serwerze przez chwile w innym miejscu
         if (dy < 0.0 && dy > -0.2 && now - this.daleko.getOrDefault(p.getUniqueId(), 0L) < WCZYTYWANIE) return;
         ArrayDeque<Long> q = this.proby.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<Long>());
         q.addLast(now);

@@ -91,7 +91,7 @@ public final class ApiServer {
         {"reach",       "Reach Check",       "Wykrywa bicie z za dużej odległości."},
         {"multiaura",   "KillAura Check",    "Wykrywa automatyczne atakowanie graczy."},
         {"elytra",      "Komar (Elytra)",    "Wykrywa aim-assist / komara w locie."},
-        {"speed",       "Speed Check",       "Wykrywa nienaturalna prędkość ruchu."},
+        {"speed",       "Speed Check",       "Wykrywa nienaturalną prędkość ruchu."},
         {"fly",         "Fly Check",         "Wykrywa latanie bez uprawnień."},
         {"timer",       "Timer Check",       "Wykrywa przyspieszony lub zwolniony zegar gry."},
         {"autoclicker", "AutoClicker Check", "Wykrywa nienaturalnie równe kliknięcia (CPS)."},
@@ -100,7 +100,7 @@ public final class ApiServer {
 
     private String statusJson() {
         StringBuilder sb = new StringBuilder();
-        sb.append("{\"serwer\":\"BellHub\",\"wersja\":\"").append(esc(this.plugin.wersja()))
+        sb.append("{\"serwer\":\"").append(esc(this.plugin.konfigAC().nazwaAC)).append("\",\"wersja\":\"").append(esc(this.plugin.wersja()))
           .append("\",\"online\":").append(this.plugin.onlineCount())
           .append(",\"flagi\":").append(this.plugin.flagiDzis())
           .append(",\"bany\":").append(this.plugin.banyDzis())

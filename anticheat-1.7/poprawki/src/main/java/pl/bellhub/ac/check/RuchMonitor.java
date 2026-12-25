@@ -15,6 +15,7 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -47,6 +48,7 @@ import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import pl.bellhub.ac.Vexorac;
 import pl.bellhub.ac.KonfigAC;
@@ -129,6 +131,7 @@ public final class RuchMonitor implements Listener {
 
         // reszta
         double upadekOd = Double.NaN;   // najwyzej w tym upadku: stad liczy sie wysokosc, z ktorej spadl (NaN = nie spada)
+        int bulawa;                     // tyle ruchow po ciosie bulawa serwer jeszcze zeruje upadek
         long ranyUpadkuMs;              // kiedy gra sama zadala mu obrazenia od upadku
         double ranyUpadku;              // i ile (przed odjeciem zbroi)
         long nofallOst;
@@ -165,7 +168,7 @@ public final class RuchMonitor implements Listener {
         long cofnietoOst;
 
         // wyjatki czasowe
-        long graceDo, glideOst, wolnyDo, efektDo, blokiDo, czekajDo;
+        long graceDo, glideOst, wolnyDo, efektDo, blokiDo, tlokDo, czekajDo;
         long odmowaOst;                 // kiedy serwer ostatnio nie zniszczyl bloku, ktory u gracza juz zniknal
         int tpZnane;
         long mialElytre;                // plugin nie pozwolil rozwinac elytry, ktora gracz mial na sobie
@@ -577,7 +580,8 @@ public final class RuchMonitor implements Listener {
         double pol = this.pol(p), wys = this.wys(p);
         // gra najpierw opuszcza gracza, a dopiero potem przesuwa go w bok: krawedz bloku liczy sie jeszcze jako
         // ziemia w ticku, w ktorym gracz z niej zjechal (i wolno mu z niej skoczyc)
-        boolean zTo = Geo.podparty(w, x, y, z, pol) || dy <= 0.0 && h > 0.0 && h < 1.5 && Geo.podparty(w, s.x, y, s.z, pol);
+        boolean zTo = Geo.podparty(w, x, y, z, pol) || dy <= 0.0 && h > 0.0 && h < 1.5 && Geo.podparty(w, s.x, y, s.z, pol)
+                || Geo.naSniegu(p, x, y, z, pol);
         if (zTo && s.wPow && dy > 0.02 && s.dy > 0.02) zTo = false;     // tylko mija blok, lecac w gore
         if (zTo && s.ziemia && dy > 0.6 && dy <= s.maxSpad + 0.1 && Geo.odbija(w, s.x, s.y, s.z, pol)) zTo = false;    // odbity od slime mija krawedz bloku obok
         int env = Geo.srodowisko(w, x, y, z, pol, wys);
@@ -834,7 +838,8 @@ public final class RuchMonitor implements Listener {
         PotionEffect lew = p.getPotionEffect(PotionEffectType.LEVITATION);
         boolean wolneOpadanie = p.hasPotionEffect(PotionEffectType.SLOW_FALLING);
 
-        if (s.wPow && s.dy <= 0.0 && dy >= v0 - 0.01 && dy <= v0 + 0.07 && this.skokZKrawedzi(w, s, to, y - v0, pol, this.wys(p))) {
+        // na szczycie skoku kilka malych ruchow z rzedu nie dochodzi do pluginow, wiec ostatni znany moze byc jeszcze w gore
+        if (s.wPow && s.dy <= 0.15 && dy >= v0 - 0.01 && dy <= v0 + 0.07 && this.skokZKrawedzi(w, s, to, y - v0, pol, this.wys(p))) {
             s.wPow = false;
             s.poWyjsciu = false;
             s.bazaY = y - v0;
@@ -1405,6 +1410,10 @@ public final class RuchMonitor implements Listener {
             return;
         }
         double y = to.getY();
+        if (s.bulawa > 0) {
+            --s.bulawa;
+            s.upadekOd = y;
+        }
         if (Double.isNaN(s.upadekOd)) s.upadekOd = Math.max(y, s.y);
         // w gore wolno z ziemi, od odrzutu i od slime; taki ruch zeruje upadek takze u serwera
         else if (dy > 0.0 && (y >= s.upadekOd || s.ziemia || now < s.kbDo || now < s.blokiDo || !s.wDrodze.isEmpty())) s.upadekOd = y;
@@ -2262,7 +2271,11 @@ public final class RuchMonitor implements Listener {
         try {
             if (p.getInventory().getItemInMainHand().getType() != Material.MACE) return;
         } catch (Throwable t) { return; }
-        this.stan(p).upadekOd = Double.NaN;      // uderzenie bulawa zeruje upadek
+        // odbija i zeruje upadek tylko cios z rozpedu; zwykle machanie bulawa nie moze dawac zapasu na latanie
+        if (p.getFallDistance() <= 1.5f || p.isGliding()) return;
+        Stan s = this.stan(p);
+        s.upadekOd = Double.NaN;
+        s.bulawa = 3;
         this.odrzutWokol(e.getEntity().getLocation(), 5.0, 2.2, 1.5);
         this.odrzut(p, 2.2, 1.5, 2);
     }
@@ -2289,21 +2302,31 @@ public final class RuchMonitor implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onTlok(BlockPistonExtendEvent e) { this.tlok(e.getBlock().getLocation()); }
+    /** Czy przed chwila poruszyl sie tlok, przy ktorym stoi gracz. */
+    boolean przyTloku(Player p) { return System.currentTimeMillis() < this.stan(p).tlokDo; }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onTlokCofka(BlockPistonRetractEvent e) { this.tlok(e.getBlock().getLocation()); }
+    public void onTlok(BlockPistonExtendEvent e) { this.tlok(e.getBlock(), e.getBlocks(), e.getDirection()); }
 
-    private void tlok(Location l) {
-        World w = l.getWorld();
-        if (w == null) return;
-        for (Player p : w.getPlayers()) {
-            if (p.getLocation().distanceSquared(l) < 200.0) {
-                this.odrzut(p, 1.2, 1.2, 2);
-                Stan s = this.stan(p);
-                s.blokiDo = System.currentTimeMillis() + pingMs(p) * 3L / 2L + 600L;
-            }
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTlokCofka(BlockPistonRetractEvent e) { this.tlok(e.getBlock(), e.getBlocks(), e.getDirection()); }
+
+    /** Tlok pcha tylko tego, kto stoi przy nim albo przy ruszanych blokach. Dalej nie ma zadnego zapasu, bo przy zegarze z tlokow daloby sie latac. */
+    private void tlok(Block t, List<Block> bloki, BlockFace kier) {
+        int[] d = {Math.abs(kier.getModX()), Math.abs(kier.getModY()), Math.abs(kier.getModZ())};
+        BoundingBox b = BoundingBox.of(t);
+        for (Block q : bloki) b.union(BoundingBox.of(q));
+        b.expand(d[0], d[1], d[2]);
+        long now = System.currentTimeMillis();
+        for (Player p : t.getWorld().getPlayers()) {
+            BoundingBox g = p.getBoundingBox();
+            if (!b.clone().expand(6.0).overlaps(g)) continue;
+            Stan s = this.stan(p);
+            s.blokiDo = now + pingMs(p) * 3L / 2L + 600L;
+            // klient widzi tlok pozniej niz serwer i przez ten czas zdazy jeszcze kawalek przejsc
+            if (!b.clone().expand(1.5 + Math.min(2.5, pingTicki(p) * 0.3)).overlaps(g)) continue;
+            s.tlokDo = now + pingMs(p) * 3L / 2L + 1000L;
+            this.odrzut(p, 1.2, 1.2, 2);
         }
     }
 

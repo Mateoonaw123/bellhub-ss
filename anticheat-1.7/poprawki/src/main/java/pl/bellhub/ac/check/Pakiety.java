@@ -1123,6 +1123,8 @@ public final class Pakiety implements Listener {
     private final Map<UUID, Strumien> gracze = new ConcurrentHashMap<UUID, Strumien>();
     private Klasy klasy;
     private boolean zepsute;
+    /** O kazdym rodzaju bledu mowimy raz, zeby nie zasypac konsoli. */
+    private final java.util.Set<String> znaneBledy = ConcurrentHashMap.newKeySet();
 
     public Pakiety(Vexorac plugin) { this.plugin = plugin; }
 
@@ -1151,6 +1153,12 @@ public final class Pakiety implements Listener {
             this.gracze.put(p.getUniqueId(), s);
             s.widziOdrzut = this.klasy.odrzut != null;
             Obsluga o = new Obsluga(this.klasy, s, () -> d.staraGra, this.plugin::tickNow, p.getEntityId());
+            String nick = p.getName();
+            o.blad = (co, bez) -> {
+                if (bez) this.gracze.remove(p.getUniqueId(), s);       // dalej pilnuja go checki ze zdarzen serwera
+                if (bez || this.znaneBledy.add(co)) this.plugin.getLogger().warning("Vexorac: nie umiem odczytać pakietu gracza " + nick + " (" + co + "). "
+                        + (bez ? "Zdarza się to za często, więc sprawdzam tego gracza prostszym sposobem." : "Pomijam ten jeden pakiet."));
+            };
             kanal.eventLoop().execute(() -> {
                 ChannelPipeline rura = kanal.pipeline();
                 if (rura.get(NAZWA) != null) rura.remove(NAZWA);
@@ -1461,7 +1469,10 @@ public final class Pakiety implements Listener {
         private int partia;
         private long ostZywy;
         private int nrZywy;
-        private boolean bledy;
+        /** Dostaje opis bledu i to, czy przestajemy analizowac pakiety tego gracza. */
+        java.util.function.BiConsumer<String, Boolean> blad = (co, bez) -> {};
+        private int bledy, pakiety;
+        private boolean bez;
         private final int ja;
 
         Obsluga(Klasy k, Strumien s, java.util.function.BooleanSupplier stary, java.util.function.IntSupplier tick, int ja) {
@@ -1470,6 +1481,14 @@ public final class Pakiety implements Listener {
             this.k = k;
             this.s = s;
             this.stary = stary;
+        }
+
+        /** Jeden dziwny pakiet pomijamy. Dopiero gdy nie rozumiemy duzej czesci pakietow, analiza tego gracza sie konczy. */
+        private void zlicz(Object o, Exception e) {
+            this.bez |= ++this.bledy >= 50 && this.bledy * 5 > this.pakiety;
+            try {
+                this.blad.accept(o.getClass().getSimpleName() + ", " + e, this.bez);
+            } catch (RuntimeException ignore) {}
         }
 
         /** Zaraz za ruchem przeciwnika idzie pytanie: odpowiedz mowi, od ktorego ticku gracz widzi go w nowym miejscu. */
@@ -1496,8 +1515,37 @@ public final class Pakiety implements Listener {
 
         @Override
         public void write(ChannelHandlerContext ctx, Object o, ChannelPromise obietnica) throws Exception {
+            if (this.bez) {
+                super.write(ctx, o, obietnica);
+                return;
+            }
             long ms = System.currentTimeMillis();
-            int cel = this.s.celownik.cel, przed = this.s.przymiarka.cel, czyj = cel == -1 && przed == -1 ? -1 : this.k.czyjRuch(o);
+            int czyj = -1, nrOdrzutu = -1;
+            int[] cele = {-1, -1};
+            try {
+                czyj = this.czyj(o, cele);
+                nrOdrzutu = this.podejrzyj(o, ms);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                this.zlicz(o, e);       // pakiet i tak musi dojsc do gracza
+            }
+            super.write(ctx, o, obietnica);
+            if (nrOdrzutu != -1) try {
+                ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(ZYWY_ODRZUT | (long) nrOdrzutu) : this.k.nowyPing.newInstance(PING_ODRZUT | nrOdrzutu), ctx.newPromise());
+            } catch (ReflectiveOperationException | RuntimeException e) { this.s.odrzutDoszedl(nrOdrzutu, ms); }
+            if (czyj != -1 && czyj == cele[0]) this.pytaj(ctx, this.s.celownik, ZYWY_CEL, PING_CEL);
+            if (czyj != -1 && czyj == cele[1]) this.pytaj(ctx, this.s.przymiarka, ZYWY_PRZED, PING_PRZED);
+            this.zywy(ctx, ms);
+        }
+
+        /** Kogo dotyczy ten ruch (-1 = nikogo waznego); w cele zapisuje obecny cel i nastepny. */
+        private int czyj(Object o, int[] cele) throws ReflectiveOperationException {
+            cele[0] = this.s.celownik.cel;
+            cele[1] = this.s.przymiarka.cel;
+            return cele[0] == -1 && cele[1] == -1 ? -1 : this.k.czyjRuch(o);
+        }
+
+        /** Co serwer wlasnie wysyla graczowi. Zwraca numer odrzutu, o ktory trzeba potem zapytac klienta, albo -1. */
+        private int podejrzyj(Object o, long ms) throws ReflectiveOperationException {
             if (o.getClass() == this.k.teleportSerwera) this.s.teleportWyslany();
             else if (o.getClass() == this.k.obrotSerwera) this.s.obrotWyslany(ms);
             else if (o.getClass() == this.k.pojazdCofniety) this.s.pojazdCofniety = this.k.pojazd(o);
@@ -1515,25 +1563,21 @@ public final class Pakiety implements Listener {
                 double[] w = this.k.odrzut(o, this.s.pojazd);
                 if (w != null && w[0] * w[0] + w[1] * w[1] + w[2] * w[2] > 0.0025) this.s.pojazdPchniety = ms;
             }
-            int nrOdrzutu = v == null ? -1 : this.s.odrzutWyslany(v[0], v[1], v[2], wybuch, ms);
-            super.write(ctx, o, obietnica);
-            if (v != null) try {
-                ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(ZYWY_ODRZUT | (long) nrOdrzutu) : this.k.nowyPing.newInstance(PING_ODRZUT | nrOdrzutu), ctx.newPromise());
-            } catch (ReflectiveOperationException | RuntimeException e) { this.s.odrzutDoszedl(nrOdrzutu, ms); }
-            if (czyj != -1 && czyj == cel) this.pytaj(ctx, this.s.celownik, ZYWY_CEL, PING_CEL);
-            if (czyj != -1 && czyj == przed) this.pytaj(ctx, this.s.przymiarka, ZYWY_PRZED, PING_PRZED);
-            this.zywy(ctx, ms);
+            return v == null ? -1 : this.s.odrzutWyslany(v[0], v[1], v[2], wybuch, ms);
         }
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object o) throws Exception {
             Class<?> c = o.getClass();
             long ms = System.currentTimeMillis();
-            boolean koniec = false, trzymaj = false;
-            if (!this.bledy) try {
+            boolean koniec = false, trzymaj = false, nasz = false;
+            ++this.pakiety;
+            // odpowiedzi na nasze wlasne pytania lapiemy zawsze: serwer wyrzucilby gracza za keep-alive, o ktory nie prosil
+            try {
                 if (c == this.k.zywy) {
                     long id = ((Number) this.k.zywyId.invoke(o)).longValue();
                     if (id >>> 32 == KEEPALIVE >>> 32 || id >>> 32 == ZYWY_CEL >>> 32 || id >>> 32 == ZYWY_PRZED >>> 32 || id >>> 32 == ZYWY_ODRZUT >>> 32) {
+                        nasz = true;
                         if (id >>> 32 == KEEPALIVE >>> 32) this.s.zywy((int) id, ms);
                         else if (id >>> 32 == ZYWY_ODRZUT >>> 32) this.s.odrzutDoszedl((int) id & 0xFFFFF, ms);
                         else (id >>> 32 == ZYWY_CEL >>> 32 ? this.s.celownik : this.s.przymiarka).potwierdzono((int) id & 0xFFFFF);
@@ -1543,17 +1587,19 @@ public final class Pakiety implements Listener {
                 } else if (c == this.k.pong) {
                     int nr = this.k.pongId.getInt(o);
                     if ((nr & 0xFFF00000) == PING_CEL || (nr & 0xFFF00000) == PING_PRZED) {
+                        nasz = true;
                         ((nr & 0xFFF00000) == PING_CEL ? this.s.celownik : this.s.przymiarka).potwierdzono(nr & 0xFFFFF);
                         ReferenceCountUtil.release(o);
                         return;
                     }
                     if ((nr & 0xFFF00000) == PING_ODRZUT) {
+                        nasz = true;
                         this.s.odrzutDoszedl(nr & 0xFFFFF, ms);
                         ReferenceCountUtil.release(o);
                         return;
                     }
                     if ((nr & 0xFFF00000) == 0x5AC00000) this.s.pong(nr, ms);
-                } else {
+                } else if (!this.bez) {
                     this.s.stary = this.stary.getAsBoolean();
                     Protokol.Zly zly = this.niemozliwy(c, o, ms);
                     if (zly != null) {
@@ -1576,7 +1622,11 @@ public final class Pakiety implements Listener {
                     else trzymaj = this.czynnosc(c, o, ms);
                 }
             } catch (ReflectiveOperationException | RuntimeException e) {
-                this.bledy = true;      // nigdy nie zatrzymujemy gry gracza przez wlasny blad
+                this.zlicz(o, e);       // nigdy nie zatrzymujemy gry gracza przez wlasny blad
+                if (nasz) {
+                    ReferenceCountUtil.release(o);
+                    return;
+                }
                 koniec = true;
             }
             if (this.czeka.isEmpty() && !trzymaj) {

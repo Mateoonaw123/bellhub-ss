@@ -111,8 +111,13 @@ implements Listener {
     // --- panel zdalny (ApiServer) ---
     private ApiServer api;
     private volatile int onlineCount;
-    private volatile int flagiDzis;
-    private volatile int banyDzis;
+    private int flagiDzis;
+    private int banyDzis;
+    private java.time.LocalDate dzien;
+    private WyborAdminow wybor;
+
+    /** Kto wylaczyl sobie alerty albo bossbar (zostaje po restarcie). */
+    public WyborAdminow wybor() { return this.wybor; }
     private String wersjaCache = "";
     private int panelPort = 8765;
     private String panelToken = "";
@@ -296,6 +301,7 @@ implements Listener {
         this.violations.wczytajNauke();
         this.violations.wczytajNaruszenia();
         this.bossBar = new BossBarManager(this);
+        this.wybor = new WyborAdminow(this);
         this.movement = new MovementCheck(this);
         this.combat = new CombatCheck(this);
         this.clicks = new ClickCheck(this);
@@ -437,6 +443,7 @@ implements Listener {
         // samouczenie: nauczona baza czystego ruchu zapisywana co 30 s (przezywa restart)
         Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, () -> { if (this.konfigAC != null) this.konfigAC.zapiszNauke(); }, 600L, 600L);
         this.bossBar.start();
+        Bukkit.getScheduler().runTaskAsynchronously((Plugin)this, this::wczytajDzis);
         this.getLogger().info("Vexorac działa i pilnuje serwera.");
         Bukkit.getScheduler().runTask((Plugin)this, () -> this.getLogger().info(this.violations.banInfo()));
         this.loadPanel();
@@ -594,10 +601,35 @@ implements Listener {
     // ================= PANEL ZDALNY (API) =================
     public int onlineCount() { return this.onlineCount; }
     public String wersja() { return this.wersjaCache; }
-    public int flagiDzis() { return this.flagiDzis; }
-    public int banyDzis() { return this.banyDzis; }
-    public void markFlaga() { this.flagiDzis++; }
-    public void markBan() { this.banyDzis++; }
+    public int flagiDzis() { return this.dzis(0, 0)[0]; }
+    public int banyDzis() { return this.dzis(0, 0)[1]; }
+    public void markFlaga() { this.dzis(1, 0); }
+    public void markBan() { this.dzis(0, 1); }
+
+    /** Wykrycia i bany z dzisiaj; o polnocy licza sie od nowa. */
+    private synchronized int[] dzis(int flagi, int bany) {
+        java.time.LocalDate d = java.time.LocalDate.now();
+        if (!d.equals(this.dzien)) {
+            this.dzien = d;
+            this.flagiDzis = this.banyDzis = 0;
+        }
+        this.flagiDzis += flagi;
+        this.banyDzis += bany;
+        return new int[]{this.flagiDzis, this.banyDzis};
+    }
+
+    /** Po restarcie serwera liczniki "dzis" odtwarza z historii. */
+    private void wczytajDzis() {
+        String dzis = "[" + java.time.LocalDate.now();
+        int flagi = 0, bany = 0;
+        for (String l : this.violations.liniaHistorii()) {
+            if (!l.startsWith(dzis)) continue;
+            if (l.contains("| AUTOMATIC BAN |")) ++bany;
+            else if (l.contains("| Violations: ")) ++flagi;
+        }
+        this.dzis(flagi, bany);
+    }
+
     private pl.bellhub.ac.GuiMenu gui;
     public pl.bellhub.ac.GuiMenu gui() { return this.gui; }
     private pl.bellhub.ac.BanListaGui banLista;
@@ -682,15 +714,13 @@ implements Listener {
 
     private synchronized void savePanel() {
         try {
-            java.io.File f = this.panelPlik();
-            f.getParentFile().mkdirs();
             org.bukkit.configuration.file.YamlConfiguration y = new org.bukkit.configuration.file.YamlConfiguration();
             y.set("port", this.panelPort);
             y.set("token", this.panelToken);
             java.util.List<String> lista = new java.util.ArrayList<String>();
             for (pl.bellhub.ac.check.CheckType ct : this.panelAktywne) lista.add(ct.name());
             y.set("aktywne", lista);
-            y.save(f);
+            Pliki.zapisz(this.panelPlik().toPath(), y.saveToString());
         } catch (Exception e) {
             this.getLogger().warning("Vexorac: nie mogę zapisać panel.yml (" + e.getMessage() + ").");
         }
@@ -726,7 +756,11 @@ implements Listener {
         if (n3 % 2 == 0) {
             for (Player player : Bukkit.getOnlinePlayers()) {
                 Runnable puls = this.data(player).puls;
-                if (puls != null) puls.run();
+                try {
+                    if (puls != null) puls.run();
+                } catch (RuntimeException e) {      // lacze tego gracza wlasnie sie zamyka; reszty graczy to nie dotyczy
+                    this.data(player).puls = null;
+                }
             }
         }
         if (n3 % 5 == 0) {
@@ -805,6 +839,7 @@ implements Listener {
 
     private void join(Player player) {
         PlayerData playerData = this.data(player);
+        this.wybor.wejscie(player);
         playerData.exemptUntil = Bukkit.getCurrentTick() + 60;
         playerData.lastGroundLoc = player.getLocation().clone();
     }
@@ -814,6 +849,12 @@ implements Listener {
         this.join(playerJoinEvent.getPlayer());
         this.bossBar.refreshViewer(playerJoinEvent.getPlayer());
         if (this.webhook != null) this.webhook.wejscie(playerJoinEvent.getPlayer());
+        if (ViolationManager.trybNauki && playerJoinEvent.getPlayer().hasPermission("vexorac.admin")) {
+            Bukkit.getScheduler().runTaskLater((Plugin)this, () -> {
+                if (ViolationManager.trybNauki) playerJoinEvent.getPlayer().sendMessage(Kolory.tekst(this.settings.prefix
+                        + "<yellow>Włączony jest tryb nauki, więc nikt nie dostaje bana. <gray>Wyłączysz go w <white>/ac gui</white>."));
+            }, 60L);
+        }
     }
 
     @EventHandler(priority=EventPriority.LOWEST)

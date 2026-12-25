@@ -104,8 +104,8 @@ public final class Webhook {
                 b.contains("cheatbreaker") ? "CheatBreaker" :
                 b.contains("fabric") ? "Fabric" :
                 b.contains("quilt") ? "Quilt" :
-                b.contains("forge") ? "Forge" :
                 b.contains("neoforge") ? "NeoForge" :
+                b.contains("forge") ? "Forge" :
                 b.contains("optifine") ? "OptiFine" :
                 b.equals("vanilla") ? "Vanilla (zwykły launcher)" : null;
         String surowy = brand.length() > 60 ? brand.substring(0, 60) : brand;
@@ -239,6 +239,7 @@ public final class Webhook {
     }
 
     private void wyslijPaczke() {
+        if (System.currentTimeMillis() < this.przerwaDo) return;
         if (this.kolejka.isEmpty() || !this.wlaczony()) {
             if (!this.wlaczony()) { this.kolejka.clear(); this.ile.set(0); }
             return;
@@ -254,20 +255,24 @@ public final class Webhook {
         String nazwa = k.nazwaAC == null || k.nazwaAC.isBlank() ? "Vexorac" : k.nazwaAC;
         String tresc = "{\"username\":\"" + json(nazwa) + "\",\"allowed_mentions\":{\"parse\":[]},\"embeds\":["
                 + String.join(",", paczka) + "]}";
-        if (this.posli(k.webhookUrl, tresc)) {      // limit Discorda: ta sama paczka jeszcze raz, na poczatek kolejki
+        if (this.posli(k.webhookUrl, tresc)) {      // limit albo awaria Discorda: ta sama paczka jeszcze raz, na poczatek kolejki
             for (int i = paczka.size() - 1; i >= 0; --i) this.kolejka.addFirst(paczka.get(i));
             this.ile.addAndGet(paczka.size());
         }
     }
 
-    /** true = Discord kazal poczekac (kod 429), trzeba wyslac jeszcze raz. */
+    /** Do kiedy nie probujemy, bo Discord albo internet nie dziala. */
+    private volatile long przerwaDo;
+    private volatile boolean zamykanie;
+
+    /** true = nie poszlo, ale warto sprobowac jeszcze raz (limit Discorda, jego awaria, brak internetu). */
     private boolean posli(String url, String tresc) {
         try {
             if (this.klient == null) {
                 this.klient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
             }
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(12))
+                    .timeout(Duration.ofSeconds(this.zamykanie ? 3 : 12))
                     .header("Content-Type", "application/json")
                     .header("User-Agent", "Vexorac-Webhook")
                     .POST(HttpRequest.BodyPublishers.ofString(tresc, java.nio.charset.StandardCharsets.UTF_8))
@@ -278,13 +283,25 @@ public final class Webhook {
                 try { Thread.sleep(2000L); } catch (InterruptedException ignore) { Thread.currentThread().interrupt(); }
                 return true;
             }
+            if (kod >= 500) {
+                this.przerwaDo = System.currentTimeMillis() + 30000L;
+                this.blad("Discord ma awarię (kod " + kod + "). Wyślę wiadomości, gdy wróci.");
+                return true;
+            }
             if (kod >= 400) {
                 this.blad("Discord odrzucił wiadomość (kod " + kod + "). Sprawdź link discord.webhook-url w pliku mozg.yml.");
                 return false;
             }
             this.ostrzezonoOBledzie = false;
-        } catch (Exception ex) {
-            this.blad("Nie mogę wysłać na Discorda: " + ex);
+        } catch (java.io.IOException ex) {
+            this.przerwaDo = System.currentTimeMillis() + 30000L;
+            this.blad("Nie mogę połączyć się z Discordem. Spróbuję znowu za chwilę. (" + ex + ")");
+            return true;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return true;
+        } catch (RuntimeException ex) {     // zly link; samego linku nie pokazujemy w konsoli
+            this.blad("Link discord.webhook-url w pliku mozg.yml jest zły. Skopiuj go jeszcze raz z Discorda.");
         }
         return false;
     }
@@ -298,6 +315,12 @@ public final class Webhook {
 
     /** Przy wylaczaniu serwera: dopchnij, co zostalo (najwyzej kilka paczek, zeby nie blokowac stopu). */
     public void zamknij() {
-        for (int i = 0; i < 5 && !this.kolejka.isEmpty(); ++i) this.wyslijCzekajace();
+        this.zamykanie = true;
+        long koniec = System.currentTimeMillis() + 5000L;
+        for (int i = 0; i < 5 && !this.kolejka.isEmpty(); ++i) {
+            long t = System.currentTimeMillis();
+            if (t > koniec || t < this.przerwaDo) return;
+            this.wyslijCzekajace();
+        }
     }
 }

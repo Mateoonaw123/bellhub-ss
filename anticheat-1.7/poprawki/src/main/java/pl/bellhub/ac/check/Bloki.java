@@ -405,7 +405,10 @@ public final class Bloki implements Listener {
             BlockData dane = b.blok.getBlockData();
             if (dane instanceof Bisected || dane instanceof Bed) continue;      // drzwi i lozka maja druga polowe
             b.przed.update(true, false);
-            p.getInventory().addItem(b.item);
+            // krzesiwo, motyka i wiadro nie znikaja po uzyciu, wiec oddanie ich mnozyloby przedmioty
+            Material m = b.item.getType();
+            if (m.getMaxDurability() > 0 || m.name().endsWith("_BUCKET")) continue;
+            for (ItemStack reszta : p.getInventory().addItem(b.item).values()) p.getWorld().dropItem(p.getLocation(), reszta);     // pelny ekwipunek
         }
     }
 

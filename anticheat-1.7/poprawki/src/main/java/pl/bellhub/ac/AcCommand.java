@@ -26,8 +26,17 @@ public final class AcCommand implements TabExecutor {
     }
 
     private void send(CommandSender commandSender, String string) {
-        String tekst = this.plugin.settings().prefix + string;
-        commandSender.sendMessage(Kolory.tekst(commandSender instanceof Player ? tekst : Slowa.konsola(tekst)));
+        GuiMenu.powiedz(commandSender, this.plugin.settings().prefix + string);
+    }
+
+    /** "on"/"tak"/"wlacz" = true, "off"/"nie"/"wylacz" = false, brak albo cos innego = null (przelacz na odwrot). */
+    private static Boolean takNie(String[] args) {
+        if (args.length < 2) return null;
+        return switch (args[1].toLowerCase(java.util.Locale.ROOT)) {
+            case "on", "tak", "wlacz", "włącz", "true" -> Boolean.TRUE;
+            case "off", "nie", "wylacz", "wyłącz", "false" -> Boolean.FALSE;
+            default -> null;
+        };
     }
 
     private boolean can(CommandSender s, String perm) {
@@ -35,7 +44,7 @@ public final class AcCommand implements TabExecutor {
     }
 
     public boolean onCommand(CommandSender commandSender, Command command, String label, String[] args) {
-        String sub = args.length == 0 ? "" : args[0].toLowerCase();
+        String sub = args.length == 0 ? "" : args[0].toLowerCase(java.util.Locale.ROOT);
 
         // /ac id - pokaz ID serwera (do generowania licencji)
         if (sub.equals("id")) {
@@ -93,7 +102,7 @@ public final class AcCommand implements TabExecutor {
         // Mozna z konsoli z nickiem (gdy latasz na koncie bez OP): /ac flydebug TwojNick
         if (sub.equals("flydebug") || sub.equals("debug")) {
             boolean adminOk = commandSender.hasPermission("vexorac.admin")
-                    || this.can(commandSender, "reload") || !(commandSender instanceof Player);
+                    || this.can(commandSender, "debug") || this.can(commandSender, "reload") || !(commandSender instanceof Player);
             if (!adminOk) {
                 this.send(commandSender, this.msg("no-permission", "<red>Nie masz do tego uprawnień."));
                 return true;
@@ -102,7 +111,7 @@ public final class AcCommand implements TabExecutor {
             if (args.length >= 2) {
                 cel = org.bukkit.Bukkit.getPlayerExact(args[1]);
                 if (cel == null) {
-                    this.send(commandSender, "<red>Gracza <white>" + args[1] + "</white> nie ma teraz na serwerze.");
+                    this.send(commandSender, "<red>Gracza <white>" + GuiMenu.esc(args[1]) + "</white> nie ma teraz na serwerze.");
                     return true;
                 }
             } else if (commandSender instanceof Player) {
@@ -153,8 +162,8 @@ public final class AcCommand implements TabExecutor {
             }
             if (args.length < 2) {
                 String teraz = this.plugin.konfigAC() != null ? this.plugin.konfigAC().nazwaAC : "Vexorac";
-                this.send(commandSender, "<gray>Antycheat nazywa się teraz <white>" + teraz
-                        + "</white>. Zmienisz to przez <white>/ac nazwa <nowa nazwa>");
+                this.send(commandSender, "<gray>Antycheat nazywa się teraz <white>" + GuiMenu.esc(teraz)
+                        + "</white>. Zmienisz to przez <white>/ac nazwa \\<nowa nazwa>");
                 return true;
             }
             String nowa = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).trim();
@@ -162,10 +171,14 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, "<red>Ustawienia jeszcze się wczytują. Spróbuj za chwilę.");
                 return true;
             }
+            if (nowa.length() > 32) {
+                this.send(commandSender, "<red>Ta nazwa jest za długa. <gray>Zmieść się w 32 znakach, bo nazwa stoi na początku każdego alertu.");
+                return true;
+            }
             this.plugin.konfigAC().ustawNazwa(nowa);
             // ustaw tez na zywo nazwe na bossbarze (%name% = settings.name) i w prefixie
             this.plugin.zastosujNazwe();
-            this.send(commandSender, "<green>Antycheat nazywa się teraz <white>" + nowa
+            this.send(commandSender, "<green>Antycheat nazywa się teraz <white>" + GuiMenu.esc(nowa)
                     + "</white><green>. Nazwę widać w alertach, w panelu i na bossbarze.");
             return true;
         }
@@ -181,14 +194,9 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, this.msg("no-permission", "<red>Nie masz do tego uprawnień."));
                 return true;
             }
-            java.util.UUID uid = ((Player) commandSender).getUniqueId();
-            boolean wlacz = args.length >= 2 ? args[1].equalsIgnoreCase("on")
-                    : this.plugin.violations().alertsDisabled.contains(uid);
-            if (wlacz) {
-                this.plugin.violations().alertsDisabled.remove(uid);
+            if (this.plugin.wybor().alerty((Player) commandSender, takNie(args))) {
                 this.send(commandSender, "<green>Alerty włączone. <gray>Zobaczysz każde wykrycie.");
             } else {
-                this.plugin.violations().alertsDisabled.add(uid);
                 this.send(commandSender, "<yellow>Alerty wyłączone. <gray>Dotyczy to tylko Ciebie, antycheat działa dalej.");
             }
             return true;
@@ -205,9 +213,11 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, this.msg("no-permission", "<red>Nie masz do tego uprawnień."));
                 return true;
             }
-            boolean widoczny = this.plugin.bossBar().toggle((Player) commandSender,
-                    args.length >= 2 ? args[1] : null);
-            this.send(commandSender, widoczny ? "<green>BossBar włączony." : "<yellow>BossBar wyłączony.");
+            Boolean chce = takNie(args);
+            boolean widoczny = this.plugin.wybor().bossbar((Player) commandSender, chce);
+            this.send(commandSender, widoczny ? "<green>BossBar włączony."
+                    : !Boolean.TRUE.equals(chce) ? "<yellow>BossBar wyłączony."
+                    : "<red>Nie mogę pokazać BossBara. <gray>Jest wyłączony w pliku wiadomosci/bossbar.yml albo nie masz uprawnienia vexorac.bossbar.");
             return true;
         }
 
@@ -274,9 +284,19 @@ public final class AcCommand implements TabExecutor {
             return true;
         }
 
-        // wszystko inne (brak argumentu lub 'gui') -> otworz panel GUI
+        if (!sub.isEmpty() && !List.of("gui", "panel", "menu").contains(sub)) {
+            if (!this.mozeCokolwiek(commandSender)) {
+                this.send(commandSender, this.msg("no-permission", "<red>Nie masz do tego uprawnień."));
+                return true;
+            }
+            String podobna = podobna(sub);
+            this.send(commandSender, "<red>Nie ma komendy <white>/ac " + GuiMenu.esc(args[0]) + "</white>. <gray>"
+                    + (podobna == null ? "" : "Może chodzi o <white>/ac " + podobna + "</white>? ") + "Wszystkie zobaczysz przez <white>/ac pomoc");
+            return true;
+        }
+        // brak argumentu albo 'gui' -> otworz panel GUI
         if (!(commandSender instanceof Player)) {
-            this.send(commandSender, "<gray>Panel działa tylko w grze: <white>/ac gui");
+            this.send(commandSender, "<gray>Panel działa tylko w grze: <white>/ac gui</white>. Z konsoli zmienisz wszystko komendami, lista: <white>/ac pomoc");
             return true;
         }
         Player player = (Player)commandSender;
@@ -440,9 +460,11 @@ public final class AcCommand implements TabExecutor {
             this.send(s, "<gray>Podaj nick: <white>/ac " + sub + " \\<nick>" + (sub.equals("pomin") ? " \\<minuty>" : ""));
             return;
         }
-        Player p = org.bukkit.Bukkit.getPlayerExact(args[1]);
-        if (p == null) {
-            this.send(s, "<red>Gracza <white>" + GuiMenu.esc(args[1]) + "</white> nie ma teraz na serwerze.");
+        Player online = org.bukkit.Bukkit.getPlayerExact(args[1]);
+        // z pamieci serwera, bez pytania Mojanga (to potrafi zatrzymac serwer na kilka sekund)
+        org.bukkit.OfflinePlayer p = online != null ? online : org.bukkit.Bukkit.getOfflinePlayerIfCached(args[1]);
+        if (p == null || p.getName() == null) {
+            this.send(s, "<red>Gracza <white>" + GuiMenu.esc(args[1]) + "</white> nigdy nie było na tym serwerze.");
             return;
         }
         String nick = p.getName();
@@ -470,14 +492,16 @@ public final class AcCommand implements TabExecutor {
                 this.plugin.pomin(p.getUniqueId(), 0L);
                 this.send(s, byl ? "<green>Antycheat znowu pilnuje gracza <white>" + nick + "</white>." : "<gray>Gracz <white>" + nick + "</white> i tak był pilnowany.");
             }
-            default -> this.info(s, p);
+            default -> this.info(s, p, online);
         }
     }
 
-    private void info(CommandSender s, Player p) {
-        String nick = p.getName(), brand = p.getClientBrandName();
+    private void info(CommandSender s, org.bukkit.OfflinePlayer p, Player online) {
+        String nick = p.getName(), brand = online == null ? null : online.getClientBrandName();
         KonfigAC k = this.plugin.konfigAC();
-        this.send(s, "<gold><bold>" + nick + "</bold></gold> <gray>ping <white>" + p.getPing() + " ms</white>, gra <white>" + GuiMenu.esc(Webhook.wersja(p)) + "</white>, launcher <white>" + GuiMenu.esc(brand == null ? "nieznany" : brand));
+        if (online == null) this.send(s, "<gold><bold>" + nick + "</bold></gold> <gray>nie ma teraz na serwerze, ostatnio: <white>"
+                + (p.getLastSeen() <= 0L ? "nieznane" : new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(new java.util.Date(p.getLastSeen()))));
+        else this.send(s, "<gold><bold>" + nick + "</bold></gold> <gray>ping <white>" + online.getPing() + " ms</white>, gra <white>" + GuiMenu.esc(Webhook.wersja(online)) + "</white>, launcher <white>" + GuiMenu.esc(brand == null ? "nieznany" : brand));
         List<String> w = new ArrayList<String>();
         for (java.util.Map.Entry<pl.bellhub.ac.check.CheckType, Integer> e : this.plugin.violations().naruszeniaMapa(p.getUniqueId()).entrySet()) {
             w.add("<red>" + GuiMenu.esc(k.nazwaBezpieczna(e.getKey())) + " " + e.getValue() + (k.banujeFor(e.getKey()) ? "/" + k.progFor(e.getKey()) : ""));
@@ -485,8 +509,9 @@ public final class AcCommand implements TabExecutor {
         this.send(s, "<gray>Wykrycia teraz: " + (w.isEmpty() ? "<green>brak" : String.join("<gray>, ", w)));
         long pom = Vexorac.pomijany(p.getUniqueId());
         this.send(s, "<gray>Stan: " + (pom > 0L ? "<yellow>nie jest sprawdzany jeszcze " + Slowa.ile((int) Math.ceil(pom / 60000.0), "minutę", "minuty", "minut")
-                : Vexorac.bypass(p) ? "<yellow>nie jest sprawdzany (uprawnienie vexorac.bypass)"
-                : p.hasPermission("vexorac.noban") ? "<green>sprawdzany<gray>, ale bez bana (uprawnienie vexorac.noban)" : "<green>sprawdzany"));
+                : online == null ? "<gray>zostanie sprawdzony, gdy wejdzie"
+                : Vexorac.bypass(online) ? "<yellow>nie jest sprawdzany (uprawnienie vexorac.bypass)"
+                : online.hasPermission("vexorac.noban") ? "<green>sprawdzany<gray>, ale bez bana (uprawnienie vexorac.noban)" : "<green>sprawdzany"));
         if (s instanceof Player) this.send(s, "<click:run_command:'/ac historia " + nick + "'><yellow>[historia]</yellow></click> <click:run_command:'/ac reset " + nick
                 + "'><yellow>[wyzeruj]</yellow></click> <click:run_command:'/ac pomin " + nick + " 10'><yellow>[pomiń 10 minut]</yellow></click>");
     }
@@ -544,7 +569,7 @@ public final class AcCommand implements TabExecutor {
             case "czysty", "cheat" -> {
                 Player kto = args.length >= 3 ? org.bukkit.Bukkit.getPlayerExact(args[2]) : (s instanceof Player p ? p : null);
                 if (kto == null) {
-                    this.send(s, args.length >= 3 ? "<red>Gracza <white>" + args[2] + "</white> nie ma teraz na serwerze." : "<gray>Z konsoli podaj nick: <white>/ac test " + co + " <nick>");
+                    this.send(s, args.length >= 3 ? "<red>Gracza <white>" + GuiMenu.esc(args[2]) + "</white> nie ma teraz na serwerze." : "<gray>Z konsoli podaj nick: <white>/ac test " + co + " <nick>");
                     return;
                 }
                 if (this.plugin.ruch() == null) {
@@ -579,6 +604,12 @@ public final class AcCommand implements TabExecutor {
             }
             case "zastosuj" -> {
                 kal.stop();
+                boolean dane = false;
+                for (String m : Kalibracja.METRYKI) dane |= kal.czysteProbki(m) > 0 && kal.cheatProbki(m) > 0;
+                if (!dane) {
+                    this.send(s, "<red>Nie ma czego zapisać. <gray>Najpierw zrób <white>/ac test czysty</white>, potem <white>/ac test cheat</white>.");
+                    return;
+                }
                 this.send(s, "<green><bold>Nowe progi zapisane:");
                 for (String l : this.plugin.konfigAC().zastosujKalibracje(kal)) this.send(s, "<gray>- " + l);
             }
@@ -586,9 +617,37 @@ public final class AcCommand implements TabExecutor {
         }
     }
 
+    private static final List<String> KOMENDY = List.of("gui", "ustaw", "wlacz", "wylacz", "fabryczne", "info", "reset", "pomin", "pilnuj", "list", "historia",
+            "nazwa", "alerts", "bossbar", "test", "nagraj", "debug", "reload", "id", "pomoc");
+
+    /** Komenda, ktora najlatwiej pomylic z wpisana (najwyzej 2 inne litery), albo null. */
+    private static String podobna(String wpisana) {
+        String s = java.text.Normalizer.normalize(wpisana.replace('ł', 'l'), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        String wynik = null;
+        int naj = Math.min(2, Math.max(1, s.length() / 2)) + 1;
+        for (String k : KOMENDY) {
+            if (s.length() >= 2 && k.startsWith(s)) return k;
+            int[] w = new int[k.length() + 1];
+            for (int j = 0; j <= k.length(); ++j) w[j] = j;
+            for (int i = 1; i <= s.length(); ++i) {
+                int skos = w[0]++;
+                for (int j = 1; j <= k.length(); ++j) {
+                    int gora = w[j];
+                    w[j] = Math.min(Math.min(w[j], w[j - 1]) + 1, skos + (s.charAt(i - 1) == k.charAt(j - 1) ? 0 : 1));
+                    skos = gora;
+                }
+            }
+            if (w[k.length()] < naj) {
+                naj = w[k.length()];
+                wynik = k;
+            }
+        }
+        return wynik;
+    }
+
     private boolean mozeCokolwiek(CommandSender s) {
         if (!(s instanceof Player) || GuiMenu.mozeZmieniac(s) || s.hasPermission("vexorac.alerts") || s.hasPermission("vexorac.bossbar")) return true;
-        for (String k : List.of("id", "acces", "list", "nazwa", "alerts", "bossbar", "reload", "info", "reset")) if (this.can(s, k)) return true;
+        for (String k : List.of("id", "acces", "list", "nazwa", "alerts", "bossbar", "reload", "info", "reset", "debug")) if (this.can(s, k)) return true;
         return false;
     }
 
@@ -596,7 +655,7 @@ public final class AcCommand implements TabExecutor {
         ArrayList<String> lista = new ArrayList<String>();
         if (!this.mozeCokolwiek(commandSender)) return lista;      // zwykly gracz nie musi wiedziec, jakie sa komendy
         if (args.length == 1) {
-            for (String s : List.of("gui", "ustaw", "wlacz", "wylacz", "fabryczne", "info", "reset", "pomin", "pilnuj", "list", "historia", "nazwa", "alerts", "bossbar", "test", "nagraj", "debug", "reload", "id", "pomoc")) {
+            for (String s : KOMENDY) {
                 if (s.startsWith(args[0].toLowerCase())) lista.add(s);
             }
         } else if (args.length == 2) {
