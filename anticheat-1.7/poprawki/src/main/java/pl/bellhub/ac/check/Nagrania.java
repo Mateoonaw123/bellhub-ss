@@ -165,8 +165,8 @@ public final class Nagrania implements Listener {
         String s = p.getGameMode() + " reka " + p.getInventory().getItemInMainHand().getType() + " druga " + p.getInventory().getItemInOffHand().getType() + " elytra " + p.isGliding() + " efekty " + ef;
         if (!s.equals(n.stanGracza)) n.pisz('P', now, n.stanGracza = s);
         Celownik c = str.celownik;
-        n.pisz('E', now, String.format(Locale.US, "razem %.2f | reakcja %s | rytm %s | skok %.2f bok %.2f | zwroty %s | trzyma %s | prosto %s | ping %d-%d lag %d tps %.1f serwer-lag %s cel %d",
-                c.obaNaraz(this.plugin.konfigAC().auraSkok), String.format(Locale.US, "%.2f z %d", c.pewnosc(), c.reakcja.ile()), c.spust.stan(), c.skok.slad(), c.bok.slad(), c.zwroty.stan(), c.trzyma.stan(), c.plynie.stan(),
+        n.pisz('E', now, String.format(Locale.US, "razem %.2f | reakcja %s | rytm %s | skok %.2f bok %.2f | zwroty %s | trzyma %s | prosto %s | pion %s | punkt %s | ping %d-%d lag %d tps %.1f serwer-lag %s cel %d",
+                c.obaNaraz(this.plugin.konfigAC().auraSkok), String.format(Locale.US, "%.2f z %d", c.pewnosc(), c.reakcja.ile()), c.spust.stan(), c.skok.slad(), c.bok.slad(), c.zwroty.stan(), c.trzyma.stan(), c.plynie.stan(), c.pion.stan(now), c.punkt.stan(),
                 str.pingMin(now), str.pingMax(now), str.lagMs(now), Bukkit.getTPS()[0], this.plugin.lagging(), c.cel));
     }
 

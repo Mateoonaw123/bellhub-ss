@@ -559,9 +559,15 @@ public class GuiMenu implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
-        if (this.plugin.aktywowany() || !p.hasPermission("vexorac.admin")) return;
-        p.sendMessage(Kolory.tekst(
-                "<red><bold>Vexorac nie ma licencji</bold></red> <white>i nikogo nie sprawdza."));
+        if (!p.hasPermission("vexorac.admin")) return;
+        if (this.plugin.aktywowany()) {
+            int dni = this.plugin.licencja().zostaloDni();
+            if (dni >= 0 && dni <= Licencja.PRZYPOMNIENIE_DNI) p.sendMessage(Kolory.tekst(this.plugin.settings().prefix + this.plugin.koniecBlisko()));
+            return;
+        }
+        p.sendMessage(Kolory.tekst(this.plugin.licencja().minela()
+                ? "<red><bold>Licencja Vexoraca " + this.plugin.licencja().doKiedy() + "</bold></red><white>. Antycheat jest wyłączony."
+                : "<red><bold>Vexorac nie ma licencji</bold></red> <white>i nikogo nie sprawdza."));
         p.sendMessage(Kolory.tekst(
                 "<gray>Wpisz <white>/ac id</white>, wyślij ID właścicielowi pluginu, a potem wpisz <white>/ac acces <klucz>"));
     }

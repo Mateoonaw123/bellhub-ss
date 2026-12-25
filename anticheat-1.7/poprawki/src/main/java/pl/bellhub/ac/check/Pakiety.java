@@ -42,6 +42,8 @@ public final class Pakiety implements Listener {
     private static final long KEEPALIVE = 0x5645584F00000000L;
     private static final long ZYWY_CEL = 0x5645585000000000L;
     private static final int PING_CEL = 0x5AD00000;
+    private static final long ZYWY_PRZED = 0x5645585200000000L;
+    private static final int PING_PRZED = 0x5AB00000;
     private static final long ZYWY_ODRZUT = 0x5645585100000000L;
     private static final int PING_ODRZUT = 0x5AE00000;
 
@@ -217,7 +219,7 @@ public final class Pakiety implements Listener {
         }
 
         /** Celownik w walce (aim assist). */
-        final Celownik celownik = new Celownik();
+        final Celownik celownik = new Celownik(), przymiarka = new Celownik(true);
         /** Nagranie walki (/ac nagraj) albo null. */
         volatile Nagranie zapis;
         /** Pakiety, ktorych zwykla gra nie wysyla; to, co znalazl watek sieciowy, odbiera watek glowny. */
@@ -580,6 +582,7 @@ public final class Pakiety implements Listener {
         /** Program liczy obrot z miejsca przed ruchem gracza albo tuz po nim, zawsze dla celu, ktorego widzi w tym ticku. */
         private void celuj(boolean ciagla) {
             if (this.maObrot && !Double.isNaN(this.xPrzed)) this.celownik.tick(this.ostMs, this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.y, this.z, this.yaw, this.pitch, ciagla, this.spadal, this.lecial, razem(this.zalegle, this.czyn()), this.biegnie);
+            if (this.maObrot && !Double.isNaN(this.xPrzed)) this.przymiarka.tick(this.ostMs, this.xPrzed, this.yPrzed, this.zPrzed, this.x, this.y, this.z, this.yaw, this.pitch, ciagla, this.spadal, this.lecial, Spust.NIC, this.biegnie);
             if (this.maObrot && !Double.isNaN(this.xPrzed)) this.krok.tick(this.x - this.xPrzed, this.z - this.zPrzed, this.yaw, this.ziemia, ciagla, this.ostMs);
             this.zalegle = Spust.NIC;
             this.spadal = !this.ziemia && this.y < this.yPrzed;
@@ -1390,12 +1393,12 @@ public final class Pakiety implements Listener {
         }
 
         /** Zaraz za ruchem przeciwnika idzie pytanie: odpowiedz mowi, od ktorego ticku gracz widzi go w nowym miejscu. */
-        private void pytaj(ChannelHandlerContext ctx) {
-            int nr = this.s.celownik.wyslano(this.tick.getAsInt());
+        private void pytaj(ChannelHandlerContext ctx, Celownik c, long zywy, int ping) {
+            int nr = c.wyslano(this.tick.getAsInt());
             try {
-                ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(ZYWY_CEL | (long) nr) : this.k.nowyPing.newInstance(PING_CEL | nr), ctx.newPromise());
+                ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(zywy | (long) nr) : this.k.nowyPing.newInstance(ping | nr), ctx.newPromise());
             } catch (ReflectiveOperationException | RuntimeException e) {
-                this.s.celownik.cel = -1;
+                c.cel = -1;
             }
         }
 
@@ -1414,8 +1417,7 @@ public final class Pakiety implements Listener {
         @Override
         public void write(ChannelHandlerContext ctx, Object o, ChannelPromise obietnica) throws Exception {
             long ms = System.currentTimeMillis();
-            int cel = this.s.celownik.cel;
-            boolean ruchCelu = cel != -1 && this.k.czyjRuch(o) == cel;
+            int cel = this.s.celownik.cel, przed = this.s.przymiarka.cel, czyj = cel == -1 && przed == -1 ? -1 : this.k.czyjRuch(o);
             if (o.getClass() == this.k.teleportSerwera) this.s.teleportWyslany();
             else if (o.getClass() == this.k.obrotSerwera) this.s.obrotWyslany(ms);
             else if (o.getClass() == this.k.odrodzenie) { this.s.protokol.odNowa(true, ms); this.s.oknoOdSerwera(ms); }
@@ -1433,7 +1435,8 @@ public final class Pakiety implements Listener {
             if (v != null) try {
                 ctx.write(this.s.falszywePongi ? this.k.nowyZywy.newInstance(ZYWY_ODRZUT | (long) nrOdrzutu) : this.k.nowyPing.newInstance(PING_ODRZUT | nrOdrzutu), ctx.newPromise());
             } catch (ReflectiveOperationException | RuntimeException e) { this.s.odrzutDoszedl(nrOdrzutu, ms); }
-            if (ruchCelu) this.pytaj(ctx);
+            if (czyj != -1 && czyj == cel) this.pytaj(ctx, this.s.celownik, ZYWY_CEL, PING_CEL);
+            if (czyj != -1 && czyj == przed) this.pytaj(ctx, this.s.przymiarka, ZYWY_PRZED, PING_PRZED);
             this.zywy(ctx, ms);
         }
 
@@ -1445,17 +1448,17 @@ public final class Pakiety implements Listener {
             if (!this.bledy) try {
                 if (c == this.k.zywy) {
                     long id = ((Number) this.k.zywyId.invoke(o)).longValue();
-                    if (id >>> 32 == KEEPALIVE >>> 32 || id >>> 32 == ZYWY_CEL >>> 32 || id >>> 32 == ZYWY_ODRZUT >>> 32) {
+                    if (id >>> 32 == KEEPALIVE >>> 32 || id >>> 32 == ZYWY_CEL >>> 32 || id >>> 32 == ZYWY_PRZED >>> 32 || id >>> 32 == ZYWY_ODRZUT >>> 32) {
                         if (id >>> 32 == KEEPALIVE >>> 32) this.s.zywy((int) id, ms);
                         else if (id >>> 32 == ZYWY_ODRZUT >>> 32) this.s.odrzutDoszedl((int) id & 0xFFFFF, ms);
-                        else this.s.celownik.potwierdzono((int) id & 0xFFFFF);
+                        else (id >>> 32 == ZYWY_CEL >>> 32 ? this.s.celownik : this.s.przymiarka).potwierdzono((int) id & 0xFFFFF);
                         ReferenceCountUtil.release(o);
                         return;
                     }
                 } else if (c == this.k.pong) {
                     int nr = this.k.pongId.getInt(o);
-                    if ((nr & 0xFFF00000) == PING_CEL) {
-                        this.s.celownik.potwierdzono(nr & 0xFFFFF);
+                    if ((nr & 0xFFF00000) == PING_CEL || (nr & 0xFFF00000) == PING_PRZED) {
+                        ((nr & 0xFFF00000) == PING_CEL ? this.s.celownik : this.s.przymiarka).potwierdzono(nr & 0xFFFFF);
                         ReferenceCountUtil.release(o);
                         return;
                     }

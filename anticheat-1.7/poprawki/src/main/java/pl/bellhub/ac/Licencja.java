@@ -24,8 +24,20 @@ public final class Licencja {
     private final File idFile;
     private final File licFile;
     private String serverId;
-    private boolean aktywny;
-    private String klucz;           // klucz, na ktorym dziala teraz plugin
+    private volatile boolean aktywny;
+    private volatile String klucz;          // klucz, na ktorym dziala teraz plugin
+    private volatile long wygasa;           // koniec tego klucza w ms, 0 = bez konca
+
+    /** Serwer wlasciciela dziala bez klucza i bez konca. */
+    private static final String SERWER_WLASCICIELA = "ecc74fa5-bd46-4d47-9ef5-f07d97015fe6";
+    private static final long DZIEN = 86_400_000L;
+    /** Od tylu dni przed koncem przypominamy administratorom. */
+    static final int PRZYPOMNIENIE_DNI = 7;
+
+    private final long startMs = System.currentTimeMillis(), startNano = System.nanoTime();
+
+    /** Czas, ktorego nie da sie cofnac, przestawiajac zegar w trakcie dzialania serwera. */
+    private long teraz() { return Math.max(System.currentTimeMillis(), this.startMs + (System.nanoTime() - this.startNano) / 1_000_000L); }
 
     public Licencja(Vexorac plugin) {
         this.plugin = plugin;
@@ -49,7 +61,27 @@ public final class Licencja {
         return this.serverId = id;
     }
 
-    public boolean aktywny() { return this.aktywny; }
+    public boolean aktywny() { return this.aktywny && !this.minela(); }
+
+    public boolean serwerWlasciciela() { return SERWER_WLASCICIELA.equals(this.serverId()); }
+
+    /** Czy klucz tego serwera juz sie skonczyl. */
+    public boolean minela() { return this.klucz != null && this.wygasa != 0L && this.teraz() >= this.wygasa && !this.serwerWlasciciela(); }
+
+    /** Ile dni zostalo (zaokraglone w gore) albo -1, gdy licencja nie ma konca lub nie dziala. */
+    public int zostaloDni() {
+        return !this.aktywny || this.wygasa == 0L || this.serwerWlasciciela() ? -1 : (int) Math.max(0L, (this.wygasa - this.teraz() + DZIEN - 1L) / DZIEN);
+    }
+
+    /** Do kiedy dziala, do pokazania w grze i w konsoli. */
+    public String doKiedy() {
+        if (this.serwerWlasciciela()) return "bez końca, ten serwer nie potrzebuje klucza";
+        if (this.klucz == null) return "brak klucza";
+        if (this.wygasa == 0L) return "bez końca";
+        return (this.minela() ? "skończyła się " : "do ") + data(this.wygasa);
+    }
+
+    static String data(long ms) { return new java.text.SimpleDateFormat("dd.MM.yyyy 'o' HH:mm").format(new java.util.Date(ms)); }
 
     /** Przy starcie: wczytaj zapisana licencje i sprawdz. */
     public void loadStored() {
@@ -57,12 +89,26 @@ public final class Licencja {
         try {
             if (!this.licFile.isFile()) return;
             String key = new String(Files.readAllBytes(this.licFile.toPath()), StandardCharsets.UTF_8).trim();
-            if (sprawdz(key) == null) {
-                this.aktywny = true;
-                this.klucz = key;
-            }
+            String blad = sprawdz(key);
+            if (blad != null && !blad.equals(PO_CZASIE)) return;
+            // klucz po terminie tez zapamietujemy: aktywny() i tak powie "nie", ale wiadomo, kiedy licencja sie skonczyla
+            this.wygasa = koniec(key);
+            this.klucz = key;
+            this.aktywny = true;
         } catch (Exception ignored) {}
     }
+
+    static final String PO_CZASIE = "licencja wygasła, poproś właściciela o nowy klucz";
+
+    /** Koniec waznosci zapisany w kluczu (0 = bez konca). Tylko dla klucza, ktory przeszedl juz sprawdz(). */
+    private static long koniec(String key) {
+        String k = key.replaceAll("\\s+", "");
+        String[] p = new String(Base64.getUrlDecoder().decode(k.substring(0, k.lastIndexOf('.'))), StandardCharsets.UTF_8).split("\\|", 2);
+        return Long.parseLong(p[1].trim());
+    }
+
+    /** Czy klucz z takim koncem daje mniej czasu niz ten, ktory juz dziala. */
+    private boolean krotszy(long koniec) { return this.aktywny() && koniec != 0L && (this.wygasa == 0L || koniec < this.wygasa); }
 
     /**
      * Sprawdza klucz licencji dla TEGO serwera.
@@ -89,7 +135,7 @@ public final class Licencja {
             if (parts.length < 2) return "klucz jest uszkodzony";
             if (!parts[0].equals(id)) return "ten klucz jest dla innego serwera (ID się nie zgadza)";
             long wygasa = Long.parseLong(parts[1].trim());
-            if (wygasa != 0L && System.currentTimeMillis() > wygasa) return "licencja wygasła, poproś właściciela o nowy klucz";
+            if (wygasa != 0L && this.teraz() >= wygasa) return PO_CZASIE;
             return null;
         } catch (Exception e) {
             return "nie mogę odczytać klucza: " + e.getClass().getSimpleName();
@@ -97,15 +143,18 @@ public final class Licencja {
     }
 
     /** Zapisuje i wlacza licencje, jesli poprawna. @return null gdy OK, inaczej tekst bledu. */
-    public String zastosuj(String key) {
+    public synchronized String zastosuj(String key) {
         String err = sprawdz(key);
         if (err != null) return err;
+        long koniec = koniec(key);
+        if (this.krotszy(koniec)) return "ten klucz kończy się wcześniej niż obecny (" + this.doKiedy() + ")";
         try {
             Files.write(this.licFile.toPath(), key.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             return "nie mogę zapisać licencji: " + e.getClass().getSimpleName();
         }
         this.klucz = key.trim();
+        this.wygasa = koniec;
         this.aktywny = true;
         return null;
     }
@@ -121,8 +170,10 @@ public final class Licencja {
             this.przywroc(this.idFile, this.serverId);
         }
         if (!this.aktywny || this.klucz == null || this.klucz.equals(lic)) return;
-        if (lic != null && this.sprawdz(lic) == null) this.klucz = lic;
-        else this.przywroc(this.licFile, this.klucz);
+        if (lic != null && this.sprawdz(lic) == null && !this.krotszy(koniec(lic))) {
+            this.klucz = lic;
+            this.wygasa = koniec(lic);
+        } else this.przywroc(this.licFile, this.klucz);
     }
 
     private void przywroc(File f, String tresc) {

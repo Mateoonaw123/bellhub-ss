@@ -14,12 +14,21 @@ public final class Celownik {
     /** Ruch celu wyslany do klienta; zaraz za nim idzie pytanie o tym numerze. */
     private record Wyslany(long nr, int tick) {}
 
+    /** Sledzi gracza, ktorego ten dopiero moze uderzyc: liczy samo Punkt, zeby juz pierwszy cios aury byl zablokowany. */
+    private final boolean przymiarka;
+
+    Celownik() { this(false); }
+    Celownik(boolean przymiarka) { this.przymiarka = przymiarka; }
+
     // --- watek sieci ---
     volatile int cel = -1;
     volatile Nagranie zapis;        // nagranie walki (/ac nagraj) albo null
     private final ConcurrentLinkedQueue<Klatka> klatki = new ConcurrentLinkedQueue<Klatka>();
     private final ConcurrentLinkedQueue<Wyslany> wyslane = new ConcurrentLinkedQueue<Wyslany>();
     private long numer, znany;
+    final Krok krokMyszy = new Krok();
+    /** Ostatnie ticki klienta takze sprzed pierwszego ciosu: aura celuje w gracza, zanim go uderzy. */
+    private final ConcurrentLinkedQueue<Klatka> ostatnie = new ConcurrentLinkedQueue<Klatka>();
 
     /** Serwer wyslal klientowi nowe miejsce celu. Zwraca numer pytania, ktore trzeba wyslac zaraz za nim. */
     int wyslano(int tick) {
@@ -40,8 +49,14 @@ public final class Celownik {
 
     /** @param y wysokosc przed ruchem (NaN = nie znamy); @param py i po nim; @param spada czy przed tym tickiem opadal; @param leci czy lecial w gore; @param czyn co zrobil (Spust); @param biegnie czy na koncu ticku mial sprint */
     void tick(long ms, double x, double y, double z, double px, double py, double pz, float yaw, float pitch, boolean ciagla, boolean spada, boolean leci, int czyn, boolean biegnie) {
+        this.krokMyszy.tick(yaw, pitch);
+        Klatka k = new Klatka(x, y, z, px, py, pz, yaw, pitch, this.znany, ciagla, spada, leci, czyn, biegnie, ms);
+        if (!this.przymiarka) {
+            this.ostatnie.add(k);
+            while (this.ostatnie.size() > 12) this.ostatnie.poll();
+        }
         if (this.cel == -1) return;
-        this.klatki.add(new Klatka(x, y, z, px, py, pz, yaw, pitch, this.znany, ciagla, spada, leci, czyn, biegnie, ms));
+        this.klatki.add(k);
         while (this.klatki.size() > 80) this.klatki.poll();
         while (this.wyslane.size() > 200) this.wyslane.poll();
     }
@@ -56,6 +71,7 @@ public final class Celownik {
     private Klatka poprz;
     private double pcx, pcz, ppcx = Double.NaN, ppcz;
     private double stx = Double.NaN, stz, sty;          // poprzednie miejsce celu prosto z serwera
+    private double wtx, wtz, wty;                       // gdzie serwer postawil cel, wedlug klienta tick wczesniej
     final Reakcja reakcja = new Reakcja();
     final Przyklejenie klej = new Przyklejenie();
     final Trzymanie trzyma = new Trzymanie();
@@ -64,6 +80,9 @@ public final class Celownik {
     final Skok skok = new Skok();
     final Bok bok = new Bok();
     final Zwroty zwroty = new Zwroty();
+    final Pion pion = new Pion();
+    final Punkt punkt = new Punkt();
+    private double dowodPunktu;
 
     /**
      * Ciosy w czasie liczone na dwa sposoby naraz: tak, jak padly, i tak, jak zdecydowal o nich program, ktory przed ciosem
@@ -132,12 +151,51 @@ public final class Celownik {
         this.spust.przerwa();
         this.skok.przerwa();
         this.bok.przerwa();
+        this.pion.przerwa();
+        this.punkt.przerwa();
+        this.dowodPunktu = 0.0;
+    }
+
+    /**
+     * Pierwszy cios w tego gracza: czy celownik juz przed ciosem szedl za punktem wyliczonym na jego ciele.
+     *
+     * @param opoznienie ile tickow temu serwer wyslal to, co klient widzial, gdy wysylal swoj ruch
+     */
+    double przedCiosem(Miejsce gdzie, int tick, long now, int opoznienie, double oko) {
+        Punkt p = new Punkt();
+        double krok = this.krokMyszy.ile(), naj = 0.0;
+        for (Klatka k : this.ostatnie) {
+            if (!k.ciagla || Double.isNaN(k.y) || Double.isNaN(k.py)) { p.przerwa(); continue; }
+            int t = tick - (int) ((now - k.ms) / 50L) - opoznienie;
+            double[] cele = new double[3 * Punkt.MIEJSC];
+            boolean jest = true;
+            for (int i = 0; i < Punkt.MIEJSC && jest; ++i) {
+                double[] m = gdzie.w(t - i);
+                jest = m != null && m.length > 3;
+                if (jest) { cele[3 * i] = m[0]; cele[3 * i + 1] = m[1]; cele[3 * i + 2] = m[2]; }
+            }
+            if (!jest) { p.przerwa(); continue; }
+            naj = Math.max(naj, p.tick(krok, k.x, k.y + oko, k.z, k.px, k.py + oko, k.pz, k.yaw, k.pitch, cele));
+        }
+        return naj;
+    }
+
+    /** Najmocniejszy dowod z tickow policzonych od ostatniego pytania. */
+    double wezPunkt() {
+        double d = this.dowodPunktu;
+        this.dowodPunktu = 0.0;
+        return d;
     }
 
     /** Przelicza nowe ticki klienta. Zwraca, ile ich bylo. */
     int licz(Miejsce gdzie, boolean licz) {
         int n = 0;
+        double krok = this.krokMyszy.ile();
         for (Klatka k; (k = this.klatki.poll()) != null; ++n) {
+            if (licz && k.ciagla) this.pion.tick(k.ms, k.yaw, k.pitch, krok); else this.pion.przerwa();
+            this.wtx = this.tx;
+            this.wtz = this.tz;
+            this.wty = this.ty;
             boolean skok = false;
             for (Iterator<Wyslany> i = this.wyslane.iterator(); i.hasNext(); ) {
                 Wyslany w = i.next();
@@ -166,8 +224,14 @@ public final class Celownik {
                 this.cy += (this.ty - this.cy) / this.kroki;
                 --this.kroki;
             }
+            if (this.przymiarka) {
+                this.punkt(k, krok, licz && !skok && k.ciagla && this.poprz != null);
+                this.zapamietaj(k);
+                continue;
+            }
             if (!Double.isNaN(k.y)) this.strzal(k, licz && !skok && k.ciagla && this.poprz != null);
             double d = Math.hypot(this.cx - k.x, this.cz - k.z);
+            this.punkt(k, krok, licz && !skok && k.ciagla && this.poprz != null);
             if (Double.isNaN(k.py) || !licz || skok || !k.ciagla || this.poprz == null || d < 1.0 || d > 6.5) {
                 this.skok.przerwa();
                 this.bok.przerwa();
@@ -196,14 +260,26 @@ public final class Celownik {
                 if (!Double.isNaN(k.y)) this.plynie.tick(k, k.y + this.oko, this.tx, this.tz, this.ty, 0.0, 0.0, this.cx, this.cz, this.cy, this.cx - this.pcx, this.cz - this.pcz,
                         stare ? this.stx : this.tx, stare ? this.stz : this.tz, stare ? this.sty : this.ty, 0.0, 0.0);
             }
-            this.poprz = k;
-            this.ppcx = this.pcx;
-            this.ppcz = this.pcz;
-            this.pcx = this.cx;
-            this.pcz = this.cz;
-            this.pcy = this.cy;
+            this.zapamietaj(k);
         }
         return n;
+    }
+
+    private void zapamietaj(Klatka k) {
+        this.poprz = k;
+        this.ppcx = this.pcx;
+        this.ppcz = this.pcz;
+        this.pcx = this.cx;
+        this.pcz = this.cz;
+        this.pcy = this.cy;
+    }
+
+    private void punkt(Klatka k, double krok, boolean ciagla) {
+        if (!ciagla || Double.isNaN(k.y) || Double.isNaN(k.py)) { this.punkt.przerwa(); return; }
+        boolean st = !Double.isNaN(this.stx);
+        this.dowodPunktu = Math.max(this.dowodPunktu, this.punkt.tick(krok, k.x, k.y + this.oko, k.z, k.px, k.py + this.oko, k.pz, k.yaw, k.pitch,
+                this.pcx, this.pcz, this.pcy, this.cx, this.cz, this.cy, this.tx, this.tz, this.ty,
+                st ? this.stx : this.tx, st ? this.stz : this.tz, st ? this.sty : this.ty, this.wtx, this.wtz, this.wty));
     }
 
     private static final double DALEJ = 0.65;
@@ -535,6 +611,103 @@ public final class Celownik {
 
         double slad() { return this.suma / 7.0; }
         String stan() { return String.format(java.util.Locale.US, "%.2f (%d z %d)", this.slad(), this.dobrych, this.wszystkich); }
+    }
+
+    /** O ile stopni obraca sie kamera przy najmniejszym ruchu myszy (zalezy od czulosci); liczone z ostatnich ruchow. */
+    static final class Krok {
+        private static final int PAMIEC = 40;
+        private final double[] zmiany = new double[PAMIEC];
+        private int ile;
+        private volatile double ostatni = 0.15;     // czulosci prawie nikt nie zmienia w trakcie walki
+        private float yaw = Float.NaN, pitch;
+
+        void tick(float y, float p) {
+            if (!Float.isNaN(this.yaw)) {
+                if (y != this.yaw) this.zmiany[this.ile++ % PAMIEC] = Math.abs(y - this.yaw);
+                if (p != this.pitch) this.zmiany[this.ile++ % PAMIEC] = Math.abs(p - this.pitch);
+            }
+            this.yaw = y;
+            this.pitch = p;
+        }
+
+        /** Gdy ruchy nie sa wielokrotnosciami zadnego kroku, zostaje poprzedni (na poczatku zwykla czulosc). */
+        double ile() {
+            int n = Math.min(this.ile, PAMIEC);
+            double min = 9.0;
+            for (int i = 0; i < n; ++i) if (this.zmiany[i] > 0.008) min = Math.min(min, this.zmiany[i]);
+            if (n < 12) return Math.max(0.15, Math.min(0.6, min));
+            for (int d = 1; d <= 4; ++d) {
+                double k = min / d;
+                int pasuje = 0, malych = 0;
+                for (int i = 0; i < n; ++i) {
+                    if (this.zmiany[i] > 40.0 * k) continue;            // przy duzym ruchu zaokraglenia zlewaja sie z krokiem
+                    ++malych;
+                    if (Math.abs(this.zmiany[i] / k - Math.rint(this.zmiany[i] / k)) < 0.12) ++pasuje;
+                }
+                if (k >= 0.009 && malych >= 6 && pasuje >= 0.8 * malych) return this.ostatni = Math.min(0.6, k);
+            }
+            return this.ostatni;
+        }
+    }
+
+    /**
+     * Kamera jezdzi szybko w gore i w dol, a w bok nie rusza sie ani o jeden krok myszy. Reka tak nie umie: przy ruchu o 40
+     * krokow w pionie mysz zawsze zjedzie choc o krok w bok. Aura liczy obie osie osobno, wiec gdy w poziomie juz celuje
+     * w cialo, przestaje nia ruszac, a w pionie dalej poprawia. (Z nagrania prawdziwej walki: 122 stopnie drogi w 128 tickach.)
+     */
+    static final class Pion {
+        private static final int MIN_KROKOW = 12, MIN_TICKOW = 5;
+        private static final double DOWOD = 2.5;
+        private float yaw = Float.NaN, pitch;
+        private double dowod;                                   // ile dowodow od ostatniego ruchu w bok
+        private int mocnych;                                    // ile z tych tickow mialo szybki ruch w pionie
+        private double wPionie, pionProsto, wPoziomie, poziomProsto;    // mysz z "angle snapping" prostuje obie osie
+        private final java.util.ArrayDeque<double[]> punkty = new java.util.ArrayDeque<double[]>();     // [ms, dowod]
+
+        void przerwa() { this.yaw = Float.NaN; this.dowod = 0.0; this.mocnych = 0; }
+        void policz() { this.punkty.clear(); }
+
+        void tick(long ms, float y, float p, double krok) {
+            float dy = y - this.yaw, dp = p - this.pitch;
+            boolean pierwszy = Float.isNaN(this.yaw);
+            this.yaw = y;
+            this.pitch = p;
+            if (pierwszy || dy == 0f && dp == 0f) return;
+            double kp = Math.abs(dp) / krok, ky = Math.abs(dy) / krok;
+            if (kp >= MIN_KROKOW) { this.wPionie = this.wPionie * 0.99 + 1.0; this.pionProsto = this.pionProsto * 0.99 + (dy == 0f ? 1.0 : 0.0); }
+            if (ky >= MIN_KROKOW) { this.wPoziomie = this.wPoziomie * 0.99 + 1.0; this.poziomProsto = this.poziomProsto * 0.99 + (dp == 0f ? 1.0 : 0.0); }
+            if (dy != 0f) { this.dowod = 0.0; this.mocnych = 0; return; }
+            if (kp < MIN_KROKOW) return;
+            ++this.mocnych;
+            this.dowod += Math.min(DOWOD, -Math.log(szansa(kp)));
+            double trzeba = this.prostujeMysz() ? 4.0 * CALY : CALY;
+            if (this.mocnych < MIN_TICKOW || this.dowod < trzeba) return;
+            this.punkty.addLast(new double[]{ms, 1.0});
+            while (this.punkty.size() > 50 || ms - this.punkty.peekFirst()[0] > 60000.0) this.punkty.removeFirst();
+            this.dowod = 0.0;
+            this.mocnych = 0;
+        }
+
+        /** Od tylu dowodow ruch liczy sie jako jeden pewny (przypadek raz na ok. 8000 ruchow, i to tylko idealnie pionowych). */
+        private static final double CALY = 9.0;
+
+        /** Szansa, ze przy ruchu o tyle krokow w pionie mysz nie zjedzie w bok nawet o krok: reka chwieje sie o 5% drogi. */
+        private static double szansa(double krokow) {
+            double s = Math.sqrt(0.09 + 0.0025 * krokow * krokow);
+            return Math.max(1.0E-3, Math.min(1.0, 0.399 / s));
+        }
+
+        /** Mysz, ktora sama prostuje ruchy ("angle snapping"), robi to w obu osiach. Dopoki tego nie wiemy, tez jestesmy ostrozni. */
+        private boolean prostujeMysz() { return this.wPoziomie < 15.0 || this.poziomProsto > 0.25 * this.wPoziomie; }
+
+        int ile(long now) {
+            int n = 0;
+            for (double[] d : this.punkty) if (now - d[0] <= 60000.0) ++n;
+            return n;
+        }
+
+        String stan(long now) { return String.format(java.util.Locale.US, "%d (w pionie prosto %.0f%% z %.0f, w poziomie %.0f%% z %.0f)", this.ile(now),
+                100.0 * this.pionProsto / Math.max(1.0, this.wPionie), this.wPionie, 100.0 * this.poziomProsto / Math.max(1.0, this.wPoziomie), this.wPoziomie); }
     }
 
     /** Jak daleko od srodka celu jest celownik, gdy cel szybko ucieka w bok. */

@@ -306,13 +306,11 @@ implements Listener {
         this.licencja = new Licencja(this);
         this.licencja.loadStored();
         this.licencja.serverId();
-        Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.licencja::pilnuj, 400L, 400L);
         this.ustawienia = new Ustawienia(this);
         AcCommand acCommand = new AcCommand(this);
         this.gui = new pl.bellhub.ac.GuiMenu(this);
-        Bukkit.getPluginManager().registerEvents((Listener)this.gui, (Plugin)this);
         this.banLista = new pl.bellhub.ac.BanListaGui(this);
-        Bukkit.getPluginManager().registerEvents((Listener)this.banLista, (Plugin)this);
+        this.zawsze();
         for (String string : List.of("ac", "alerts")) {
             PluginCommand pluginCommand = this.getCommand(string);
             if (pluginCommand == null) continue;
@@ -322,19 +320,76 @@ implements Listener {
         Bukkit.getScheduler().runTask((Plugin)this, this::takeLabel);
         // 18.12: serwer Mateusza (BellHub) dziala BEZ licencji - auto-aktywacja po ID serwera.
         // Inne serwery dalej wymagaja /ac acces <klucz>. ID stale w plugins/Vexorac/id.txt.
-        boolean wlascicielBellHub = "ecc74fa5-bd46-4d47-9ef5-f07d97015fe6".equals(this.licencja.serverId());
+        boolean wlascicielBellHub = this.licencja.serwerWlasciciela();
         if (this.licencja.aktywny() || wlascicielBellHub) {
             this.aktywuj();
             if (wlascicielBellHub && !this.licencja.aktywny()) {
                 this.getLogger().info("Vexorac: to jest znany serwer, więc klucz licencji nie jest potrzebny.");
-            }
-        } else {
-            this.getLogger().warning("==================================================");
-            this.getLogger().warning("Vexorac nie ma licencji, więc na razie nikogo nie sprawdza.");
-            this.getLogger().warning("ID tego serwera: " + this.licencja.serverId());
-            this.getLogger().warning("Gdy dostaniesz klucz, wpisz w grze albo w konsoli: /ac acces <klucz>");
-            this.getLogger().warning("Klucz do tego ID wydaje właściciel pluginu.");
-            this.getLogger().warning("==================================================");
+            } else this.getLogger().info("Vexorac: licencja " + this.licencja.doKiedy() + ".");
+        } else this.brakLicencjiWKonsoli();
+    }
+
+    private void brakLicencjiWKonsoli() {
+        this.getLogger().warning("==================================================");
+        this.getLogger().warning(this.licencja.minela() ? "Licencja Vexoraca " + this.licencja.doKiedy() + ". Antycheat jest wyłączony i nikogo nie sprawdza."
+                : "Vexorac nie ma licencji, więc na razie nikogo nie sprawdza.");
+        this.getLogger().warning("ID tego serwera: " + this.licencja.serverId());
+        this.getLogger().warning("Gdy dostaniesz klucz, wpisz w grze albo w konsoli: /ac acces <klucz>");
+        this.getLogger().warning("Klucz do tego ID wydaje właściciel pluginu.");
+        this.getLogger().warning("==================================================");
+    }
+
+    /** To dziala takze bez licencji: panel (sam odmawia), ochrona plikow licencji i pilnowanie jej konca. */
+    private void zawsze() {
+        Bukkit.getPluginManager().registerEvents((Listener)this.gui, (Plugin)this);
+        Bukkit.getPluginManager().registerEvents((Listener)this.banLista, (Plugin)this);
+        Bukkit.getScheduler().runTaskTimerAsynchronously((Plugin)this, this.licencja::pilnuj, 400L, 400L);
+        Bukkit.getScheduler().runTaskTimer((Plugin)this, this::pilnujKonca, 20L, 20L);
+    }
+
+    private long przypomnienie;
+
+    /** Raz na sekunde: czy licencja wlasnie sie skonczyla. W ostatnich dniach raz na dobe przypomina o tym w konsoli i na czacie. */
+    private void pilnujKonca() {
+        if (!this.zarejestrowano) {
+            if (this.licencja.aktywny()) this.aktywuj();       // ktos podmienil klucz w licencja.txt na nowy
+            return;
+        }
+        if (this.licencja.minela()) {
+            this.wylacz();
+            return;
+        }
+        int dni = this.licencja.zostaloDni();
+        long now = System.currentTimeMillis();
+        if (dni < 0 || dni > Licencja.PRZYPOMNIENIE_DNI || now - this.przypomnienie < 86400000L) return;
+        this.przypomnienie = now;
+        this.getLogger().warning(Slowa.konsola("Licencja Vexoraca kończy się " + this.licencja.doKiedy().replaceFirst("^do ", "") + ". Potem antycheat sam się wyłączy. Nowy klucz do ID "
+                + this.licencja.serverId() + " wydaje właściciel pluginu."));
+        for (Player p : Bukkit.getOnlinePlayers()) if (p.hasPermission("vexorac.admin")) p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(this.settings.prefix + this.koniecBlisko()));
+    }
+
+    /** Przypomnienie dla administratora. */
+    String koniecBlisko() {
+        return "<yellow>Licencja kończy się <white>" + this.licencja.doKiedy().replaceFirst("^do ", "") + "</white>. <gray>Potem antycheat sam się wyłączy. Wpisz <white>/ac id</white> i poproś właściciela o nowy klucz.";
+    }
+
+    /** Koniec licencji: wszystkie checki, alerty, bany i panel zdalny przestaja dzialac od razu, bez restartu. /ac acces wlacza je z powrotem. */
+    private void wylacz() {
+        this.zarejestrowano = false;
+        try {
+            Bukkit.getScheduler().cancelTasks((Plugin)this);
+            org.bukkit.event.HandlerList.unregisterAll((Plugin)this);
+            this.zatrzymaj();
+        } finally {
+            this.zawsze();      // cokolwiek sie stanie, nowy klucz musi dac sie wpisac bez restartu
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            org.bukkit.inventory.Inventory okno = p.getOpenInventory().getTopInventory();
+            if (okno != null && okno.getHolder() != null && okno.getHolder().getClass().getName().startsWith("pl.bellhub.ac.")) p.closeInventory();
+        }
+        this.brakLicencjiWKonsoli();
+        for (Player p : Bukkit.getOnlinePlayers()) if (p.hasPermission("vexorac.admin")) {
+            p.sendMessage(pl.bellhub.ac.util.Kolory.tekst(this.settings.prefix + "<red><bold>Licencja się skończyła.</bold></red> <gray>Antycheat jest wyłączony i nikogo nie sprawdza. Wpisz <white>/ac id</white>, poproś właściciela o nowy klucz, a potem wpisz <white>/ac acces \\<klucz>"));
         }
     }
 
@@ -490,6 +545,13 @@ implements Listener {
     }
 
     public void onDisable() {
+        this.zatrzymaj();
+        if (this.webhook != null) this.webhook.zamknij();
+        if (this.licencja != null) this.licencja.pilnuj();
+    }
+
+    /** Konczy wszystko, co wlaczylo aktywuj(), i zapisuje liczniki. */
+    private void zatrzymaj() {
         if (this.api != null) {
             this.api.stop();
         }
@@ -508,8 +570,6 @@ implements Listener {
             this.violations.zapiszNaruszenia();
         }
         if (this.konfigAC != null) this.konfigAC.zapiszNauke();
-        if (this.webhook != null) this.webhook.zamknij();
-        if (this.licencja != null) this.licencja.pilnuj();
         this.data.clear();
         this.mobHistory.clear();
         this.mobSeen.clear();

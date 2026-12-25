@@ -47,6 +47,7 @@ public final class AcCommand implements TabExecutor {
             this.send(commandSender, "<gray>ID tego serwera: <click:copy_to_clipboard:'" + idSerwera
                     + "'><hover:show_text:'<green>Kliknij, aby skopiować'><white><u>" + idSerwera + "</u></white></hover></click>");
             this.send(commandSender, "<gray>Kliknij ID, a skopiuje się samo. Wyślij je właścicielowi pluginu, żeby dostać klucz.");
+            this.send(commandSender, "<gray>Licencja: <white>" + this.plugin.licencja().doKiedy());
             return true;
         }
 
@@ -61,8 +62,8 @@ public final class AcCommand implements TabExecutor {
                 this.send(commandSender, "<gray>ID tego serwera: <white>" + this.plugin.licencja().serverId());
                 return true;
             }
-            if (this.plugin.licencja().aktywny()) {
-                this.send(commandSender, "<green>Licencja jest już aktywna. Vexorac pilnuje serwera.");
+            if (this.plugin.licencja().serwerWlasciciela()) {
+                this.send(commandSender, "<green>Ten serwer nie potrzebuje klucza. Vexorac pilnuje serwera.");
                 return true;
             }
             String klucz = String.join("", Arrays.copyOfRange(args, 1, args.length)).replaceAll("\\s+", "");
@@ -72,7 +73,19 @@ public final class AcCommand implements TabExecutor {
                 return true;
             }
             this.plugin.aktywuj();
-            this.send(commandSender, "<green><bold>Gotowe!</bold></green> <gray>Licencja przyjęta, Vexorac pilnuje już tego serwera.");
+            this.send(commandSender, "<green><bold>Gotowe!</bold></green> <gray>Licencja przyjęta, Vexorac pilnuje już tego serwera. Ważna: <white>" + this.plugin.licencja().doKiedy());
+            return true;
+        }
+
+        // bez waznej licencji (takze po jej koncu) zadna inna komenda nic nie robi
+        if (!this.plugin.aktywowany() && !List.of("pomoc", "help", "?").contains(sub)) {
+            if (!this.mozeCokolwiek(commandSender)) {
+                this.send(commandSender, this.msg("no-permission", "<red>Nie masz do tego uprawnień."));
+                return true;
+            }
+            this.send(commandSender, this.plugin.licencja().minela() ? "<red><bold>Licencja " + this.plugin.licencja().doKiedy() + "</bold></red><gray>. Antycheat jest wyłączony i nikogo nie sprawdza."
+                    : "<red><bold>Vexorac nie ma licencji</bold></red> <gray>i nikogo nie sprawdza.");
+            this.send(commandSender, "<gray>Wpisz <white>/ac id</white>, wyślij ID właścicielowi pluginu, a potem wpisz <white>/ac acces \\<klucz>");
             return true;
         }
 

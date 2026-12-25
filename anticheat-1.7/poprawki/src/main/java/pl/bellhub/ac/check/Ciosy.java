@@ -26,8 +26,8 @@ import pl.bellhub.ac.Vexorac;
  */
 public final class Ciosy implements Listener {
     private static final class Stan {
-        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, obaMs, auraMs, razemMs;
-        double razem;
+        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, pionMs, punktMs, przedMs, obaMs, auraMs, razemMs;
+        double razem, przed;
         int aimIle, triggerIle, auraIle;
         int cel = -1;
         CheckType blokadaTyp = CheckType.AIMLOCK;
@@ -73,6 +73,10 @@ public final class Ciosy implements Listener {
         long now = System.currentTimeMillis();
         if (cel instanceof Player) { s.cel = nr; s.celMs = now; }
         if (pomin) return;      // nagrywanego i tak sledzimy, zeby w nagraniu bylo widac, na kogo celuje
+        if (cel instanceof Player && str != null && str.celownik.cel != nr && this.punkt(p, s, str.celownik, this.przedCiosem(p, str, nr, now), now)) {
+            e.setCancelled(true);
+            return;
+        }
         if (now < s.blokadaDo) {
             e.setCancelled(true);
             if (now - s.blokadaAlert > 500L) {
@@ -218,6 +222,7 @@ public final class Ciosy implements Listener {
     void celownik(Player p, Pakiety.Strumien str) {
         int tick = this.plugin.tickNow();
         this.zapiszMiejsca(tick);
+        this.przymiarka(p, str, tick);
         Celownik c = str.celownik;
         Stan s = this.stany.get(p.getUniqueId());
         if (s == null || s.cel == -1 && c.cel == -1) return;
@@ -231,7 +236,8 @@ public final class Ciosy implements Listener {
         boolean licz = !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle() && !this.plugin.lagging();
         Nagranie n = this.plugin.nagranie(p);
         if (n != null) n.pisz('G', System.currentTimeMillis(), tick, s.cel, c.oko, c.zasieg, Spojrzenie.ladowanie(p), licz);
-        c.licz(t -> m[t & 63] != null && m[t & 63][0] == t ? java.util.Arrays.copyOfRange(m[t & 63], 1, 5) : null, licz);
+        c.licz(miejsce(m), licz);
+        this.punkt(p, s, c, c.wezPunkt(), System.currentTimeMillis());
         if ((tick + p.getEntityId()) % 5 == 0) this.aura(p, s, str);
         if ((tick + p.getEntityId()) % 10 != 0) return;
         pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
@@ -313,6 +319,7 @@ public final class Ciosy implements Listener {
         long now = System.currentTimeMillis(), ile = (long) (kf.skokBlokada * 1000.0);
         // cheat dalej wlaczony: ciosy zostaja zablokowane, a do bana liczy sie to najwyzej raz na jedna blokade
         boolean trwa = now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK;
+        if (this.pion(p, s, str.celownik, kf, now, ile, trwa)) return;
         String pw = null;
         // po potwierdzonym wykryciu przez minute wystarcza slabszy slad, zeby ciosy zostaly zablokowane
         double dryf = str.celownik.wyrokTrzymania(now - s.trzymaMs < 60000L ? kf.auraDryf * 1.35 : kf.auraDryf, 15);
@@ -350,6 +357,98 @@ public final class Ciosy implements Listener {
         if (!pw.startsWith("?")) ile = Math.max(ile, this.kolejna(s, kf, now));
         this.zablokuj(s, CheckType.AIMLOCK, ile);
         this.zglos(p, CheckType.AIMLOCK, pw);
+    }
+
+    /** Aura celuje w gracza, zanim go uderzy, wiec juz przy pierwszym ciosie widac, czy kamera szla za wyliczonym punktem. */
+    private double przedCiosem(Player p, Pakiety.Strumien str, int nr, long now) {
+        double[][] m = this.miejsca.get(nr);
+        if (m == null || p.isGliding() || p.isInsideVehicle() || this.plugin.lagging()) return 0.0;
+        Stan s = this.stan(p);
+        double wczesniej = str.przymiarka.cel == nr && now - s.przedMs < 1500L ? s.przed : 0.0;
+        return Math.max(wczesniej, str.celownik.przedCiosem(miejsce(m), this.miejscaTick, now, (int) Math.round(Math.max(0, p.getPing()) / 50.0), p.getEyeHeight()));
+    }
+
+    private static Celownik.Miejsce miejsce(double[][] m) {
+        return t -> m[t & 63] != null && m[t & 63][0] == t ? java.util.Arrays.copyOfRange(m[t & 63], 1, 5) : null;
+    }
+
+    /** Zanim padnie pierwszy cios, sledzimy tego gracza, na ktorego ten patrzy z bliska. */
+    private void przymiarka(Player p, Pakiety.Strumien str, int tick) {
+        Celownik c = str.przymiarka;
+        if ((tick + p.getEntityId()) % 5 == 0) {
+            int kto = -1;
+            if (this.plugin.panelAktywny(CheckType.AIMLOCK) && !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle()) {
+                Location l = p.getLocation();
+                double naj = 45.0;
+                for (Player q : p.getWorld().getPlayers()) {
+                    if (q == p || q.getEntityId() == str.celownik.cel) continue;
+                    Location w = q.getLocation();
+                    double dx = w.getX() - l.getX(), dz = w.getZ() - l.getZ(), dy = w.getY() - l.getY();
+                    if (dx * dx + dz * dz > 42.0 || Math.abs(dy) > 5.0) continue;
+                    double kat = Math.abs(Sledzenie.wrap(l.getYaw() - Celownik.kat(w.getX(), w.getZ(), l.getX(), l.getZ()))) - (q.getEntityId() == c.cel ? 15.0 : 0.0);
+                    if (kat < naj) { naj = kat; kto = q.getEntityId(); }
+                }
+            }
+            if (kto != c.cel) this.stan(p).przed = 0.0;
+            c.zmienCel(kto);
+        }
+        double[][] m = c.cel == -1 ? null : this.miejsca.get(c.cel);
+        if (m == null) return;
+        c.oko = p.getEyeHeight();
+        c.licz(miejsce(m), !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle() && !this.plugin.lagging());
+        double d = c.wezPunkt();
+        Stan s = this.stan(p);
+        long now = System.currentTimeMillis();
+        if (d < 5.0 || d < s.przed && now - s.przedMs < 1500L) return;
+        s.przed = d;
+        s.przedMs = now;
+    }
+
+    /**
+     * Celownik co do kroku myszy idzie za punktem, ktory da sie wyliczyc ze wzoru (check/Punkt). Najlepsi udawani ludzie
+     * dochodza w godzinach walki do dowodu 8.5, aura z nagrania ma 15 juz przed pierwszym ciosem.
+     */
+    private boolean punkt(Player p, Stan s, Celownik c, double dowod, long now) {
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        if (dowod < 0.7 * kf.auraPunkt || !this.plugin.panelAktywny(CheckType.AIMLOCK) || Bloki.pomijaj(p) || Pakiety.geyser(p)) return false;
+        long ile = (long) (kf.skokBlokada * 1000.0);
+        boolean pewne = dowod >= (now - s.punktMs < 180000L ? 0.8 : 1.0) * kf.auraPunkt && now - s.punktMs >= 1000L;
+        if (!pewne && now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK) {
+            if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
+            return true;
+        }
+        String pw = (pewne ? "" : "?") + "celownik co do kroku myszy idzie za punktem wyliczonym na ciele gracza";
+        if (this.test(p, CheckType.AIMLOCK, pw)) return true;
+        if (pewne) {
+            c.punkt.policz();
+            s.punktMs = now;
+            ile = Math.max(ile, this.kolejna(s, kf, now));
+        }
+        this.zablokuj(s, CheckType.AIMLOCK, ile);
+        this.zglos(p, CheckType.AIMLOCK, pw);
+        return true;
+    }
+
+    /** Aura, ktora osobno celuje w pionie i w poziomie: kamera szybko jezdzi w gore i w dol, a w bok ani drgnie. */
+    private boolean pion(Player p, Stan s, Celownik c, pl.bellhub.ac.KonfigAC kf, long now, long ile, boolean trwa) {
+        int punkty = Pakiety.geyser(p) ? 0 : c.pion.ile(now);
+        if (punkty == 0 || now - s.pionMs < 1000L) return false;
+        // pierwszy taki ruch zabiera ciosy, do bana liczy sie od drugiego (a po wykryciu przez 3 minuty juz kazdy)
+        boolean pewne = punkty >= kf.auraPion || now - s.pionMs < 180000L;
+        if (!pewne && trwa) {
+            if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
+            return true;
+        }
+        String pw = (pewne ? "" : "?") + "celownik jeździ szybko w pionie, a w poziomie nie drgnie ani o krok myszy";
+        if (this.test(p, CheckType.AIMLOCK, pw)) return true;
+        if (pewne) {
+            c.pion.policz();
+            s.pionMs = now;
+            ile = Math.max(ile, this.kolejna(s, kf, now));
+        }
+        this.zablokuj(s, CheckType.AIMLOCK, ile);
+        this.zglos(p, CheckType.AIMLOCK, pw);
+        return true;
     }
 
     /** Przy kazdym ticku: predkosc gracza do liczenia krokow i to, czy w poblizu jest kogo bic. */
