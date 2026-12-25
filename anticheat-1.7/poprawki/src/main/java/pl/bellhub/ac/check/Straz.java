@@ -36,6 +36,9 @@ public final class Straz {
         this.zasady.zapomnij(id);
         this.rece.zapomnij(id);
         this.rece.skrzynie.zapomnij(id);
+        Player p = org.bukkit.Bukkit.getPlayer(id);
+        Pakiety.Strumien str = p == null ? null : this.plugin.pakiety().strumien(p);
+        if (str != null) str.celownikOdNowa();
     }
 
     public void tick(Player p) {

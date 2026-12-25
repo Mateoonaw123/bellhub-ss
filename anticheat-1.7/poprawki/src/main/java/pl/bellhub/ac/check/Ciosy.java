@@ -25,7 +25,20 @@ import pl.bellhub.ac.Vexorac;
  * pakietow (Blink).
  */
 public final class Ciosy implements Listener {
+    /** Slad, ktory przestal rosnac, zostal z wczesniejszej walki: sam nie moze dalej zabierac ciosow. */
+    private static final class Swiezy {
+        private double poprzedni;
+        private long ms = Long.MIN_VALUE / 2;
+
+        boolean rosnie(double slad, long now) {
+            if (slad > this.poprzedni) this.ms = now;
+            this.poprzedni = slad;
+            return now - this.ms < 3000L;
+        }
+    }
+
     private static final class Stan {
+        final Swiezy obaSwiezy = new Swiezy(), trzymaSwiezy = new Swiezy(), prostoSwiezy = new Swiezy();
         long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, pionMs, punktMs, przedMs, obaMs, auraMs, razemMs;
         double razem, przed;
         int aimIle, triggerIle, auraIle;
@@ -81,7 +94,7 @@ public final class Ciosy implements Listener {
             e.setCancelled(true);
             if (now - s.blokadaAlert > 500L) {
                 s.blokadaAlert = now;
-                this.plugin.violations().blokada(p, this.plugin.data(p), s.blokadaTyp, "próbuje bić, choć ma na chwilę zabrane ciosy");
+                this.plugin.violations().blokada(p, this.plugin.data(p), s.blokadaTyp, "ciosy zabrane jeszcze na " + (s.blokadaDo - now + 999L) / 1000L + " s za wcześniejsze wykrycie");
             }
             return;
         }
@@ -275,10 +288,12 @@ public final class Ciosy implements Listener {
     /** Aura z plynna kamera: obraca sie za celem bez ludzkiego opoznienia i bije co do ticku, gdy tylko moze. */
     private boolean obaNaraz(Player p, Stan s, Celownik c, pl.bellhub.ac.KonfigAC kf, long now) {
         double slad = c.obaNaraz(kf.auraSkok);
+        boolean swiezy = s.obaSwiezy.rosnie(slad, now);
         if (slad < 0.75 * kf.auraPewnosc || !this.plugin.panelAktywny(CheckType.AIMLOCK)) return false;
         long ile = (long) (kf.skokBlokada * 1000.0);
         // najpierw tylko zabieramy ciosy, a do bana liczymy dopiero dwa razy mocniejszy slad (albo powtorke w ciagu 3 minut)
         boolean pewne = slad >= 2.0 * kf.auraPewnosc || slad >= kf.auraPewnosc && now - Math.max(s.obaMs, kf.auraRazem > 0 ? s.razemMs : 0L) < 180000L;
+        if (!pewne && !swiezy) return false;
         if (!pewne && now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK) {
             if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
             return true;
@@ -319,11 +334,12 @@ public final class Ciosy implements Listener {
         long now = System.currentTimeMillis(), ile = (long) (kf.skokBlokada * 1000.0);
         // cheat dalej wlaczony: ciosy zostaja zablokowane, a do bana liczy sie to najwyzej raz na jedna blokade
         boolean trwa = now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK;
-        if (this.pion(p, s, str.celownik, kf, now, ile, trwa)) return;
+        if (this.pion(p, s, str.celownik, kf, now, ile)) return;
         String pw = null;
         // po potwierdzonym wykryciu przez minute wystarcza slabszy slad, zeby ciosy zostaly zablokowane
+        boolean trzyma = s.trzymaSwiezy.rosnie(str.celownik.trzyma.nowych(), now), prosto = s.prostoSwiezy.rosnie(str.celownik.plynie.wynik()[0], now);
         double dryf = str.celownik.wyrokTrzymania(now - s.trzymaMs < 60000L ? kf.auraDryf * 1.35 : kf.auraDryf, 15);
-        if (dryf >= 0.0) {
+        if (dryf >= 0.0 && trzyma) {
             // po pierwszych 15 probach tylko zabieramy ciosy, a liczymy dopiero, gdy potwierdzi to drugie tyle
             boolean pewne = str.celownik.trzyma.nowych() >= 30 && str.celownik.wyrokTrzymania(kf.auraDryf, 30) >= 0.0;
             if (!pewne && trwa) {
@@ -335,7 +351,7 @@ public final class Ciosy implements Listener {
                 str.celownik.trzyma.policz();
                 s.trzymaMs = now;
             }
-        } else if (this.prosta(str, kf.auraProste)) {
+        } else if (prosto && this.prosta(str, kf.auraProste)) {
             boolean pewne = this.prosta(str, 2 * kf.auraProste);
             if (!pewne && trwa) {
                 if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
@@ -410,9 +426,11 @@ public final class Ciosy implements Listener {
      */
     private boolean punkt(Player p, Stan s, Celownik c, double dowod, long now) {
         pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
-        if (dowod < 0.7 * kf.auraPunkt || !this.plugin.panelAktywny(CheckType.AIMLOCK) || Bloki.pomijaj(p) || Pakiety.geyser(p)) return false;
+        // po pewnym wykryciu przez 3 minuty wystarcza dowod, do jakiego nie dochodza nawet najlepsi udawani ludzie
+        double prog = (now - s.punktMs < 180000L ? 0.6 : 1.0) * kf.auraPunkt;
+        if (dowod < Math.min(prog, 0.7 * kf.auraPunkt) || !this.plugin.panelAktywny(CheckType.AIMLOCK) || Bloki.pomijaj(p) || Pakiety.geyser(p)) return false;
         long ile = (long) (kf.skokBlokada * 1000.0);
-        boolean pewne = dowod >= (now - s.punktMs < 180000L ? 0.8 : 1.0) * kf.auraPunkt && now - s.punktMs >= 1000L;
+        boolean pewne = dowod >= prog && now - s.punktMs >= 1000L;
         if (!pewne && now < s.blokadaDo && s.blokadaTyp == CheckType.AIMLOCK) {
             if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
             return true;
@@ -430,23 +448,16 @@ public final class Ciosy implements Listener {
     }
 
     /** Aura, ktora osobno celuje w pionie i w poziomie: kamera szybko jezdzi w gore i w dol, a w bok ani drgnie. */
-    private boolean pion(Player p, Stan s, Celownik c, pl.bellhub.ac.KonfigAC kf, long now, long ile, boolean trwa) {
+    private boolean pion(Player p, Stan s, Celownik c, pl.bellhub.ac.KonfigAC kf, long now, long ile) {
         int punkty = Pakiety.geyser(p) ? 0 : c.pion.ile(now);
         if (punkty == 0 || now - s.pionMs < 1000L) return false;
-        // pierwszy taki ruch zabiera ciosy, do bana liczy sie od drugiego (a po wykryciu przez 3 minuty juz kazdy)
-        boolean pewne = punkty >= kf.auraPion || now - s.pionMs < 180000L;
-        if (!pewne && trwa) {
-            if (now - s.celMs < 2000L) s.blokadaDo = Math.max(s.blokadaDo, now + ile);
-            return true;
-        }
-        String pw = (pewne ? "" : "?") + "celownik jeździ szybko w pionie, a w poziomie nie drgnie ani o krok myszy";
+        // pojedynczy taki ruch nic nie znaczy: czlowiekowi tez sie zdarza. Po wykryciu przez 3 minuty liczy sie juz kazdy
+        if (punkty < kf.auraPion && now - s.pionMs >= 180000L) return false;
+        String pw = "celownik jeździ szybko w pionie, a w poziomie nie drgnie ani o krok myszy";
         if (this.test(p, CheckType.AIMLOCK, pw)) return true;
-        if (pewne) {
-            c.pion.policz();
-            s.pionMs = now;
-            ile = Math.max(ile, this.kolejna(s, kf, now));
-        }
-        this.zablokuj(s, CheckType.AIMLOCK, ile);
+        c.pion.policz();
+        s.pionMs = now;
+        this.zablokuj(s, CheckType.AIMLOCK, Math.max(ile, this.kolejna(s, kf, now)));
         this.zglos(p, CheckType.AIMLOCK, pw);
         return true;
     }

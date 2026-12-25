@@ -219,7 +219,15 @@ public final class Pakiety implements Listener {
         }
 
         /** Celownik w walce (aim assist). */
-        final Celownik celownik = new Celownik(), przymiarka = new Celownik(true);
+        volatile Celownik celownik = new Celownik(), przymiarka = new Celownik(true);
+
+        /** Zebrane dotad slady celowania ida w niepamiec (tylko glowny watek serwera). */
+        void celownikOdNowa() {
+            Celownik c = new Celownik();
+            c.zapis = this.zapis;
+            this.przymiarka = new Celownik(true);
+            this.celownik = c;
+        }
         /** Nagranie walki (/ac nagraj) albo null. */
         volatile Nagranie zapis;
         /** Pakiety, ktorych zwykla gra nie wysyla; to, co znalazl watek sieciowy, odbiera watek glowny. */

@@ -109,7 +109,7 @@ final class Szablony {
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
             wspolny-licznik: 1          # 1 = AimAssist i TriggerBot złapane drugi raz w ciągu 3 minut liczą się do bana jako KillAura, 0 = każdy osobno
             proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
-            ruchy-tylko-w-pionie: 2     # kamera szybko jeździ w górę i w dół, a w bok nie rusza się ani o krok myszy; pierwszy raz zabiera ciosy, tyle razy w minutę = wykrycie
+            ruchy-tylko-w-pionie: 2     # kamera szybko jeździ w górę i w dół, a w bok nie rusza się ani o krok myszy; tyle takich ruchów w ciągu minuty = wykrycie, pojedynczy nic nie znaczy
             dowod-wyliczonego-punktu: 14.0 # celownik trafia co do kroku myszy w punkt wyliczony na ciele gracza, już przed pierwszym ciosem (najlepsi ludzie do 8.5); mniej = szybciej łapie
             ban: { banowac: true }
           aim:                          # aim assist: celownik prowadzony przez program
@@ -490,7 +490,7 @@ final class Szablony {
             max-dryf-celownika: 0.075   # celownik trzymany na ciele z dokładnością do tylu kratek = aura (ludzie: od 0.1 w górę)
             wspolny-licznik: 1          # 1 = AimAssist i TriggerBot złapane drugi raz w ciągu 3 minut liczą się do bana jako KillAura, 0 = każdy osobno
             proste-tory-celownika: 5    # punkty za idealnie prosty ruch celownika po ciele gracza w ciągu minuty; tyle = zabiera ciosy, 2 razy tyle = wykrycie
-            ruchy-tylko-w-pionie: 2     # kamera szybko jeździ w górę i w dół, a w bok nie rusza się ani o krok myszy; pierwszy raz zabiera ciosy, tyle razy w minutę = wykrycie
+            ruchy-tylko-w-pionie: 2     # kamera szybko jeździ w górę i w dół, a w bok nie rusza się ani o krok myszy; tyle takich ruchów w ciągu minuty = wykrycie, pojedynczy nic nie znaczy
             dowod-wyliczonego-punktu: 14.0 # celownik trafia co do kroku myszy w punkt wyliczony na ciele gracza, już przed pierwszym ciosem (najlepsi ludzie do 8.5); mniej = szybciej łapie
           aim:
             max-blad-stopni: 0.35       # celownik trzymany na graczu dokładniej niż tyle = cheat (ludzie: od 0.6 w górę)

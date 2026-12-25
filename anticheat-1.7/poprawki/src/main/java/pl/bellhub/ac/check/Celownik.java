@@ -656,8 +656,8 @@ public final class Celownik {
      * w cialo, przestaje nia ruszac, a w pionie dalej poprawia. (Z nagrania prawdziwej walki: 122 stopnie drogi w 128 tickach.)
      */
     static final class Pion {
-        private static final int MIN_KROKOW = 12, MIN_TICKOW = 5;
-        private static final double DOWOD = 2.5;
+        private static final int MIN_KROKOW = 12, MIN_TICKOW = 8;
+        private static final double DOWOD = 1.0;
         private float yaw = Float.NaN, pitch;
         private double dowod;                                   // ile dowodow od ostatniego ruchu w bok
         private int mocnych;                                    // ile z tych tickow mialo szybki ruch w pionie
@@ -688,8 +688,12 @@ public final class Celownik {
             this.mocnych = 0;
         }
 
-        /** Od tylu dowodow ruch liczy sie jako jeden pewny (przypadek raz na ok. 8000 ruchow, i to tylko idealnie pionowych). */
-        private static final double CALY = 9.0;
+        /**
+         * Od tylu dowodow ruch liczy sie jako jeden pewny. Z nagran prawdziwych walk: czlowiek z dobrym aimem w 18 sekund mial
+         * prosto w pionie 9 z 324 szybkich tickow, najwyzej 3 z rzedu (po jednym takim ticku nastepny jest prosty w 1/3
+         * przypadkow, wiec jeden tick to tylko ok. 1 dowodu), a aura 241 z 846, do 23 z rzedu.
+         */
+        private static final double CALY = 8.0;
 
         /** Szansa, ze przy ruchu o tyle krokow w pionie mysz nie zjedzie w bok nawet o krok: reka chwieje sie o 5% drogi. */
         private static double szansa(double krokow) {

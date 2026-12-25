@@ -54,6 +54,7 @@ public final class Nagrania implements Listener {
      */
     public void start(Player p, int sekundy, Consumer<String> mow) throws IOException {
         this.stop(p.getUniqueId(), false);
+        this.plugin.wyczysc(p.getUniqueId());       // w nagraniu ma byc widac tylko to, co gracz robi teraz
         String nick = p.getName().replaceAll("[^A-Za-z0-9_.]", "_");
         File plik = new File(new File(this.plugin.getDataFolder(), "nagrania"), nick + "_" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new Date()) + ".zip");
         Nagranie[] n = new Nagranie[1];
