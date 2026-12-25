@@ -5,7 +5,7 @@ final class Szablony {
     private Szablony() {}
 
     /** Wersja ukladu plikow mozg.yml i checki.yml. Starszy plik jest przenoszony do nowego ukladu (kopia w folderze kopie/). */
-    static final int WERSJA = 13;
+    static final int WERSJA = 14;
 
     static final String ANTICHEAT = """
         # Vexorac - ustawienia ogólne.
@@ -52,7 +52,7 @@ final class Szablony {
         # Do wiadomości możesz wstawić: {gracz} {check} {powod} {ping} {x} {prog} {typ} {uuid}. Kolory kodem & (np. &c).
         # Do komend możesz wstawić: {gracz} {dni} {powod} {typ} {vl} {prog} {uuid}.
 
-        wersja-configu: 13
+        wersja-configu: 14
 
         checki:
           # ----------------------------- WALKA -----------------------------
@@ -116,6 +116,7 @@ final class Szablony {
             wlaczony: true
             max-blad-stopni: 0.35       # celownik trzymany na graczu dokładniej niż tyle = cheat (ludzie: od 0.6 w górę)
             pewnosc: 9.0                # więcej = trzeba mocniejszych dowodów (ludzie: najwyżej 7.1)
+            dowod-bez-ciosow: 14.0      # ktoś tylko chodzi, a kamera co do kroku myszy sama idzie za graczem (ludzie: do 8.5); mniej = szybciej łapie
             blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
             kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtórzy w ciągu 3 minut (potem 2x i 3x dłużej)
             ban: { banowac: false }
@@ -272,9 +273,10 @@ final class Szablony {
             wlaczony: true
             ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
             ban: { banowac: false }
-          boatfly:                      # łódka, która nie spada
+          boatfly:                      # łódka, która lata albo wisi w powietrzu
             wlaczony: true
-            ticki-w-powietrzu: 20       # tyle ticków w powietrzu, zanim sprawdzi, czy spada
+            unoszenie-krat: 0.35        # ile kratek łódka może unieść się ponad to, co pozwala gra (mniej = ostrzej)
+            zakaz-wsiadania-sekund: 10  # po wykryciu gracz wypada z łódki i przez tyle sekund nie wsiądzie do żadnej (za każdym następnym razem dłużej)
             zapas-predkosci: 1.1        # o ile szybciej niż w grze może jechać łódka albo wierzchowiec (1.1 = 10%)
             ban: { banowac: false }
           badpackets:                   # pakiety, których zwykła gra nigdy nie wysyła
@@ -283,6 +285,15 @@ final class Szablony {
             ban: { banowac: false }
           packetspam:                   # próby zawieszenia serwera i zalewanie go pakietami
             wlaczony: true
+            ban: { banowac: false }
+          spammer:                      # program pisze za gracza na czacie i w prywatnych wiadomościach
+            wlaczony: true
+            powtorki: 3                 # ta sama (albo prawie ta sama) wiadomość tyle razy w podanym czasie nie przejdzie; krótkie jak "gg" dwa razy tyle
+            powtorki-okno-sekund: 60
+            wiadomosci-na-10-sekund: 6  # szybciej piszącym zatrzymuje nadmiar
+            rowny-odstep: 6             # tyle wiadomości równo co tyle samo czasu = pisze program (0 = nie sprawdza)
+            bez-otwierania-czatu: 3     # tyle wiadomości wysłanych w trakcie rozglądania się (z otwartym czatem się nie da) = pisze program (0 = nie sprawdza)
+            wyciszenie-sekund: 30       # na tyle wycisza po wykryciu programu, za każdym następnym razem dłużej
             ban: { banowac: false }
         """;
 
@@ -311,7 +322,7 @@ final class Szablony {
         # Silnik ruchu liczy te granice z fizyki gry w każdym ticku: uwzględnia odrzut, wybuchy,
         # slime, lód, efekty, drabiny i ping. Poniżej ustawiasz tylko, ile luzu dostaje gracz.
 
-        wersja-configu: 13
+        wersja-configu: 14
 
         # --- NAZWA W ALERTACH I NA BOSSBARZE ---
         nazwa: Vexorac
@@ -421,6 +432,7 @@ final class Szablony {
           boatfly: BoatFly
           badpackets: BadPackets
           packetspam: Crash
+          spammer: Spammer
 
         # --- PROGI CHECKÓW ---
         # Do każdego checka możesz dopisać (tak samo jak w wykrywanie/checki.yml):
@@ -495,6 +507,7 @@ final class Szablony {
           aim:
             max-blad-stopni: 0.35       # celownik trzymany na graczu dokładniej niż tyle = cheat (ludzie: od 0.6 w górę)
             pewnosc: 9.0                # więcej = trzeba mocniejszych dowodów (ludzie: najwyżej 7.1)
+            dowod-bez-ciosow: 14.0      # ktoś tylko chodzi, a kamera co do kroku myszy sama idzie za graczem (ludzie: do 8.5); mniej = szybciej łapie
             blokada-ciosow-sekund: 4.0  # na tyle zabiera ciosy za pierwszym razem
             kolejna-blokada-sekund: 15.0  # a na tyle, gdy powtórzy w ciągu 3 minut (potem 2x i 3x dłużej)
           triggerbot:
@@ -530,9 +543,17 @@ final class Szablony {
           sprint:                       # sprint do tylu, na boki albo na głodniaka
             ticki: 8                    # po tylu tickach takiego biegu (20 = 1 sekunda)
           boatfly:
-            ticki-w-powietrzu: 20       # tyle ticków w powietrzu, zanim sprawdzi, czy łódka spada
+            unoszenie-krat: 0.35        # ile kratek łódka może unieść się ponad to, co pozwala gra (mniej = ostrzej)
+            zakaz-wsiadania-sekund: 10  # po wykryciu gracz wypada z łódki i przez tyle sekund nie wsiądzie do żadnej
             zapas-predkosci: 1.1        # o ile szybciej niż w grze może jechać łódka albo wierzchowiec (1.1 = 10%)
           badpackets:                   # pakiety, których zwykła gra nigdy nie wysyła
             po-ilu-razach: 2
+          spammer:                      # program pisze za gracza na czacie i w prywatnych wiadomościach
+            powtorki: 3                 # ta sama (albo prawie ta sama) wiadomość tyle razy w podanym czasie nie przejdzie; krótkie jak "gg" dwa razy tyle
+            powtorki-okno-sekund: 60
+            wiadomosci-na-10-sekund: 6  # szybciej piszącym zatrzymuje nadmiar
+            rowny-odstep: 6             # tyle wiadomości równo co tyle samo czasu = pisze program (0 = nie sprawdza)
+            bez-otwierania-czatu: 3     # tyle wiadomości wysłanych w trakcie rozglądania się (z otwartym czatem się nie da) = pisze program (0 = nie sprawdza)
+            wyciszenie-sekund: 30       # na tyle wycisza po wykryciu programu, za każdym następnym razem dłużej
         """;
 }

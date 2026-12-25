@@ -128,7 +128,9 @@ public final class RuchMonitor implements Listener {
         final ArrayDeque<Long> odrzucone = new ArrayDeque<Long>();
 
         // reszta
-        double spadek;
+        double upadekOd = Double.NaN;   // najwyzej w tym upadku: stad liczy sie wysokosc, z ktorej spadl (NaN = nie spada)
+        long ranyUpadkuMs;              // kiedy gra sama zadala mu obrazenia od upadku
+        double ranyUpadku;              // i ile (przed odjeciem zbroi)
         long nofallOst;
         int climb, phase, webObecny, inv;
         double web;                     // o ile szybciej idzie w pajeczynie, niz pozwala gra
@@ -439,7 +441,6 @@ public final class RuchMonitor implements Listener {
     }
 
     private void ustaw(Stan s, Player p, Location l) {
-        s.ma = true;
         s.x = l.getX(); s.y = l.getY(); s.z = l.getZ();
         s.dx = s.dy = s.dz = s.h = 0.0;
         double pol = this.pol(p);
@@ -450,7 +451,8 @@ public final class RuchMonitor implements Listener {
         s.poWyjsciu = !s.ziemia;
         if (s.ziemia) s.bazaY = s.y;
         s.antyG = 0.0;
-        s.spadek = 0.0;
+        if (!s.ma) s.upadekOd = Double.NaN;
+        s.ma = true;
     }
 
     private double pol(Player p) {
@@ -562,7 +564,7 @@ public final class RuchMonitor implements Listener {
         s.poWyjsciu = false;
         s.antyG = 0.0;
         s.bazaY = l.getY();
-        s.spadek = 0.0;
+        this.poCichu(p, s, l);
     }
 
     /** Glowny krok: jeden tick gracza. e == null oznacza tick bez zdarzenia ruchu. */
@@ -610,7 +612,7 @@ public final class RuchMonitor implements Listener {
             s.nadmiar = 0.0;
             s.strafe = 0.0;
             // upadek po teleporcie liczymy od razu, inaczej NoFall dzialalby po kazdym teleporcie w powietrze
-            if (!wolny.equals("po teleporcie")) s.spadek = 0.0;
+            if (!wolny.equals("po teleporcie")) s.upadekOd = Double.NaN;
             else if (e != null && dy > -4.0) this.nofall(p, s, e, to, dy, zTo, env, now);
             s.antyG = 0.0;
             s.wPow = false;
@@ -644,6 +646,7 @@ public final class RuchMonitor implements Listener {
                     || this.timer(p, s, e, to, now);
         }
         if (cofniety) return;   // pozycja i predkosc sa juz ustawione przez cofnij()
+        if (dy > 0.1 && !Double.isNaN(s.upadekOd)) s.upadekOd = y;     // legalnie polecial w gore: gra tez liczy wtedy upadek od nowa
         this.zapisz(s, x, y, z, dx, dy, dz, h, zTo, env);
         if (zTo && dy > -1.0 && (env & Geo.BEZ_GRAWITACJI) == 0 && s.nZiemia >= 2 && s.phase == 0) {
             s.maBezp = true;
@@ -1391,65 +1394,121 @@ public final class RuchMonitor implements Listener {
     //  RESZTA CHECKOW RUCHU
     // ==================================================================================
 
-    /** Serwer musi widziec ten sam upadek co my. Klient klamiacy "stoje na ziemi" zeruje go w locie. */
+    /**
+     * Obrazenia od upadku liczy serwer, ale wierzy przy tym graczowi, ze ten jeszcze leci albo juz stoi. Dlatego sami
+     * pamietamy, z jak wysoka naprawde spadl, i przy ladowaniu sprawdzamy, czy serwer wie o calym upadku. Jesli nie, dopisujemy
+     * mu brakujace kratki i gra sama zadaje nalezne obrazenia. W locie tylko pokazujemy, ze ktos upadek ukrywa.
+     */
     private void nofall(Player p, Stan s, PlayerMoveEvent e, Location to, double dy, boolean zTo, int env, long now) {
         if (this.bezUpadku(p, s, env, now)) {
-            s.spadek = 0.0;
+            s.upadekOd = Double.NaN;
+            return;
+        }
+        double y = to.getY();
+        if (Double.isNaN(s.upadekOd)) s.upadekOd = Math.max(y, s.y);
+        // w gore wolno z ziemi, od odrzutu i od slime; taki ruch zeruje upadek takze u serwera
+        else if (dy > 0.0 && (y >= s.upadekOd || s.ziemia || now < s.kbDo || now < s.blokiDo || !s.wDrodze.isEmpty())) s.upadekOd = y;
+        if (e == null) {
+            if (zTo && p.isOnGround()) this.poCichu(p, s, to);
             return;
         }
         KonfigAC kf = this.plugin.konfigAC();
-        if (e != null && zTo && s.spadek - dy >= kf.nofallMin && s.kroki.get(s.kroki.size() - 1)[4] == 0.0 && this.plugin.panelAktywny(CheckType.NOFALL)
-                && Geo.naWierzchu(to.getWorld(), to.getX(), to.getY(), to.getZ(), this.pol(p)) && !this.plugin.kalibracja().testuje(p)) {
-            this.twardeLadowanie(p, s, to, s.spadek - dy);
-            s.spadek = 0.0;
+        double ile = s.upadekOd - y, widzi = p.getFallDistance();
+        boolean mowiZiemia = s.kroki.get(s.kroki.size() - 1)[4] != 0.0, wysoko = ile >= kf.nofallMin && this.plugin.panelAktywny(CheckType.NOFALL);
+        boolean tester = this.plugin.kalibracja().testuje(p);
+        if (zTo) {
+            boolean naBloku = Geo.naWierzchu(to.getWorld(), to.getX(), y, to.getZ(), this.pol(p));
+            if (!mowiZiemia && !naBloku) return;        // tylko mija krawedz bloku
+            if (wysoko && !tester) {
+                if (!mowiZiemia) this.twardeLadowanie(p, s, to, ile, String.format(Locale.US, "spadł z %.1f kratki i udaje, że dalej leci", ile));
+                // do wersji 1.21.1 i nowszych gra roznie liczy ostatni ruch, wiec go nie wymagamy
+                else if (widzi < ile + Math.min(0.0, dy) - 0.6 && !this.usprawiedliwiony(p, s, to, now)) {
+                    p.setFallDistance((float) (ile + Math.min(0.0, dy)));
+                    this.ukrywa(p, s, ile, widzi, now);
+                }
+            }
+            s.upadekOd = y;
             return;
         }
-        double widzi = p.getFallDistance();
-        if (s.spadek >= kf.nofallMin && widzi < Math.min(kf.nofallFalldistMax, s.spadek - 2.0) && dy < -0.3
-                && this.plugin.panelAktywny(CheckType.NOFALL) && !this.usprawiedliwiony(p, s, new Location(p.getWorld(), s.x, s.y, s.z), now)) {
-            // oddajemy prawdziwy upadek: gra sama zada nalezne obrazenia
-            boolean tester = this.plugin.kalibracja().testuje(p);
-            if (!tester) p.setFallDistance((float) s.spadek);
-            if (!tester && now - s.nofallOst > 700L) {
-                s.nofallOst = now;
-                String pw = String.format(Locale.US, "ukrywa upadek (spadł z %.1f kratki, a zgłosił %.1f)", s.spadek, widzi);
-                if (bedrock(p)) this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.NOFALL, pw);
-                else this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.NOFALL, pw);
-            }
-        }
-        this.spadek(p, s, dy, zTo, env, now);
+        if (mowiZiemia && ile >= 1.0 && Geo.stoiNaBycie(p, to.getX(), y, to.getZ())) s.upadekOd = y;      // lodka, shulker: upadek na nich policzyl serwer
+        else if (wysoko && dy < -0.3 && widzi < Math.min(kf.nofallFalldistMax, ile - 2.0) && now - s.nofallOst > 700L
+                && !this.usprawiedliwiony(p, s, new Location(p.getWorld(), s.x, s.y, s.z), now)) this.ukrywa(p, s, ile, widzi, now);
     }
 
-    /** Stanal dokladnie na wierzchu bloku, a mowi, ze dalej leci: serwer nie policzylby mu wtedy upadku, wiec robimy to za niego. */
-    private void twardeLadowanie(Player p, Stan s, Location to, double ile) {
+    private void ukrywa(Player p, Stan s, double ile, double widzi, long now) {
+        if (now - s.nofallOst <= 700L) return;
+        s.nofallOst = now;
+        this.zglosUpadek(p, String.format(Locale.US, "ukrywa upadek (spadł z %.1f kratki, a zgłosił %.1f)", ile, widzi));
+    }
+
+    private void zglosUpadek(Player p, String pw) {
+        if (this.plugin.kalibracja().testuje(p)) this.plugin.debug(p, "<aqua>[test]</aqua> " + CheckType.NOFALL.nazwaAlert() + ": " + pw);
+        else if (bedrock(p)) this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.NOFALL, pw);
+        else this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.NOFALL, pw);
+    }
+
+    /**
+     * Wyladowal ruchem tak malym (ponizej 1/16 kratki), ze serwer o nim nie mowi. Sprawdzamy to co tick na pozycji, ktora
+     * zna serwer: jesli gracz stoi juz na bloku, a obrazen nie bylo albo byly za male, dokladamy brakujace.
+     */
+    void dopilnujUpadku(Player p) {
+        Stan s = this.stany.get(p.getUniqueId());
+        if (s == null || !s.ma || Double.isNaN(s.upadekOd)) return;
+        Location l = p.getLocation();
+        if (s.upadekOd - l.getY() < 1.0 || Math.abs(l.getY() - s.y) > 1.0 || !Geo.naWierzchu(l.getWorld(), l.getX(), l.getY(), l.getZ(), this.pol(p))) return;
+        if (this.powodWolny(p, s, System.currentTimeMillis()) instanceof String w && !w.equals("po teleporcie")) { s.upadekOd = Double.NaN; return; }
+        this.poCichu(p, s, l);
+    }
+
+    private void poCichu(Player p, Stan s, Location l) {
+        double ile = s.upadekOd - l.getY();
+        s.upadekOd = l.getY();
+        if (!(ile >= this.plugin.konfigAC().nofallMin) || !this.plugin.panelAktywny(CheckType.NOFALL)
+                || this.plugin.kalibracja().testuje(p) || !Geo.naWierzchu(l.getWorld(), l.getX(), l.getY(), l.getZ(), this.pol(p))) return;
+        this.twardeLadowanie(p, s, l, ile, String.format(Locale.US, "spadł z %.1f kratki, a obrażeń nie dostał", ile));
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onRanyUpadku(org.bukkit.event.entity.EntityDamageEvent e) {
+        if (e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL && e.getEntity() instanceof Player p) {
+            Stan s = this.stan(p);
+            s.ranyUpadkuMs = System.currentTimeMillis();
+            s.ranyUpadku = e.getDamage();
+        }
+    }
+
+    /** Serwer nie policzyl tego upadku (albo cofnelismy gracza prosto na ziemie), wiec obrazenia zadajemy sami, wedlug wzoru gry. */
+    private void twardeLadowanie(Player p, Stan s, Location to, double ile, String pw) {
         World w = to.getWorld();
         long now = System.currentTimeMillis();
-        if (now - s.nofallOst > 700L) {
-            s.nofallOst = now;
-            String pw = String.format(Locale.US, "spadł z %.1f kratki i udaje, że dalej leci", ile);
-            if (bedrock(p)) this.plugin.violations().blokada(p, this.plugin.data(p), CheckType.NOFALL, pw);
-            else this.plugin.violations().alertRuchBan(p, this.plugin.data(p), CheckType.NOFALL, pw);
-        }
         p.setFallDistance(0.0f);
-        double mnoznik = Geo.odbija(w, to.getX(), to.getY(), to.getZ(), this.pol(p)) ? 0.0 : Geo.miekko(w, to) ? 0.2 : 1.0;
-        PotionEffect jb = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
-        double rany = Math.ceil((ile - 3.0 - (jb == null ? 0 : jb.getAmplifier() + 1)) * mnoznik);
+        double mnoznik = Geo.odbija(w, to.getX(), to.getY(), to.getZ(), this.pol(p)) ? 0.0 : Geo.miekko(w, to) ? 0.2 : 1.0, bezpiecznie = 3.0;
         try {
-            if (rany > 0.0 && !Boolean.FALSE.equals(w.getGameRuleValue(org.bukkit.GameRule.FALL_DAMAGE)))
+            AttributeInstance a = p.getAttribute(Attribute.SAFE_FALL_DISTANCE), m = p.getAttribute(Attribute.FALL_DAMAGE_MULTIPLIER);
+            if (a != null) bezpiecznie = a.getValue();
+            if (m != null) mnoznik *= m.getValue();
+        } catch (Throwable starszaGra) {
+            PotionEffect jb = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
+            if (jb != null) bezpiecznie += jb.getAmplifier() + 1;
+        }
+        double rany = Math.ceil((ile - bezpiecznie) * mnoznik), byly = now - s.ranyUpadkuMs < 700L ? s.ranyUpadku : 0.0;
+        if (rany <= 0.0 || rany - byly < 1.5) return;       // gra policzyla ten upadek sama
+        // tuz po ciosie gra sama odejmuje obrazenia, ktore przed chwila zadala
+        if (byly > 0.0 && p.getNoDamageTicks() <= p.getMaximumNoDamageTicks() / 2) rany -= byly;
+        s.ranyUpadkuMs = 0L;
+        try {
+            if (!Boolean.FALSE.equals(w.getGameRuleValue(org.bukkit.GameRule.FALL_DAMAGE)))
                 p.damage(rany, org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.FALL).build());
         } catch (Throwable ignore) {}
+        // gra nie przyjela obrazen (chwilowa nietykalnosc po ciosie albo po wejsciu): wtedy zwyklemu graczowi tez by ich nie zadala
+        if (s.ranyUpadkuMs == 0L || pw == null || now - s.nofallOst <= 700L) return;
+        s.nofallOst = now;
+        this.zglosUpadek(p, pw);
     }
 
     private boolean bezUpadku(Player p, Stan s, int env, long now) {
         return (env & Geo.BEZ_GRAWITACJI) != 0 || p.hasPotionEffect(PotionEffectType.SLOW_FALLING)
                 || p.hasPotionEffect(PotionEffectType.LEVITATION) || now < s.efektDo;
-    }
-
-    /** Dolicza ten ruch do upadku tak samo, jak robi to serwer. */
-    private void spadek(Player p, Stan s, double dy, boolean zTo, int env, long now) {
-        // serwer tez zeruje upadek, gdy gracz rusza w gore (np. dostal cios w locie)
-        if (zTo || dy > 0.0 || this.bezUpadku(p, s, env, now)) s.spadek = 0.0;
-        else s.spadek -= dy;
     }
 
     /**
@@ -1910,7 +1969,12 @@ public final class RuchMonitor implements Listener {
         s.abkDo = 0L;
         s.maxSpad = 0.0;
         s.tolerancja = 0;
-        s.spadek = 0.0;
+        // cofniecie w locie nie zeruje upadku, inaczej kazdy cheat spadalby na raty i ladowal bez obrazen
+        if (s.ziemia && !Double.isNaN(s.upadekOd)) {
+            if (!ziemia && s.upadekOd - cy >= this.plugin.konfigAC().nofallMin && this.plugin.panelAktywny(CheckType.NOFALL) && !this.plugin.kalibracja().testuje(p))
+                this.twardeLadowanie(p, s, cel, s.upadekOd - cy, null);
+            s.upadekOd = cy;
+        }
         if (s.ziemia) {
             s.wPow = false;
             s.poWyjsciu = false;
@@ -2004,7 +2068,7 @@ public final class RuchMonitor implements Listener {
         s.poWyjsciu = true;
         s.nadmiar = 0.0;
         s.antyG = 0.0;
-        s.spadek = 0.0;
+        s.upadekOd = Double.NaN;
         s.graceDo = Math.max(s.graceDo, System.currentTimeMillis() + grace + 2L * pingMs(p));
     }
 
@@ -2198,7 +2262,7 @@ public final class RuchMonitor implements Listener {
         try {
             if (p.getInventory().getItemInMainHand().getType() != Material.MACE) return;
         } catch (Throwable t) { return; }
-        this.stan(p).spadek = 0.0;      // uderzenie bulawa zeruje upadek
+        this.stan(p).upadekOd = Double.NaN;      // uderzenie bulawa zeruje upadek
         this.odrzutWokol(e.getEntity().getLocation(), 5.0, 2.2, 1.5);
         this.odrzut(p, 2.2, 1.5, 2);
     }

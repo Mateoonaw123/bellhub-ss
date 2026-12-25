@@ -85,9 +85,10 @@ public final class KonfigAC {
     // odrzut, celownik, ekwipunek, stawianie i kopanie
     /** Od ilu ciosow przez pajeczyne w ciagu minuty liczy sie wykrycie (0 = nie sprawdza). */
     public volatile int ciosyPrzezPajeczyne, auraRazem;
-    public volatile double jazdaZapas, kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, auraPunkt, auraPewnosc, auraSkok, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, strafeNadmiar, speedWoda, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
+    public volatile double jazdaZapas, kbMin, kbCzesc, krysztalZapas, skokBlokada, auraDryf, auraPunkt, aimBezCiosow, auraPewnosc, auraSkok, aimBlad, aimPewnosc, aimBlokada, aimBlokada2, triggerPewnosc, triggerBlokada, triggerBlokada2, webPredkosc, noslowNadmiar, strafeNadmiar, speedWoda, blokZapas, blokChybienie, blokBlokada, kopCzas, nukerZapas;
     public volatile int kbIle, kbOddaj, auraCele, skokIle, auraProste, auraPion, totemReakcja, totemKliki, zbrojaKliki, blinkPaczka, nukerBloki, sprintIle, krokIle, skrzyniaNaraz, skrzyniaNaSekunde, skrzyniaReakcja,
-            badIle, kolejnoscIle, machanieIle, sprintTicki, lodkaTicki, rzutyNaSekunde;
+            badIle, kolejnoscIle, machanieIle, sprintTicki, rzutyNaSekunde, czatWBiegu, czatPowtorki, czatNaraz, czatRowno;
+    public volatile double lodkaUnosi, lodkaZakaz, czatOkno, czatCisza;
     public volatile long kbZapasMs;
     // gracze z lagiem
     public volatile boolean lagLagodniej;
@@ -146,6 +147,7 @@ public final class KonfigAC {
         new Prog("checki.cheststealer.przedmioty-na-sekunde", 15, 5, 100, (k, v) -> k.skrzyniaNaSekunde = (int) v),
         new Prog("checki.cheststealer.min-reakcja-ms", 100, 0, 120, (k, v) -> k.skrzyniaReakcja = (int) v),
         new Prog("checki.aim.max-blad-stopni", 0.35, 0.05, 1, (k, v) -> k.aimBlad = v),
+        new Prog("checki.aim.dowod-bez-ciosow", 14.0, 11, 60, (k, v) -> k.aimBezCiosow = v),
         new Prog("checki.aim.pewnosc", 9.0, 7.2, 50, (k, v) -> k.aimPewnosc = v),
         new Prog("checki.aim.blokada-ciosow-sekund", 4.0, 0, 60, (k, v) -> k.aimBlokada = v),
         new Prog("checki.aim.kolejna-blokada-sekund", 15.0, 0, 300, (k, v) -> k.aimBlokada2 = v),
@@ -169,8 +171,15 @@ public final class KonfigAC {
         new Prog("checki.noswing.po-ilu-razach", 2, 1, 100, (k, v) -> k.machanieIle = (int) v),
         new Prog("checki.sprint.ticki", 8, 4, 200, (k, v) -> k.sprintTicki = (int) v),
         new Prog("checki.fastuse.rzuty-na-sekunde", 16, 10, 100, (k, v) -> k.rzutyNaSekunde = (int) v),
-        new Prog("checki.boatfly.ticki-w-powietrzu", 20, 15, 200, (k, v) -> k.lodkaTicki = (int) v),
+        new Prog("checki.boatfly.unoszenie-krat", 0.35, 0.15, 5, (k, v) -> k.lodkaUnosi = v),
+        new Prog("checki.boatfly.zakaz-wsiadania-sekund", 10, 0, 300, (k, v) -> k.lodkaZakaz = v),
         new Prog("checki.boatfly.zapas-predkosci", 1.1, 1, 5, (k, v) -> k.jazdaZapas = v),
+        new Prog("checki.spammer.powtorki", 3, 2, 50, (k, v) -> k.czatPowtorki = (int) v),
+        new Prog("checki.spammer.powtorki-okno-sekund", 60, 5, 180, (k, v) -> k.czatOkno = v),
+        new Prog("checki.spammer.wiadomosci-na-10-sekund", 6, 2, 50, (k, v) -> k.czatNaraz = (int) v),
+        new Prog("checki.spammer.rowny-odstep", 6, 0, 30, (k, v) -> k.czatRowno = v > 0 && v < 4 ? 4 : (int) v),
+        new Prog("checki.spammer.bez-otwierania-czatu", 3, 0, 30, (k, v) -> k.czatWBiegu = (int) v),
+        new Prog("checki.spammer.wyciszenie-sekund", 30, 0, 3600, (k, v) -> k.czatCisza = v),
     };
 
     /** Ustawienia z anticheat.yml, ktore sa tez w mozg.yml. */
@@ -183,7 +192,7 @@ public final class KonfigAC {
     /** Pola z dawnych wersji, ktore nic juz nie zmieniaja (liczy je fizyka gry) - znikaja przy przenoszeniu pliku. */
     private static final Set<String> WYCOFANE = Set.of(
         "checki.speed.slime", "checki.highjump.bazowa-wysokosc", "checki.highjump.na-poziom-jumpboost", "checki.highjump.margines",
-        "checki.spider.ticki-przy-scianie", "checki.inventorymove.max-ruch-blink");
+        "checki.spider.ticki-przy-scianie", "checki.inventorymove.max-ruch-blink", "checki.boatfly.ticki-w-powietrzu");
 
     /** Checki, ktorych dawniej nie bylo w panelu: blokowaly po cichu. Pierwszy stan bierzemy ze starych plikow. */
     private static final Set<String> NOWE_W_PANELU = Set.of("velocity", "wallhit", "multitask", "weaponswap", "crystal", "anchor",
@@ -194,6 +203,8 @@ public final class KonfigAC {
         "autoweb", "selftrap", "speedmine", "triggerbot",
         // 1.7.114
         "packetorder", "noswing", "sprint", "boatfly", "badpackets", "packetspam",
+        // 1.7.123
+        "spammer",
         // 1.7.115
         "noslow");
 

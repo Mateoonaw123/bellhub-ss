@@ -39,7 +39,7 @@ public final class Ciosy implements Listener {
 
     private static final class Stan {
         final Swiezy obaSwiezy = new Swiezy(), trzymaSwiezy = new Swiezy(), prostoSwiezy = new Swiezy();
-        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, pionMs, punktMs, przedMs, obaMs, auraMs, razemMs;
+        long blokadaDo, blokadaAlert, celMs, aimMs, triggerMs, krokiMs, trzymaMs, pionMs, punktMs, przedMs, bezCiosuMs, obaMs, auraMs, razemMs;
         double razem, przed;
         int aimIle, triggerIle, auraIle;
         int cel = -1;
@@ -393,7 +393,7 @@ public final class Ciosy implements Listener {
         Celownik c = str.przymiarka;
         if ((tick + p.getEntityId()) % 5 == 0) {
             int kto = -1;
-            if (this.plugin.panelAktywny(CheckType.AIMLOCK) && !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle()) {
+            if ((this.plugin.panelAktywny(CheckType.AIMLOCK) || this.plugin.panelAktywny(CheckType.AIM)) && !Bloki.pomijaj(p) && !p.isGliding() && !p.isInsideVehicle()) {
                 Location l = p.getLocation();
                 double naj = 45.0;
                 for (Player q : p.getWorld().getPlayers()) {
@@ -415,9 +415,26 @@ public final class Ciosy implements Listener {
         double d = c.wezPunkt();
         Stan s = this.stan(p);
         long now = System.currentTimeMillis();
-        if (d < 5.0 || d < s.przed && now - s.przedMs < 1500L) return;
-        s.przed = d;
-        s.przedMs = now;
+        if (d < 5.0) return;
+        if (d >= s.przed || now - s.przedMs >= 1500L) {
+            s.przed = d;
+            s.przedMs = now;
+        }
+        this.bezCiosu(p, s, c, d, now);
+    }
+
+    /** Aim assist u kogos, kto tylko chodzi: kamera co do kroku myszy idzie za punktem na graczu, chociaz nikt nikogo nie bije. */
+    private void bezCiosu(Player p, Stan s, Celownik c, double dowod, long now) {
+        pl.bellhub.ac.KonfigAC kf = this.plugin.konfigAC();
+        if (dowod < kf.aimBezCiosow || now - s.bezCiosuMs < 1500L || !this.plugin.panelAktywny(CheckType.AIM) || Pakiety.geyser(p)) return;
+        String pw = "celownik sam idzie za graczem co do kroku myszy (jeszcze przed ciosem)";
+        s.bezCiosuMs = now;
+        c.punkt.policz();
+        if (this.test(p, CheckType.AIM, pw)) return;
+        s.aimIle = now - s.aimMs < 180000L ? s.aimIle + 1 : 0;
+        s.aimMs = s.punktMs = now;
+        this.zablokuj(s, CheckType.AIM, naIle(kf.aimBlokada, kf.aimBlokada2, s.aimIle));
+        this.zglos(p, CheckType.AIM, pw);
     }
 
     /**

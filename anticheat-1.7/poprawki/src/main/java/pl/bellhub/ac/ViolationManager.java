@@ -111,7 +111,8 @@ public final class ViolationManager {
             // 1.7.112: liczy go klasa Skrzynie; stary sposob patrzyl tylko na pierwsze klikniecie w co drugiej skrzyni
             CheckType.CHESTSTEALER,
             // 1.7.114: liczy je klasa Zasady
-            CheckType.NOSWING, CheckType.SPRINT, CheckType.BOATFLY, CheckType.BADPACKETS, CheckType.PACKETORDER, CheckType.PACKETSPAM});
+            CheckType.NOSWING, CheckType.SPRINT, CheckType.BOATFLY, CheckType.BADPACKETS, CheckType.PACKETORDER, CheckType.PACKETSPAM,
+            CheckType.SPAMMER});
     /** Wykrycia, ktore porownuja gracza z miejscem celu, a to zalezy od lacza. */
     private static final Set<CheckType> ZALEZNE_OD_LACZA = EnumSet.of(CheckType.REACH, CheckType.HITBOX, CheckType.WALLHIT);
     /** Starsze checki, ktore licza czynnosci na tick albo na sekunde: lag dowozi je naraz i kazdy wyglada wtedy jak cheat. */

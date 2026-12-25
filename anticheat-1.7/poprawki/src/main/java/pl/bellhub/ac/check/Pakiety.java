@@ -218,6 +218,48 @@ public final class Pakiety implements Listener {
             return o != null && o.ms < przed;
         }
 
+        private int odKamery = 1000;                // ile tickow temu gracz ostatnio ruszyl kamera
+        private long ruszylKameraMs;
+        private final java.util.concurrent.ConcurrentLinkedDeque<Object[]> napisane = new java.util.concurrent.ConcurrentLinkedDeque<Object[]>();
+
+        /** Klient wyslal wiadomosc albo komende: zapamietujemy, czy tuz przed nia rozgladal sie (z otwartym czatem sie nie da). */
+        void pisze(String tresc, long ms) {
+            // starszy klient nie mowi o tickach, w ktorych stoi, wiec u niego zostaje sam zegar (o ile nie laguje)
+            int ile = this.prawdziweTicki() ? Math.max(0, this.odKamery) : ms - this.ruszylKameraMs <= 110L && this.lagMs(ms) >= 0L && this.lagMs(ms) < 100L ? 0 : 1000;
+            this.napisane.addLast(new Object[]{tresc, ile});
+            while (this.napisane.size() > 20) this.napisane.pollFirst();
+        }
+
+        /** Ile tickow przed ta wiadomoscia gracz ruszyl kamera, -1 = nie wiadomo. */
+        int odRuchuKamery(String tresc) {
+            for (java.util.Iterator<Object[]> i = this.napisane.iterator(); i.hasNext(); ) {
+                Object[] n = i.next();
+                if (!tresc.equals(n[0])) continue;
+                i.remove();
+                return (Integer) n[1];
+            }
+            return -1;
+        }
+
+        /** Pojazd, ktorym gracz kieruje (-1 = zadnym), i jego ruchy: po jednym na kazdy tick klienta. */
+        volatile int pojazd = -1;
+        volatile long pojazdPchniety;       // kiedy serwer nadal mu predkosc (wybuch, wedka)
+        volatile double[] pojazdCofniety;   // dokad serwer ostatnio go cofnal
+        final java.util.concurrent.ConcurrentLinkedQueue<double[]> ruchyPojazdu = new java.util.concurrent.ConcurrentLinkedQueue<double[]>();
+        private final java.util.concurrent.atomic.AtomicInteger ruchowPojazdu = new java.util.concurrent.atomic.AtomicInteger();
+
+        void pojazd(double[] gdzie) {
+            if (this.ruchowPojazdu.get() >= 400) return;
+            this.ruchowPojazdu.incrementAndGet();
+            this.ruchyPojazdu.add(gdzie);
+        }
+
+        double[] ruchPojazdu() {
+            double[] r = this.ruchyPojazdu.poll();
+            if (r != null) this.ruchowPojazdu.decrementAndGet();
+            return r;
+        }
+
         /** Celownik w walce (aim assist). */
         volatile Celownik celownik = new Celownik(), przymiarka = new Celownik(true);
 
@@ -369,6 +411,7 @@ public final class Pakiety implements Listener {
             else if (this.bezObrotu.size() > 40) this.bezObrotu.clear();
             this.yawKlatki = this.yaw;
             this.pitchKlatki = this.pitch;
+            if (this.odKamery < 1000) ++this.odKamery;
             Klatka n = new Klatka(++this.nr, ms);
             n.slotPrzed = n.slotTeraz = k.slotTeraz;
             n.poprzedniaWalka = k.obroty > 0 || k.ataki > 0 || k.bloki > 0;
@@ -563,7 +606,10 @@ public final class Pakiety implements Listener {
             this.ziemia = naZiemi;
             this.zglos(this.protokol.obrot(maObrot, nyaw, npitch, !k.teleport && this.prawdziweTicki(), ms));
             if (maObrot) {
-                if (this.maObrot && (nyaw != this.yaw || npitch != this.pitch)) ++k.obroty;
+                if (this.maObrot && (nyaw != this.yaw || npitch != this.pitch)) {
+                    ++k.obroty;
+                    if (!k.teleport) { this.odKamery = -1; this.ruszylKameraMs = ms; }        // koniec tego ticku podniesie to do zera
+                }
                 this.yaw = nyaw;
                 this.pitch = npitch;
                 if (!this.maObrot) { this.yawKlatki = nyaw; this.pitchKlatki = npitch; }
@@ -1173,6 +1219,9 @@ public final class Pakiety implements Listener {
         final Field pingId;
         private final Class<?> eRuch, eMiejsce, eTeleport;
         private final Field eRuchId, eRuchPoz, eMiejsceId, eTeleportId;
+        /** Ruch lodki albo wierzchowca, ktorym gracz kieruje. */
+        final Class<?> pojazd, pojazdCofniety;
+        private final Method[] pojazdMiejsce, cofnieteMiejsce;
         /** Pakiet odrzutu albo null, gdy ta wersja serwera zapisuje go inaczej (wtedy zostaje zdarzenie Bukkita). */
         final Class<?> odrzut;
         private Field odrzutId;
@@ -1182,6 +1231,7 @@ public final class Pakiety implements Listener {
         private Method wybuchOdrzut, wybuchX, wybuchY, wybuchZ;
         final Protokol.Pola inne;
         final Class<?> odrodzenie;
+        final java.util.Map<Class<?>, Method> czat = new java.util.HashMap<Class<?>, Method>();     // wiadomosci i komendy: skad wziac tresc
         final java.util.Set<Class<?>> okna = new java.util.HashSet<Class<?>>();     // pakiety serwera, po ktorych gra sama zamyka albo zmienia okno
 
         Klasy(ClassLoader cl, String p) throws ReflectiveOperationException {
@@ -1191,6 +1241,8 @@ public final class Pakiety implements Listener {
             this.ryaw = f(this.ruch, "yRot"); this.rpitch = f(this.ruch, "xRot");
             this.rMaPoz = f(this.ruch, "hasPos"); this.rMaObrot = f(this.ruch, "hasRot"); this.rZiemia = f(this.ruch, "onGround");
             this.tick = opcja(cl, g + "ServerboundClientTickEndPacket");             // od 1.21.2
+            this.pojazd = opcja(cl, g + "ServerboundMoveVehiclePacket");
+            this.pojazdCofniety = opcja(cl, g + "ClientboundMoveVehiclePacket");
             this.teleport = Class.forName(g + "ServerboundAcceptTeleportationPacket", true, cl);
             this.blok = Class.forName(g + "ServerboundUseItemOnPacket", true, cl);
             this.hit = m(this.blok, "getHitResult");
@@ -1203,6 +1255,8 @@ public final class Pakiety implements Listener {
             this.px = m(bp, "getX"); this.py = m(bp, "getY"); this.pz = m(bp, "getZ");
             Class<?> v = this.hitMiejsce.getReturnType();
             this.vx = f(v, "x"); this.vy = f(v, "y"); this.vz = f(v, "z");
+            this.pojazdMiejsce = miejsce(this.pojazd);
+            this.cofnieteMiejsce = miejsce(this.pojazdCofniety);
             this.uzycie = Class.forName(g + "ServerboundUseItemPacket", true, cl);
             this.atak = Class.forName(g + "ServerboundInteractPacket", true, cl);
             this.machniecie = Class.forName(g + "ServerboundSwingPacket", true, cl);
@@ -1266,6 +1320,10 @@ public final class Pakiety implements Listener {
             this.wybuch = wy;
             this.inne = new Protokol.Pola(cl, p);
             this.bloki(cl, g);
+            for (String n : new String[]{"ServerboundChatPacket", "ServerboundChatCommandPacket", "ServerboundChatCommandSignedPacket"}) {
+                Class<?> w = klasa(cl, g + n);
+                if (w != null) this.czat.put(w, m(w, n.contains("Command") ? "command" : "message"));
+            }
             Class<?> odr = null;
             try { odr = Class.forName(g + "ClientboundRespawnPacket", true, cl); } catch (ClassNotFoundException brak) { }
             this.odrodzenie = odr;
@@ -1335,6 +1393,20 @@ public final class Pakiety implements Listener {
                 }
                 return v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 1.0E-6 ? null : v;
             } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+        }
+
+        /** Miejsce w pakiecie ruchu pojazdu: jedna metoda, a do 1.21.3 trzy osobne liczby. */
+        private static Method[] miejsce(Class<?> c) throws ReflectiveOperationException {
+            if (c == null) return null;
+            try { return new Method[]{m(c, "position")}; } catch (NoSuchMethodException starszaGra) { return new Method[]{m(c, "getX"), m(c, "getY"), m(c, "getZ")}; }
+        }
+
+        /** Gdzie klient postawil swoj pojazd (albo gdzie serwer go cofnal): x, y, z. */
+        double[] pojazd(Object o) throws ReflectiveOperationException {
+            Method[] g = o.getClass() == this.pojazd ? this.pojazdMiejsce : this.cofnieteMiejsce;
+            if (g.length == 3) return new double[]{(Double) g[0].invoke(o), (Double) g[1].invoke(o), (Double) g[2].invoke(o)};
+            Object w = g[0].invoke(o);
+            return new double[]{this.vx.getDouble(w), this.vy.getDouble(w), this.vz.getDouble(w)};
         }
 
         /** Predkosc z pakietu odrzutu, jesli dotyczy tej istoty, inaczej null. */
@@ -1428,6 +1500,7 @@ public final class Pakiety implements Listener {
             int cel = this.s.celownik.cel, przed = this.s.przymiarka.cel, czyj = cel == -1 && przed == -1 ? -1 : this.k.czyjRuch(o);
             if (o.getClass() == this.k.teleportSerwera) this.s.teleportWyslany();
             else if (o.getClass() == this.k.obrotSerwera) this.s.obrotWyslany(ms);
+            else if (o.getClass() == this.k.pojazdCofniety) this.s.pojazdCofniety = this.k.pojazd(o);
             else if (o.getClass() == this.k.odrodzenie) { this.s.protokol.odNowa(true, ms); this.s.oknoOdSerwera(ms); }
             else if (this.k.okna.contains(o.getClass())) this.s.oknoOdSerwera(ms);
             else if (o.getClass() == this.k.ping) {
@@ -1438,6 +1511,10 @@ public final class Pakiety implements Listener {
             else this.s.bezPajeczyn = true;
             boolean wybuch = this.k.odrzut != null && o.getClass() == this.k.wybuch;
             double[] v = wybuch ? this.k.wybuch(o) : this.k.odrzut != null && o.getClass() == this.k.odrzut ? this.k.odrzut(o, this.ja) : null;
+            if (v == null && !wybuch && this.s.pojazd != -1 && this.k.odrzut != null && o.getClass() == this.k.odrzut) {
+                double[] w = this.k.odrzut(o, this.s.pojazd);
+                if (w != null && w[0] * w[0] + w[1] * w[1] + w[2] * w[2] > 0.0025) this.s.pojazdPchniety = ms;
+            }
             int nrOdrzutu = v == null ? -1 : this.s.odrzutWyslany(v[0], v[1], v[2], wybuch, ms);
             super.write(ctx, o, obietnica);
             if (v != null) try {
@@ -1494,7 +1571,9 @@ public final class Pakiety implements Listener {
                             return;
                         }
                         koniec = this.s.stary;
-                    } else trzymaj = this.czynnosc(c, o, ms);
+                    } else if (c == this.k.pojazd) this.s.pojazd(this.k.pojazd(o));
+                    else if (this.k.czat.containsKey(c)) this.s.pisze((String) this.k.czat.get(c).invoke(o), ms);
+                    else trzymaj = this.czynnosc(c, o, ms);
                 }
             } catch (ReflectiveOperationException | RuntimeException e) {
                 this.bledy = true;      // nigdy nie zatrzymujemy gry gracza przez wlasny blad

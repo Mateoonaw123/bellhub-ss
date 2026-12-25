@@ -25,7 +25,7 @@ import pl.bellhub.ac.Vexorac;
 /**
  * Zasady samej gry, ktorych nie da sie zlamac bez cheata: niemozliwe pakiety (BadPackets, Crash), cios albo blok
  * wyslany po ruchu (PacketOrder), uderzenie bez machniecia reka (NoSwing), sprint do tylu albo na glodniaka (Sprint)
- * i lodka, ktora nie spada (BoatFly).
+ * i za szybki wierzchowiec.
  */
 public final class Zasady implements Listener {
     private static final class Stan {
@@ -33,11 +33,6 @@ public final class Zasady implements Listener {
         int sprintTicki, ukrytyTicki;
         Location sprintOd, ukrytyOd;    // gdzie byl, zanim zaczal tak biec: tam wraca
         long najedzonyOst = System.currentTimeMillis();
-        // lodka
-        UUID lodka;
-        double lodkaOd;                 // wysokosc na poczatku lotu
-        int lodkaTicki;
-        long babelkiOst;
         // predkosc wierzchowca albo lodki
         UUID jazda;
         double jx, jz, jmax;            // gdzie byl tick temu i jak szybko najwyzej moze teraz jechac
@@ -92,7 +87,6 @@ public final class Zasady implements Listener {
         for (Protokol.Zly z; (z = str.zle.poll()) != null; ) this.niemozliwy(p, z);
         this.nieswoj(p, str);
         this.sprint(p, str, now);
-        this.lodka(p, str, now);
         this.jazda(p, str, now);
     }
 
@@ -282,41 +276,8 @@ public final class Zasady implements Listener {
     }
 
     // ==================================================================================
-    //  LODKA
+    //  POJAZDY
     // ==================================================================================
-
-    /** Lodka w powietrzu spada coraz szybciej (po sekundzie jest 8 kratek nizej). Ta, ktora wisi albo leci w gore, to BoatFly. */
-    private void lodka(Player p, Pakiety.Strumien str, long now) {
-        if (!(p.getVehicle() instanceof Boat v) || v.getPassengers().isEmpty() || v.getPassengers().get(0) != p) {
-            Stan s = this.stany.get(p.getUniqueId());
-            if (s != null) s.lodka = null;
-            return;
-        }
-        Stan s = this.stan(p);
-        double y = v.getLocation().getY();
-        int oparcie = oparcie(v);
-        if (oparcie == 2) s.babelkiOst = now;
-        long lag = str.lagMs(now);
-        if (!v.getUniqueId().equals(s.lodka) || oparcie > 0 || lag < 0L || lag >= 150L || now - s.babelkiOst < 5000L || !v.hasGravity()
-                || !this.plugin.panelAktywny(CheckType.BOATFLY) || Vexorac.bypass(p) || p.getGameMode() == GameMode.CREATIVE || this.plugin.lagging()) {
-            s.lodka = v.getUniqueId();
-            s.lodkaOd = y;
-            s.lodkaTicki = 0;
-            return;
-        }
-        int ile = this.plugin.konfigAC().lodkaTicki;
-        if (++s.lodkaTicki < ile) return;
-        // z zapasem: polowa drogi, ktora lodka przeleci, spadajac przez tyle tickow ze stania
-        double spadla = s.lodkaOd - y, powinna = 0.02 * ile * ile * 0.5;
-        s.lodkaOd = y;
-        s.lodkaTicki = 0;
-        if (spadla >= powinna) return;
-        String pw = String.format(java.util.Locale.US, "łódka wisi w powietrzu (przez %.1f s spadła tylko o %.1f kratki)", ile / 20.0, Math.max(0.0, spadla));
-        if (this.test(p, CheckType.BOATFLY, pw)) return;
-        p.leaveVehicle();
-        v.setVelocity(new org.bukkit.util.Vector(0.0, -0.4, 0.0));
-        this.zglos(p, CheckType.BOATFLY, pw);
-    }
 
     /**
      * Lodka i wierzchowiec: rozped z poprzedniego ticku slabnie o tarcie, a wioslo albo nogi dokladaja tylko tyle, ile w grze.
@@ -379,28 +340,6 @@ public final class Zasady implements Listener {
             if (q != null) a = q.getValue();
         } catch (Throwable ignore) {}
         return new double[]{0.91, 0.03, Math.max(0.3, 2.4 * a)};
-    }
-
-    /** 0 = nic pod lodka, 1 = stoi na bloku, wodzie albo innej istocie, 2 = niosa ja babelki, slime albo tlok. */
-    private static int oparcie(Boat v) {
-        World w = v.getWorld();
-        BoundingBox b = v.getBoundingBox();
-        int wynik = 0;
-        for (int x = (int) Math.floor(b.getMinX() - 0.3); x <= (int) Math.floor(b.getMaxX() + 0.3); ++x) {
-            for (int z = (int) Math.floor(b.getMinZ() - 0.3); z <= (int) Math.floor(b.getMaxZ() + 0.3); ++z) {
-                for (int y = (int) Math.floor(b.getMinY() - 1.0); y <= (int) Math.floor(b.getMaxY() + 0.3); ++y) {
-                    Block k = w.getBlockAt(x, y, z);
-                    Material m = k.getType();
-                    if (m.isAir()) continue;
-                    if (m == Material.BUBBLE_COLUMN || m == Material.SLIME_BLOCK || m.name().contains("PISTON")) return 2;
-                    if (k.isLiquid() || !k.isPassable() || m == Material.LILY_PAD) wynik = 1;
-                }
-            }
-        }
-        if (wynik == 0) for (Entity e : w.getNearbyEntities(b.clone().expand(0.3, 1.0, 0.3))) {
-            if (e != v && !v.getPassengers().contains(e) && (e instanceof Boat || e instanceof org.bukkit.entity.Shulker)) return 1;
-        }
-        return wynik;
     }
 
     // ==================================================================================

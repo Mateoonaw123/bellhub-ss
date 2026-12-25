@@ -146,7 +146,7 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.TRIGGERBOT,
         // 1.7.114: zasady samej gry (niemozliwe pakiety, kolejnosc, machanie reka, sprint, lodka, crash)
         pl.bellhub.ac.check.CheckType.PACKETORDER, pl.bellhub.ac.check.CheckType.NOSWING, pl.bellhub.ac.check.CheckType.SPRINT, pl.bellhub.ac.check.CheckType.BOATFLY,
-        pl.bellhub.ac.check.CheckType.BADPACKETS, pl.bellhub.ac.check.CheckType.PACKETSPAM,
+        pl.bellhub.ac.check.CheckType.BADPACKETS, pl.bellhub.ac.check.CheckType.PACKETSPAM, pl.bellhub.ac.check.CheckType.SPAMMER,
         // 1.7.115
         pl.bellhub.ac.check.CheckType.NOSLOW
     };
@@ -238,7 +238,7 @@ implements Listener {
         pl.bellhub.ac.check.CheckType.BLINK,
         pl.bellhub.ac.check.CheckType.TRIGGERBOT,
         pl.bellhub.ac.check.CheckType.PACKETORDER, pl.bellhub.ac.check.CheckType.NOSWING, pl.bellhub.ac.check.CheckType.SPRINT, pl.bellhub.ac.check.CheckType.BOATFLY,
-        pl.bellhub.ac.check.CheckType.BADPACKETS, pl.bellhub.ac.check.CheckType.PACKETSPAM,
+        pl.bellhub.ac.check.CheckType.BADPACKETS, pl.bellhub.ac.check.CheckType.PACKETSPAM, pl.bellhub.ac.check.CheckType.SPAMMER,
         // 1.7.115
         pl.bellhub.ac.check.CheckType.NOSLOW
     };

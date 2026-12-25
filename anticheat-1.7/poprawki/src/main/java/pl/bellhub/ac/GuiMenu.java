@@ -108,6 +108,7 @@ public class GuiMenu implements Listener {
         opis(CheckType.BOATFLY, Kategoria.ZASADY, Material.OAK_BOAT, "Lata łódką albo pędzi na wierzchowcu");
         opis(CheckType.BADPACKETS, Kategoria.ZASADY, Material.BARRIER, "Wysyła pakiety, których zwykła gra nie zna");
         opis(CheckType.PACKETSPAM, Kategoria.ZASADY, Material.REDSTONE_TORCH, "Próbuje zawiesić serwer pakietami");
+        opis(CheckType.SPAMMER, Kategoria.ZASADY, Material.WRITABLE_BOOK, "Program pisze za gracza na czacie");
     }
 
     private static void opis(CheckType t, Kategoria k, Material m, String tekst) { OPISY.put(t, new Opis(k, m, tekst)); }
@@ -388,7 +389,8 @@ public class GuiMenu implements Listener {
             case BADPACKETS -> "liczy od " + k.badIle + ". razu w minucie";
             case SPRINT -> Slowa.ile(k.sprintTicki, "tick", "ticki", "ticków") + " złego sprintu";
             case FASTUSE -> Slowa.ile(k.rzutyNaSekunde, "rzut", "rzuty", "rzutów") + " na sekundę";
-            case BOATFLY -> Slowa.ile(k.lodkaTicki, "tick", "ticki", "ticków") + " w powietrzu";
+            case SPAMMER -> "ta sama wiadomość " + Slowa.ile(k.czatPowtorki, "raz", "razy", "razy") + " w " + (int) k.czatOkno + " s";
+            case BOATFLY -> l(k.lodkaUnosi) + " kratki ponad to, co pozwala gra";
             case SCAFFOLD -> Slowa.ile(k.scaffoldMin, "blok", "bloki", "bloków") + " w " + k.scaffoldOknoMs + " ms";
             default -> null;
         };

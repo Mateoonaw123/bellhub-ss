@@ -55,7 +55,9 @@ public enum CheckType {
    // 1.7.114
    BADPACKETS("badpackets", "BadPackets (niemożliwe pakiety)"),
    PACKETORDER("packetorder", "PacketOrder (cios po ruchu)"),
-   SPRINT("sprint", "Sprint / OmniSprint");
+   SPRINT("sprint", "Sprint / OmniSprint"),
+   // 1.7.123
+   SPAMMER("spammer", "Spammer (czat)");
 
    private final String key;
    private final String display;
@@ -94,6 +96,7 @@ public enum CheckType {
          case PACKETORDER: return "PacketOrder";
          case PACKETSPAM: return "Crash";
          case SPRINT: return "Sprint";
+         case SPAMMER: return "Spammer";
          default: return this.display;
       }
    }

@@ -13,6 +13,8 @@ public final class Straz {
     private final Ciosy ciosy;
     private final Zasady zasady;
     private final Rece rece;
+    private final Lodki lodki;
+    private final Czat czat;
 
     public Straz(Vexorac plugin) {
         this.plugin = plugin;
@@ -27,6 +29,10 @@ public final class Straz {
         Bukkit.getPluginManager().registerEvents(this.rece, plugin);
         Bukkit.getPluginManager().registerEvents(this.rece.skrzynie, plugin);
         Bukkit.getPluginManager().registerEvents(this.ciosy, plugin);
+        this.lodki = new Lodki(plugin);
+        Bukkit.getPluginManager().registerEvents(this.lodki, plugin);
+        this.czat = new Czat(plugin);
+        Bukkit.getPluginManager().registerEvents(this.czat, plugin);
     }
 
     /** Gracz zaczyna od zera, jakby dopiero wszedl na serwer: koniec zebranych dowodow i blokad. */
@@ -36,6 +42,8 @@ public final class Straz {
         this.zasady.zapomnij(id);
         this.rece.zapomnij(id);
         this.rece.skrzynie.zapomnij(id);
+        this.lodki.zapomnij(id);
+        this.czat.zapomnij(id);
         Player p = org.bukkit.Bukkit.getPlayer(id);
         Pakiety.Strumien str = p == null ? null : this.plugin.pakiety().strumien(p);
         if (str != null) str.celownikOdNowa();
@@ -49,6 +57,8 @@ public final class Straz {
         int nadmiar = str.nadmiarTickow();
         if (nadmiar > 0 && !this.plugin.lagging() && !p.isInsideVehicle()) this.plugin.ruch().nadmiarTickow(p, nadmiar);
         str.zapomnijStare(System.currentTimeMillis());
+        this.plugin.ruch().dopilnujUpadku(p);
+        this.lodki.tick(p, str);
         this.zasady.tick(p, str);
         for (Pakiety.Akcja a; (a = str.wez(Pakiety.Typ.POWROT)) != null; ) {
             if (a.zrodlo.typ == Pakiety.Typ.ATAK) this.ciosy.powrot(p, a);
